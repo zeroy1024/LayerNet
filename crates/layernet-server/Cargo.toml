@@ -21,7 +21,7 @@ sha2 = "0.11"
 sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio","macros","migrate","sqlite","postgres","any","tls-rustls-aws-lc-rs-native-roots"] }
 tracing-subscriber = "0.3"
 # Reuse libraries already locked and built by the ET / SQLx stack.
-base64 = "0.22"
+base64 = "0.23"
 getrandom = "0.4"
 subtle = "2.6"
 tokio-stream = "0.1"
