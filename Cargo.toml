@@ -1,0 +1,22 @@
+[workspace]
+resolver = "3"
+members = ["crates/layernet-core", "crates/layernet-easytier", "crates/layernet-server"]
+
+[workspace.package]
+version = "0.1.0"
+license = "Apache-2.0"
+edition = "2024"
+rust-version = "1.95"
+publish = false
+
+[workspace.dependencies]
+anyhow = "1"
+async-trait = "0.1"
+tokio = { version = "1.53", features = ["rt-multi-thread", "macros", "net", "io-util", "time", "sync", "signal"] }
+tracing = "0.1"
+uuid = { version = "1.26.1", features = ["v4"] }
+easytier-core = { git = "https://github.com/EasyTier/EasyTier.git", rev = "2d5d1c9ee8538dbed4e3111f4f19e73a279a7d3c", default-features = false, features = ["aes-gcm", "web-client"] }
+easytier-proto = { git = "https://github.com/EasyTier/EasyTier.git", rev = "2d5d1c9ee8538dbed4e3111f4f19e73a279a7d3c", default-features = false, features = ["api"] }
+
+[profile.dev]
+debug = 0

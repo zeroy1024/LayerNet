@@ -1,0 +1,28 @@
+# 使用 GHCR 预构建镜像部署；如需从本地源码构建，请使用 deploy/compose.build.yaml。
+services:
+  layernet:
+    # 生产环境建议固定精确版本，例如 ghcr.io/zeroy1024/layernet:0.1.0
+    image: ${LAYERNET_IMAGE:-ghcr.io/zeroy1024/layernet:latest}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:18080:18080" # Web 控制台（默认仅本机，需要外部访问改为 "18080:18080"）
+      - "22020:22020"           # ET 管理与 Gateway 入口
+    volumes:
+      - ./data:/data
+    environment:
+      # 必填：Web 控制台管理员登录凭据（32-256 个可见 ASCII 字符），未设置时拒绝启动；可用 openssl rand -hex 16 生成
+      - LAYERNET_ADMIN_TOKEN
+
+      # 以下为可选项，按需取消注释：
+      # 仅 SQLite，覆盖备份超期告警阈值（单位秒，默认自动备份间隔 + 2 小时）
+      # - LAYERNET_BACKUP_MAX_AGE_SECONDS=93600
+      # 切换 PostgreSQL 时指向含单行连接 URI 的私有文件（权限 0600，需自行挂载进容器）
+      # - LAYERNET_POSTGRES_URL_FILE=/run/layernet/postgres.url
+      # 外部 Prometheus 采集 /api/v1/metrics 的只读凭据文件（权限 0600，32-256 位，需自行挂载）
+      # - LAYERNET_METRICS_TOKEN_FILE=/run/layernet/metrics.token
+      # Web 控制台容器内监听地址（镜像默认 0.0.0.0:18080）
+      # - LAYERNET_HTTP_ADDR=0.0.0.0:18080
+      # ET 管理与 Gateway 容器内监听地址（镜像默认 0.0.0.0:22020）
+      # - LAYERNET_ET_ADDR=0.0.0.0:22020
+      # SQLite 数据库文件路径（镜像默认 /data/managed.db）
+      # - LAYERNET_DB=/data/managed.db

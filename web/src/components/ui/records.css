@@ -1,0 +1,109 @@
+/* Keep table semantics. Use source cells as labelled records at narrow widths. */
+.table-wrap, [data-slot=table-container] { position: relative; min-width: 0; max-width: 100%; }
+[data-slot=table-container] { overscroll-behavior-inline: contain; }
+[data-slot=table] { font-size: var(--type-body); text-align: left; }
+[data-slot=table-row] { border-color: var(--faint); }
+[data-slot=table-header] tr { border-color: var(--line); }
+[data-slot=table-body] tr:is(:hover,:has(:focus-visible)) { background: var(--hover); }
+[data-slot=table-head] { height: var(--s9); color: var(--sub); font-size: var(--type-label); font-weight: var(--weight-label); }
+[data-slot=table]:not([data-layout=matrix]) :is(th,td) { padding: var(--row-inset); }
+@media (min-width: 961px) {
+  [data-slot=table]:not([data-layout=matrix]) thead {
+    background: var(--table-head);
+    border-bottom: 1px solid var(--line);
+  }
+  [data-slot=table]:not([data-layout=matrix]) :is(th,td) { padding: var(--row-inset) var(--s4); }
+  [data-slot=table]:not([data-layout=matrix]) tr > :last-child { text-align: right; }
+  [data-slot=table]:not([data-layout=matrix]) tbody td { height: var(--s12); }
+  [data-slot=table]:not([data-layout=matrix]) tbody tr:last-child:not(:has([colspan])) { border-bottom: 1px solid var(--faint); }
+  [data-slot=table]:not([data-layout=matrix]) tbody tr { transition: background-color var(--motion-hover); }
+}
+[data-slot=table] button.row-label { justify-content: start; padding: 0; gap: var(--s2); background: transparent; }
+.row-label:hover { color: var(--blue); }
+.row-label strong, .summary strong, .resource-name {
+  display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: clamp(10rem, 18vw, 18rem);
+}
+.avatar { width: var(--s6); height: var(--s6); color: var(--sub); display: grid; place-items: center; }
+.avatar.round { width: var(--s5); height: var(--s5); }
+.avatar svg { width: var(--icon-md); height: var(--icon-md); }
+.avatar.round svg { width: var(--icon-sm); height: var(--icon-sm); }
+.entity-actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--s1); }
+.entity-actions [data-size=icon] svg { width: var(--icon-sm); height: var(--icon-sm); }
+.muted-row td:not(:last-child) { color: var(--muted); }
+.features-table [data-order] { cursor: grab; padding: 0; color: var(--sub); }
+.features-table [data-order]:active { cursor: grabbing; }
+.features-table tr[data-active] { background: var(--ice); }
+.features-table tr[data-dragging] { opacity: .65; }
+.features-table .order { display: inline-flex; align-items: center; gap: var(--s2); color: var(--sub); }
+.acl-address { display: block; white-space: normal; overflow-wrap: anywhere; max-width: 14rem; }
+td.ln-wrap { white-space: normal; overflow-wrap: anywhere; max-width: 38rem; }
+@media (min-width: 961px) and (max-width: 1120px) {
+  [data-slot=table]:not([data-layout=matrix]) :is(th,td) { padding-inline: var(--s2); font-size: var(--type-label); }
+}
+@media (max-width: 960px) {
+  [data-slot=table-container]:not(:has([data-layout=matrix])) { overflow: visible; }
+  [data-slot=table]:not([data-layout=matrix]) { display: block; }
+  [data-slot=table]:not([data-layout=matrix]) thead {
+    position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden;
+  }
+  [data-slot=table]:not([data-layout=matrix]) tbody {
+    display: grid; gap: var(--s3); grid-template-columns: minmax(0,1fr);
+  }
+  [data-slot=table]:not([data-layout=matrix]) tbody tr {
+    display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-content: start;
+    gap: var(--s3); padding: var(--card-inset);
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg);
+  }
+  [data-slot=table]:not([data-layout=matrix]) tbody tr > td {
+    display: block; min-width: 0; max-width: none; white-space: normal; overflow-wrap: anywhere;
+    text-align: left; padding: 0; line-height: 1.5; font-size: var(--type-body);
+  }
+  td[data-label]:not([data-kind])::before {
+    display: block; content: attr(data-label); font-size: var(--type-caption);
+    font-weight: var(--weight-label); color: var(--muted); margin-bottom: var(--s1);
+  }
+  [data-slot=table]:not([data-layout=matrix]) tbody tr > :is([data-kind=title],[data-kind=actions], [colspan]) { grid-column: 1 / -1; }
+  [data-slot=table]:not([data-layout=matrix]) tbody tr > [data-kind=title] { order: -2; font-size: var(--type-heading); font-weight: var(--weight-title); }
+  [data-slot=table]:not([data-layout=matrix]) tbody tr > [data-kind=actions] {
+    padding-top: var(--s2); border-top: 1px solid var(--faint); text-align: right; align-self: end;
+  }
+  .entity-actions { flex-wrap: wrap; gap: var(--s2); }
+  [data-slot=table]:not([data-layout=matrix]) tbody tr:has(> [data-kind=actions]) {
+    row-gap: var(--s2);
+  }
+  .entity-actions [data-variant=link]:first-child { margin-right: auto; }
+  [data-slot=table] .row-label { max-width: 100%; height: auto; white-space: normal; font-size: var(--type-body); }
+  .row-label strong, .resource-name, .acl-address { max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: left; }
+  .features-table td:has(.order), td.ln-wrap { grid-column: 1 / -1; }
+  .features-table .order { justify-content: space-between; width: 100%; }
+  .features-table [data-order] { width: var(--control-target); }
+  [data-slot=table]:is(.network-list,.node-list):not([data-layout=matrix]) tbody tr {
+    grid-template-columns: repeat(4,minmax(0,1fr));
+    column-gap: var(--s2);
+  }
+  :is(.network-list,.node-list) td:not([data-kind],[colspan]) { grid-column: span 2; }
+  [data-slot=table]:is(.network-list,.node-list):not([data-layout=matrix]) tbody tr > [data-kind=title] {
+    grid-column: 1 / 4; grid-row: 1; align-self: center; padding-inline-end: var(--s6);
+  }
+  :is(.network-list,.node-list) td[data-kind=presence] {
+    grid-column: 4; grid-row: 1; justify-self: end; align-self: center; width: max-content;
+  }
+  :is(.network-list,.node-list) td[data-kind=resource] [data-title] {
+    display: flex; flex-direction: column-reverse; height: auto; width: 100%; gap: var(--s1);
+    justify-content: center; align-items: center; line-height: 1.4;
+    background: transparent; font-size: var(--type-body); text-decoration: none;
+    padding: var(--s1) 0; border-radius: var(--radius-md); min-width: 0;
+  }
+  :is(.network-list,.node-list) td[data-kind=resource] button[data-title]:is(:hover,:focus-visible) { background: var(--ice); }
+  :is(.network-list,.node-list) td[data-kind=resource] [data-title]::after {
+    content: attr(data-title); font-size: var(--type-caption); font-weight: 400; line-height: 1.5;
+  }
+  :is(.network-list,.node-list) td[data-kind=resource] button[data-title]:hover { text-decoration: underline; }
+  [data-slot=table]:is(.network-list,.node-list) button.row-label { gap: var(--s2); }
+  .row-label :is(.avatar,.tag) { flex: none; }
+}
+@media (min-width: 680px) and (max-width: 960px) {
+  /* Draggable rules follow one vertical order, even on a tablet. */
+  [data-slot=table]:not([data-layout=matrix],[data-layout=ordered]) tbody { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  [data-slot=table] tr:only-child, [data-slot=table] tr:has([colspan]) { grid-column: 1 / -1; }
+}

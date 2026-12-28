@@ -1,0 +1,27 @@
+.route-selection {
+  min-width: 0;
+  max-height: min(42dvh, 26rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding: var(--s2);
+  padding: var(--s1);
+}
+.route-selection > * + * { border-top: 1px solid var(--faint); }
+[data-slot=label].route-choice,
+.route-exit-row {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: var(--control-target);
+  width: 100%;
+  gap: var(--s3);
+  padding: var(--s2) var(--s1);
+  overflow-wrap: anywhere;
+}
+[data-slot=label].route-choice:has([data-disabled]) { color: var(--muted); cursor: default; }
+.route-exit-row { justify-content: space-between; }
+.route-exit-row .entity-actions { flex-wrap: nowrap; }
+@media (max-width: 400px) {
+  .route-exit-row { align-items: flex-start; flex-direction: column; gap: var(--s1); }
+  .route-exit-row .entity-actions { align-self: flex-end; }
+}

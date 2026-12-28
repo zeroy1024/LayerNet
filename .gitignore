@@ -1,0 +1,61 @@
+# Local toolchains, lab clients, preview credentials and acceptance reports
+/.local/
+/deploy/data/
+
+# Rust, pnpm, Vite and test output
+/target/
+/release/
+node_modules/
+.pnpm-store/
+/web/dist/
+/web/.vite/
+*.tsbuildinfo
+coverage/
+playwright-report/
+test-results/
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+*.log
+
+# Runtime data, SQLite sidecars and controller backups
+*.db
+*.db.lock
+*.sqlite.lock
+*.sqlite3.lock
+.restore-*.partial*
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.snapshots/
+*.backup
+*.restored
+
+# Local configuration and private keys
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.token
+*.key
+*.pem
+*.p12
+*.pfx
+admin.txt
+
+# Local design drafts.
+/LayerNet.html
+/LayerNet-*.html
+/LayerNet-*.png
+
+# Exported WireGuard profiles
+*.conf
+
+# Local editor and OS files
+.DS_Store
+.idea/
+*.swp
+*.swo

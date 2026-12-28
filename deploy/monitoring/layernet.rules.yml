@@ -1,0 +1,27 @@
+groups:
+  - name: layernet
+    rules:
+      - alert: LayerNetUnreachable
+        expr: up{job="layernet"} == 0 or absent(up{job="layernet"})
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: LayerNet 指标端点不可达，检查进程、采集凭据和管理链路
+      - alert: LayerNetNotReady
+        expr: layernet_ready{job="layernet"} == 0
+        for: 20s
+        labels:
+          severity: critical
+        annotations:
+          summary: LayerNet 控制面未就绪
+      - alert: LayerNetIncident
+        expr: layernet_alert{job="layernet"} == 1
+        annotations:
+          summary: 'LayerNet 控制面异常 · {{ $labels.rule }}'
+      - alert: LayerNetHTTPFailures
+        expr: increase(layernet_http_errors_total{job="layernet"}[5m]) >= 5
+        labels:
+          severity: warning
+        annotations:
+          summary: LayerNet 在最近五分钟内多次返回服务错误

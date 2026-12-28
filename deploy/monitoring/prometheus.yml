@@ -1,0 +1,22 @@
+# Run the scraper in the control host's network namespace, or route this
+# loopback target over a separate authenticated management tunnel.
+global:
+  scrape_interval: 10s
+  evaluation_interval: 10s
+rule_files:
+  - layernet.rules.yml
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ['127.0.0.1:9093']
+scrape_configs:
+  - job_name: layernet
+    metrics_path: /api/v1/metrics
+    static_configs:
+      - targets: ['127.0.0.1:18080']
+    http_headers:
+      X-LayerNet:
+        values: ['1']
+    authorization:
+      type: Bearer
+      credentials_file: /etc/prometheus/layernet.metrics.token

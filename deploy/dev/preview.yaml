@@ -1,0 +1,170 @@
+# Each client sees only its own persistent state and private network interfaces.
+x-peer: &peer
+  image: ${DEV_ET:-layernet-dev:et}
+  pull_policy: never
+  init: true
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  networks: [underlay]
+  profiles: [preview]
+  dns: 127.0.0.1
+  working_dir: /tmp
+  entrypoint: ["python3", "/devtools/peer.py"]
+  configs:
+    - {source: peer, target: /devtools/peer.py}
+    - {source: probe, target: /devtools/docker_probe.py}
+    - {source: demo, target: /devtools/preview_data.py}
+    - {source: wireguard, target: /devtools/docker_wg.py}
+
+x-node: &node
+  <<: *peer
+  cap_add: [NET_ADMIN]
+  devices: ["/dev/net/tun:/dev/net/tun:rw"]
+
+services:
+  seed:
+    image: ${DEV_TOOLS:-layernet-dev:tools}
+    pull_policy: never
+    profiles: [preview]
+    network_mode: service:server
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      DEV_SLOT: ${DEV_SLOT}
+    entrypoint: ["python3", "dev/seed.py"]
+    volumes:
+      - .:/work/dev:ro
+      - ../../scripts:/work/scripts:ro
+      - ../../web/src/example.json:/work/example.json:ro
+      - data:/data
+      - atlas:/nodes/Atlas
+      - ceres:/nodes/Ceres
+      - lyra:/nodes/Lyra
+      - nova:/nodes/Nova
+      - orion:/nodes/Orion
+      - vega:/nodes/Vega
+      - aero-gateway:/nodes/Aero-Gateway
+      - sol-gateway:/nodes/Sol-Gateway
+
+  atlas:
+    <<: *node
+    command: [node, Atlas]
+    volumes: ["atlas:/state"]
+
+  ceres:
+    <<: *node
+    command: [node, Ceres]
+    volumes: ["ceres:/state"]
+    networks: [underlay, lan0]
+
+  lyra:
+    <<: *node
+    command: [node, Lyra]
+    volumes: ["lyra:/state"]
+
+  nova:
+    <<: *node
+    command: [node, Nova]
+    volumes: ["nova:/state"]
+
+  orion:
+    <<: *node
+    command: [node, Orion]
+    volumes: ["orion:/state"]
+
+  vega:
+    <<: *node
+    command: [node, Vega]
+    volumes: ["vega:/state"]
+
+  aero-gateway:
+    <<: *node
+    command: [node, Aero-Gateway]
+    volumes: ["aero-gateway:/state"]
+    networks: [underlay, lan1]
+
+  sol-gateway:
+    <<: *node
+    command: [node, Sol-Gateway]
+    volumes: ["sol-gateway:/state"]
+    networks: [underlay, lan2, lan3, lan4]
+
+  target0:
+    <<: *peer
+    command: [serve, lan0]
+    networks:
+      lan0: {ipv4_address: "10.${DEV_SLOT}.0.9"}
+
+  target1:
+    <<: *peer
+    command: [serve, lan1]
+    networks:
+      lan1: {ipv4_address: "10.${DEV_SLOT}.1.9"}
+
+  target2:
+    <<: *peer
+    command: [serve, lan2]
+    networks:
+      lan2: {ipv4_address: "10.${DEV_SLOT}.2.9"}
+
+  target3:
+    <<: *peer
+    command: [serve, lan3]
+    networks:
+      lan3: {ipv4_address: "10.${DEV_SLOT}.3.9"}
+
+  target4:
+    <<: *peer
+    command: [serve, lan4]
+    networks:
+      lan4: {ipv4_address: "10.${DEV_SLOT}.4.9"}
+
+  mobile:
+    <<: *peer
+    cap_add: [NET_ADMIN]
+    command: [serve, mobile]
+
+  laptop:
+    <<: *peer
+    cap_add: [NET_ADMIN]
+    command: [serve, laptop]
+
+configs:
+  peer: {file: ./peer.py}
+  probe: {file: ../../scripts/network/docker_probe.py}
+  demo: {file: ../../scripts/network/preview_data.py}
+  wireguard: {file: ../../scripts/network/docker_wg.py}
+
+networks:
+  lan0:
+    internal: true
+    ipam:
+      config: [{subnet: "10.${DEV_SLOT}.0.0/24"}]
+  lan1:
+    internal: true
+    ipam:
+      config: [{subnet: "10.${DEV_SLOT}.1.0/24"}]
+  lan2:
+    internal: true
+    ipam:
+      config: [{subnet: "10.${DEV_SLOT}.2.0/24"}]
+  lan3:
+    internal: true
+    ipam:
+      config: [{subnet: "10.${DEV_SLOT}.3.0/24"}]
+  lan4:
+    internal: true
+    ipam:
+      config: [{subnet: "10.${DEV_SLOT}.4.0/24"}]
+
+volumes:
+  atlas: {}
+  ceres: {}
+  lyra: {}
+  nova: {}
+  orion: {}
+  vega: {}
+  aero-gateway: {}
+  sol-gateway: {}

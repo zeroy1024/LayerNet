@@ -1,0 +1,198 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {channelSummary, connectivity, indexTargets, linkReading} from '../src/lib/connectivity.ts'
+import {linkIntensity, linkTraffic, packetInterval} from '../src/lib/link-traffic.ts'
+import {branchLayout, branchesFor, coreLayout, topologyResources} from '../src/lib/topology-layout.ts'
+
+const nodes=['a','b','c','d'].map((id,i)=>({id,ip:'10.0.0.'+(i+1),online:id!=='d'}))
+const peer=(peer_id,latency_ms,protocol='udp',loss_rate=null)=>({peer_id,latency_ms,protocol,loss_rate})
+const route=(peer_id,next_hop,latency_ms)=>({peer_id,next_hop,latency_ms,ip:'10.0.0.'+peer_id})
+const reading=(peer_id,peers=[],routes=[])=>({
+  id:nodes[peer_id-1].id,online:true,stats:{peer_id,peers,routes},
+})
+const summary=(...reports)=>connectivity(nodes,{nodes:reports})
+
+test('完整拓扑按配置挂载通告网段和共享 VPN，不从在线状态推断关联',()=>{
+  const subnet={id:'lan',name:'LAN',enabled:true,node_id:'a',cidr:'192.168.1.0/24',mapped_cidr:'10.1.1.0/24'}
+  const vpn={id:'work',name:'办公',enabled:true,cidr:'10.2.0.0/24',portal_ids:['d','a','a2','b','removed','other']}
+  const items=topologyResources(nodes,{
+    routes:[subnet,{...subnet,enabled:false},{...subnet,node_id:'other'}],
+    vpn:['d','a','a2','b','other'].map(id=>({id,node_id:id==='a2'?'a':id,enabled:id!=='b'})),
+    vpn_networks:[vpn,{...vpn,enabled:false},{...vpn,id:'free',portal_ids:['b']}],
+  })
+  assert.equal(items.length,3)
+  assert.equal(items[0].cidr,subnet.mapped_cidr)
+  assert.equal(items[0].actual,subnet.cidr)
+  assert.deepEqual(items.map(r=>r.gateways),[['a'],['a','d'],[]])
+  assert.deepEqual(branchesFor(items,true),[])
+  assert.deepEqual(branchesFor(items,true,'d').map(b=>b.gateways),[['a','d']])
+})
+
+test('资源按画布宽度和网关聚合，组内保留每个网络的原始归属',()=>{
+  const items=Array.from({length:4},(_,i)=>({id:String(i),kind:'subnet',gateways:['a']}))
+  items.push({id:'shared',kind:'vpn',gateways:['a','b']},{id:'own',kind:'vpn',gateways:['a']})
+  assert.equal(branchesFor(items,false).length,6)
+  assert.deepEqual(branchesFor(items,false,undefined,true).map(b=>b.items.length),[4,1,1])
+  const mobile=branchesFor(items,true,'a')
+  assert.deepEqual(mobile.map(b=>b.items.length),[4,2])
+  assert.deepEqual(mobile[1].gateways,['a','b'])
+  assert.deepEqual(mobile[1].items[0].gateways,['a','b'])
+  assert.deepEqual(mobile[1].items[1].gateways,['a'])
+  assert.equal(branchesFor(items,true,'b').length,1)
+})
+
+test('自动布局分离节点和资源，按网关位置排列分支，上报变化不移动节点',()=>{
+  const owners=new Set(['a','b'])
+  const core=coreLayout(nodes,owners,false)
+  assert.deepEqual(coreLayout(nodes.map(n=>({...n,online:!n.online})),owners,false),core)
+  const branches=branchesFor([
+    {id:'b',kind:'subnet',gateways:['b']},{id:'a',kind:'subnet',gateways:['a']},
+    {id:'shared',kind:'vpn',gateways:['a','b']},
+  ],false)
+  const leaves=branchLayout(core,branches,false)
+  assert.deepEqual(leaves.map(b=>b.id),['subnet:a','vpn:shared','subnet:b'])
+  assert.ok(leaves.every(b=>core.every(n=>n.position.y+n.height<b.position.y)))
+  for (const compact of [true,false]) {
+    for(let count=1;count<=16;count++) {
+      const members=Array.from({length:count},(_,i)=>({id:String(i)}))
+      const boxes=coreLayout(members,new Set(['0','1']),compact)
+      assert.equal(boxes.length,count)
+      for(const [i,a] of boxes.entries()) for(const b of boxes.slice(i+1)) {
+        assert.ok(Math.abs(a.position.x-b.position.x)>=a.width ||
+          Math.abs(a.position.y-b.position.y)>=a.height,'节点重叠 '+[compact,count,a.id,b.id])
+      }
+    }
+  }
+})
+
+test('节点重建后，旧对端 ID 不能凭相同 IP 关联到新实例，未上报时仍可按地址补位',()=>{
+  const a=reading(1,[],[route(2,3,30)])
+  const b=reading(2)
+  const lookup=indexTargets(a.stats)
+  assert.equal(lookup(nodes[1].ip).next,3)
+  assert.equal(summary(a).relay,1)
+  assert.equal(summary(a,b).relay,1)
+  b.stats.peer_id=42
+  assert.equal(summary(a,b).relay,0)
+  assert.equal(lookup(nodes[1].ip,42).route,undefined)
+})
+
+test('矩阵按来源一次索引多通道和选路，通道存在时保留中继选路',()=>{
+  const peers=[peer(2,4),peer(2,8,'tcp'),peer(2,0,'ring'),peer(3,7,'derp')]
+  const routes=[route(2,3,17),route(3,3,25)]
+  const lookup=indexTargets({peers,routes})
+  assert.deepEqual(lookup(nodes[1].ip,2),{channels:peers.slice(0,2),route:routes[0],next:3})
+  assert.deepEqual(lookup(nodes[2].ip,3),{channels:[],route:routes[1],next:undefined})
+  assert.deepEqual(indexTargets(null)('',2),{channels:[],route:undefined,next:undefined})
+})
+
+test('DERP 的内部通道不计作直连，按各自上报的选路区分中继方式',()=>{
+  const a=reading(1,[peer(2,0,'ring'),peer(3,0,'DERP')])
+  a.stats.derp_overlay=true
+  assert.equal(summary(a,reading(2),reading(3)).edges.length,0)
+  a.stats.routes.push({...route(2,99,43),via_derp:true})
+  const result=summary(a,reading(2,[],[route(1,3,90)]),reading(3))
+  assert.equal(result.direct,0)
+  assert.equal(result.relay,1)
+  const [link]=result.edges
+  assert.deepEqual(linkReading(link,'a'),{from:'a',latency:43,protocol:'derp',loss:null})
+  assert.deepEqual(linkReading(link,'b'),{from:'b',latency:90,protocol:'',loss:null})
+  assert.equal(linkTraffic(result.edges,100).rates.size,0)
+  a.stats.peers.push(peer(2,5,'udp',.02))
+  const [mixed]=summary(a,reading(2)).edges
+  assert.equal(mixed.direct,true)
+  assert.deepEqual(linkReading(mixed),{from:'a',latency:5,protocol:'udp',loss:.02})
+  assert.equal(mixed.reports[0].route.via_derp,true)
+})
+
+test('矩阵按上报方向取最低有效延迟，丢包告警覆盖全部通道，重复协议只列一次',()=>{
+  const channels=[peer(2,null,'udp'),peer(2,21,'tcp',.08),peer(2,3,'udp',0)]
+  for (const items of [channels,channels.toReversed()]) {
+    const [link]=summary(reading(1,items),reading(2,[peer(1,0)])).edges
+    const result=channelSummary(link.reports[0].channels)
+    assert.deepEqual(result,{minLatency:3,maxLoss:.08,protocols:['TCP','UDP']})
+    assert.equal(result.minLatency,linkReading(link,'a').latency)
+    assert.equal(channelSummary(link.reports[1].channels).minLatency,0)
+  }
+})
+
+test('未测延迟不当作零，丢包为零与未测分开',()=>{
+  assert.deepEqual(channelSummary([]),{minLatency:null,maxLoss:null,protocols:[]})
+  const unavailable=[peer(2,null),peer(2,-2),peer(2,Infinity),peer(2,NaN)]
+  assert.equal(channelSummary(unavailable).minLatency,null)
+  assert.equal(channelSummary([...unavailable,peer(2,1,'tcp',0)]).maxLoss,0)
+})
+
+const channel=(id,tx,rx)=>({...peer(id,1),tx_bytes_per_sec:tx,rx_bytes_per_sec:rx})
+const live=(id,at,...channels)=>({...reading(id,channels),updated_at:at})
+const sample=(bytesPerSecond,at)=>({bytesPerSecond,at})
+
+test('按方向合并直连通道，接收观测只在缺少发送观测时补位，超时清空',()=>{
+  const a=live(1,100,channel(2,1000,60),channel(2,250,20),channel(2,null,null))
+  const b=live(2,104,channel(1,0,1230))
+  for(const edges of [summary(a,b).edges,summary(b,a).edges]){
+    const current=linkTraffic(edges,110)
+    assert.deepEqual(current.rates.get('a:b'),{forward:sample(1250,100),reverse:sample(0,104)})
+    assert.equal(current.expires,115)
+    assert.deepEqual(linkTraffic(edges,115).rates.get('a:b'),{forward:sample(1230,104),reverse:sample(0,104)})
+    assert.equal(linkTraffic(edges,119).rates.size,0)
+  }
+  assert.deepEqual(linkTraffic(summary(a,reading(2)).edges,110).rates.get('a:b'),{forward:sample(1250,100),reverse:sample(80,100)})
+})
+
+test('保留空闲通道的零速率，忽略无效数据，空闲和未测不发光点',()=>{
+  const idle=summary(live(1,100,channel(2,0,0)),live(2,100,channel(3,null,null)),live(3,100)).edges
+  assert.equal(linkTraffic(idle,101).rates.size,1)
+  assert.equal(linkTraffic(idle,101).rates.get('a:b').forward.bytesPerSecond,0)
+  assert.equal(linkTraffic(summary(live(1,100,channel(2,NaN,-1)),live(2,100)).edges,101).rates.size,0)
+  for (const value of [0,NaN,Infinity,-1,null]) assert.equal(packetInterval(value),0)
+})
+
+test('速率越高发射越密集，经过原 512 B/s 分界时亮度和间距均连续',()=>{
+  const level=(tx,rx=0)=>linkIntensity({forward:sample(tx,100),reverse:sample(rx,100)})
+  assert.equal(linkIntensity(undefined),0)
+  assert.equal(level(0),0)
+  assert.equal(level(512),level(200,312))
+  assert.ok(level(513)>level(511) && level(513)-level(511)<.002)
+  assert.ok(level(1e9)<=1)
+  assert.ok(packetInterval(511)>packetInterval(513) && packetInterval(511)-packetInterval(513)<20)
+  assert.ok(packetInterval(20)>packetInterval(512) && packetInterval(512)>packetInterval(8192))
+  assert.ok(packetInterval(1e9)>=1000)
+})
+
+test('双向多通道按节点对汇总，显示聚焦端最快的同一通道，告警取所有通道最差丢包',()=>{
+  const a=reading(1,[peer(2,null),peer(2,12,'tcp',.05),peer(2,4,'udp',0)],[route(2,3,8)])
+  const b=reading(2,[peer(1,0,'tcp',.01)],[route(1,1,3)])
+  for (const result of [summary(a,b),summary(b,a)]) {
+    assert.equal(result.direct,1)
+    assert.equal(result.relay,0)
+    const [link]=result.edges
+    assert.equal(link.id,'a:b')
+    assert.equal(link.reports.length,2)
+    assert.equal(link.reports.find(r=>r.from==='a').route.next_hop,3)
+    assert.equal(link.loss,.05)
+    assert.deepEqual(result.degraded,[link])
+    assert.deepEqual(linkReading(link),{from:'a',latency:4,protocol:'udp',loss:0})
+    assert.deepEqual(linkReading(link,'b'),{from:'b',latency:0,protocol:'tcp',loss:.01})
+  }
+})
+
+test('单侧直连不能混入另一侧的中继指标，未测值不显示为零',()=>{
+  const [link]=summary(reading(1,[],[route(2,3,20)]),reading(2,[peer(1,null)])).edges
+  assert.equal(link.direct,true)
+  assert.deepEqual(linkReading(link,'a'),{from:'b',latency:null,protocol:'udp',loss:null})
+})
+
+test('只从中继选路读取路径延迟，忽略自身、外部节点、离线节点及未经证实的直连',()=>{
+  const result=summary(
+    reading(1,[peer(1,1),peer(4,1),peer(9,1)],[route(2,3,11),route(3,3,5)]),
+    reading(2,[],[route(1,3,17),route(2,3,1),route(4,3,1)]),reading(3),reading(4),
+  )
+  assert.equal(result.direct,0)
+  assert.equal(result.relay,1)
+  assert.equal(result.offline,3)
+  assert.equal(result.unknown,2)
+  const [link]=result.edges
+  assert.deepEqual(linkReading(link,'a'),{from:'a',latency:11,protocol:'',loss:null})
+  assert.deepEqual(linkReading(link,'b'),{from:'b',latency:17,protocol:'',loss:null})
+})

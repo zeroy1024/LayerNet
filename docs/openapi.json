@@ -1,0 +1,6103 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "LayerNet 管理 API",
+    "version": "0.1.0",
+    "license": {
+      "name": "Apache License 2.0",
+      "identifier": "Apache-2.0"
+    },
+    "description": "本机 HTTP 默认入口为 http://127.0.0.1:18080。管理请求必须带 X-LayerNet: 1，Host 仅接受 127.0.0.1 或 localhost。普通请求正文和规范化完整策略上限各为 1 MiB。联合编辑和预览为版本、节点、网络和批量 MTU 参数另留 24 KiB。DERP Map 接口单独允许 1 MiB 源文本。管理接口要求 ln_sid 管理员会话。指标接口另支持只读采集凭据。观察锁仅适用于预置迁移节点，在确认接管前禁止向客户端写入配置。"
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:18080/api/v1",
+      "description": "本机默认 HTTP 入口"
+    }
+  ],
+  "tags": [
+    {
+      "name": "会话"
+    },
+    {
+      "name": "网络"
+    },
+    {
+      "name": "节点"
+    },
+    {
+      "name": "策略"
+    },
+    {
+      "name": "导入"
+    },
+    {
+      "name": "版本"
+    },
+    {
+      "name": "观测"
+    }
+  ],
+  "security": [
+    {
+      "SessionCookie": []
+    }
+  ],
+  "paths": {
+    "/session": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ClientHeader"
+        }
+      ],
+      "get": {
+        "tags": [
+          "会话"
+        ],
+        "operationId": "session",
+        "summary": "读取会话状态",
+        "description": "返回认证要求、当前登录状态和工作模式。",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "请求成功。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/login": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ClientHeader"
+        }
+      ],
+      "post": {
+        "tags": [
+          "会话"
+        ],
+        "operationId": "login",
+        "summary": "登录管理控制面",
+        "description": "使用管理员凭据建立会话。启用认证时由服务端设置 Cookie。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Login"
+              }
+            }
+          }
+        },
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "请求成功。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginResult"
+                }
+              }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "description": "设置 ln_sid，Path=/api，HttpOnly，SameSite=Strict，存活 8 小时。",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "当前控制面未启用管理员认证。"
+          },
+          "400": {
+            "description": "登录请求体或内容类型不符合要求。",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "description": "登录请求体或内容类型不符合要求。",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "登录请求体或内容类型不符合要求。",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimit"
+          }
+        }
+      }
+    },
+    "/logout": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ClientHeader"
+        }
+      ],
+      "post": {
+        "tags": [
+          "会话"
+        ],
+        "operationId": "logout",
+        "summary": "退出管理控制面",
+        "description": "撤销当前管理员会话并清除 Cookie。",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "请求成功。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogoutResult"
+                }
+              }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "description": "立即清除 ln_sid。",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/networks": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ClientHeader"
+        }
+      ],
+      "get": {
+        "tags": [
+          "网络"
+        ],
+        "operationId": "listNetworks",
+        "summary": "查看网络与节点",
+        "description": "返回所有网络的配置版本、成员、上次回读和当前管理连接状态。",
+        "responses": {
+          "200": {
+            "description": "请求成功。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Overview"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/Database"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "网络"
+        ],
+        "operationId": "createNetwork",
+        "summary": "创建网络",
+        "description": "新网络默认开启 TCP、UDP 打洞，关闭节点中继，节点和手动对端列表初始为空。不会修改系统 Gateway 设置。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewNetwork"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "创建成功。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Network"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "500": {
+            "$ref": "#/components/responses/Database"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          }
+        }
+      }
+    },
+    "/networks/{net}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ClientHeader"
+        },
+        {
+          "$ref": "#/components/parameters/NetworkId"
+        }
+      ],
+      "patch": {
+        "tags": [
+          "网络"
+        ],
+        "operationId": "updateNetwork",
+        "summary": "修改网络配置",
+        "description": "核对当前网络版本。名称、MTU、网段与可选的完整策略在同一事务中保存。新网段须兼容现有节点、地址池、VPN 和路由。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NetworkPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "请求成功。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Network"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/Missing"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "500": {
+            "$ref": "#/components/responses/Database"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "网络"
+        ],
+        "operationId": "deleteNetwork",
+        "summary": "删除空网络",
+        "description": "先移除全部节点。请求体必须携带网络版本。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Revision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "操作成功，无响应正文。"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/Missing"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "500": {
+            "$ref": "#/components/responses/Database"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          }
+        }
+      }
+    },
+    "/networks/{net}/nodes": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ClientHeader"
+        },
+        {
+          "$ref": "#/components/parameters/NetworkId"
+        }
+      ],
+      "post": {
+        "tags": [
+          "节点"
+        ],
+        "operationId": "createNode",
+        "summary": "接入节点",
+        "description": "预留地址并签发长期节点管理凭据。响应内凭据只在签发时可见。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateNode"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "创建成功。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Enrollment"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/Missing"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "500": {
+            "$ref": "#/components/responses/Database"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          }
+        }
+      }
+    },
+    "/networks/{net}/nodes/{id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ClientHeader"
+        },
+        {
+          "$ref": "#/components/parameters/NetworkId"
+        },
+        {
+          "$ref": "#/components/parameters/NodeId"
+        }
+      ],
+      "patch": {
+        "tags": [
+          "节点"
+        ],
+        "operationId": "updateNode",
+        "summary": "修改节点",
+        "description": "同时核对节点和网络版本。主机名、虚拟 IP、MTU 覆盖值和本节点高级配置在同一事务中保存。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NodePatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "请求成功。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Node"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/Missing"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "500": {
+            "$ref": "#/components/responses/Database"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "节点"
+        ],
+        "operationId": "deleteNode",
+        "summary": "移除离线节点",
+        "description": "使用当前网络 revision，先解除路由、服务及 VPN 对节点的引用。移除节点不会清除主机上的旧配置，也不会移除匹配原 IP 的防火墙规则。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Revision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "操作成功，无响应正文。"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/Missing"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "500": {
+            "$ref": "#/components/responses/Database"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          }
+        }
+      }
+    },
+    "/networks/{net}/nodes/{id}/retry": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ClientHeader"
+        },
+        {
+          "$ref": "#/components/parameters/NetworkId"
+        },
+        {
+          "$ref": "#/components/parameters/NodeId"
+        }
+      ],
+      "post": {
+        "tags": [
+          "节点"
+        ],
+        "operationId": "retryNode",
+        "summary": "重新下发单个失败节点",
+        "description": "仅允许当前版本下发失败、在线且已开启同步的节点。提交网络 revision，成功时网络与该节点版本各自增加一次。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Revision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "已记录新的下发版本，等待回读。"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/Missing"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "500": {
+            "$ref": "#/components/responses/Database"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          }
+        }
+      }
+    },
+    "/networks/{net}/nodes/{id}/rotate": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ClientHeader"
+        },
+        {
+          "$ref": "#/components/parameters/NetworkId"
+        },
+        {
+          "$ref": "#/components/parameters/NodeId"
+        }
+      ],
+      "post": {
+        "tags": [
+          "节点"
+        ],
+        "operationId": "rotateNode",
+        "summary": "轮换离线节点身份或重新授权",
+        "description": "使用当前网络 revision。签发新的管理凭据，清除旧设备绑定，重新接入时使用新的节点密钥。保留逻辑节点和 ET 实例标识。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Revision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "请求成功。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Enrollment"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/Missing"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "500": {
+            "$ref": "#/components/responses/Database"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          }
+        }
+      }
+    },
+    "/networks/{net}/nodes/{id}/activate": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ClientHeader"
+        },
+        {
+          "$ref": "#/components/parameters/NetworkId"
+        },
+        {
+          "$ref": "#/components/parameters/NodeId"
+        }
+      ],
+      "post": {
+        "tags": [
+          "节点"
+        ],
+        "operationId": "activateNode",
+        "summary": "确认接管并解除观察锁",
+        "description": "仅支持 managed 模式中已预置原始 ET 实例、正在观察且已在线完成归属检查的节点。须核对实例 UUID、节点名及网络版本。确认后允许同步，观察状态与节点在线状态相互独立。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Activation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "操作成功，无响应正文。"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/Missing"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "500": {
+            "$ref": "#/components/responses/Database"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          }
+        }
+      }
+    },
+    "/networks/{net}/policy": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ClientHeader"
+        },
+        {
+          "$ref": "#/components/parameters/NetworkId"
+        }
+      ],
+      "get": {
+        "tags": [
+          "策略"
+        ],
+        "operationId": "getPolicy",
+        "summary": "读取网络策略",
+        "description": "与网络列表的当前版本配合使用。",
+        "responses": {
+          "200": {
+            "description": "请求成功。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Policy"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/Missing"
+          },
+          "500": {
+            "$ref": "#/components/responses/Database"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "策略"
+        ],
+        "operationId": "replacePolicy",
+        "summary": "提交完整网络策略",
+        "description": "以完整对象替换当前策略，按节点编译继承值和资源配置。提交成功后另查节点的实际回读状态。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Change"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "请求成功。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Policy"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/Missing"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "500": {
+            "$ref": "#/components/responses/Database"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          }
+        }
+      }
+    },
+    "/networks/{net}/preview": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ClientHeader"
+        },
+        {
+          "$ref": "#/components/parameters/NetworkId"
+        }
+      ],
+      "post": {
+        "tags": [
+          "策略"
+        ],
+        "operationId": "previewPolicy",
+        "summary": "预览网络、节点或策略变更",
+        "description": "按目标配置差异估算各节点的执行方式。可选 network 或 node 与完整 policy 联合校验，不能同时指定两者。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "请求成功。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preview"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/Missing"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "500": {
+            "$ref": "#/components/responses/Database"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          }
+        }
+      }
+    },
+    "/networks/{net}/derp-map": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ClientHeader"
+        },
+        {
+          "$ref": "#/components/parameters/NetworkId"
+        }
+      ],
+      "post": {
+        "tags": [
+          "策略"
+        ],
+        "operationId": "importDerpMap",
+        "summary": "解析 DERP Map",
+        "description": "仅 managed 模式。返回去重后的候选地址和跳过数量，不改变策略或版本。仅支持一次性解析 JSON 或通过公网 HTTPS 下载，不持久化来源。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DerpMapRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "请求成功。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DerpMapResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/Missing"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "500": {
+            "$ref": "#/components/responses/Database"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          }
+        }
+      }
+    },
+    "/networks/{net}/check": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ClientHeader"
+        },
+        {
+          "$ref": "#/components/parameters/NetworkId"
+        }
+      ],
+      "post": {
+        "tags": [
+          "策略"
+        ],
+        "operationId": "checkFlow",
+        "summary": "推演防火墙匹配",
+        "description": "顶层动作仅针对所填地址与端口。命中已启用服务时，forwarding 单独列出对应虚拟网入口的入站判断。不会探测实际连通性或模拟宿主机防火墙。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Flow"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "请求成功。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Decision"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/Missing"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "500": {
+            "$ref": "#/components/responses/Database"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          }
+        }
+      }
+    },
+    "/networks/{net}/vpn/{id}/profile": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ClientHeader"
+        },
+        {
+          "$ref": "#/components/parameters/NetworkId"
+        },
+        {
+          "$ref": "#/components/parameters/ClientId"
+        }
+      ],
+      "post": {
+        "tags": [
+          "策略"
+        ],
+        "operationId": "getVpnProfile",
+        "summary": "导出 VPN 设备配置",
+        "description": "仅在当前入口、设备和所属 VPN 网络启用，网关在线、最近 30 秒内上报且当前版本已确认时可用。按设备或网络路由与当前托管入口的 endpoint 渲染并记录审计。",
+        "responses": {
+          "200": {
+            "description": "请求成功。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VpnProfile"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/Missing"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/Database"
+          }
+        }
+      }
+    },
+    "/import/preview": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ClientHeader"
+        }
+      ],
+      "post": {
+        "tags": [
+          "导入"
+        ],
+        "operationId": "previewImport",
+        "summary": "校验导入草稿",
+        "description": "检查草稿结构、重复名称及逻辑 ID。此操作不创建资源。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Blueprint"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "请求成功。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preview"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "500": {
+            "$ref": "#/components/responses/Database"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          }
+        }
+      }
+    },
+    "/import": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ClientHeader"
+        }
+      ],
+      "post": {
+        "tags": [
+          "导入"
+        ],
+        "operationId": "importNetwork",
+        "summary": "从草稿创建独立网络",
+        "description": "接受经过离线转换的草稿，生成新的管理凭据。不会自动接管客户端，不接受 ET 原始配置或数据库。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Blueprint"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "请求成功。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Imported"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "500": {
+            "$ref": "#/components/responses/Database"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          }
+        }
+      }
+    },
+    "/networks/{net}/history": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ClientHeader"
+        },
+        {
+          "$ref": "#/components/parameters/NetworkId"
+        }
+      ],
+      "get": {
+        "tags": [
+          "版本"
+        ],
+        "operationId": "listHistory",
+        "summary": "查看配置版本",
+        "description": "按版本倒序，最多 200 条。",
+        "responses": {
+          "200": {
+            "description": "请求成功。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/History"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/Database"
+          }
+        }
+      }
+    },
+    "/networks/{net}/history/{rev}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ClientHeader"
+        },
+        {
+          "$ref": "#/components/parameters/NetworkId"
+        },
+        {
+          "$ref": "#/components/parameters/Version"
+        }
+      ],
+      "get": {
+        "tags": [
+          "版本"
+        ],
+        "operationId": "getSnapshot",
+        "summary": "比较历史与当前配置",
+        "description": "返回快照、当前配置和恢复影响。blocked 非空时不可恢复。",
+        "responses": {
+          "200": {
+            "description": "请求成功。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Snapshot"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/Missing"
+          },
+          "500": {
+            "$ref": "#/components/responses/Database"
+          }
+        }
+      }
+    },
+    "/networks/{net}/history/{rev}/restore": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ClientHeader"
+        },
+        {
+          "$ref": "#/components/parameters/NetworkId"
+        },
+        {
+          "$ref": "#/components/parameters/Version"
+        }
+      ],
+      "post": {
+        "tags": [
+          "版本"
+        ],
+        "operationId": "restoreSnapshot",
+        "summary": "恢复历史配置",
+        "description": "请求体提供当前网络版本，路径指定更早版本。节点清单须一致，恢复前校验目标网段与全部配置。配置变化将生成新版本，节点管理凭据保持不变。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Revision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "请求成功。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preview"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/Missing"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "500": {
+            "$ref": "#/components/responses/Database"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          }
+        }
+      }
+    },
+    "/networks/{net}/events": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ClientHeader"
+        },
+        {
+          "$ref": "#/components/parameters/NetworkId"
+        }
+      ],
+      "get": {
+        "tags": [
+          "观测"
+        ],
+        "operationId": "listEvents",
+        "summary": "读取网络活动",
+        "description": "按事件 ID 倒序，最多 300 条。",
+        "responses": {
+          "200": {
+            "description": "请求成功。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Events"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/Database"
+          }
+        }
+      }
+    },
+    "/networks/{net}/samples": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ClientHeader"
+        },
+        {
+          "$ref": "#/components/parameters/NetworkId"
+        }
+      ],
+      "get": {
+        "tags": [
+          "观测"
+        ],
+        "operationId": "listSamples",
+        "summary": "读取流量采样",
+        "description": "默认返回 24 小时窗口内的原始分钟计数及前一分钟基线。node_id 与 overview=true 互斥。仅对同一节点、同周期、连续分钟的非递减计数求差。",
+        "responses": {
+          "200": {
+            "description": "请求成功。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Samples"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TrafficOverview"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/Database"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          }
+        },
+        "parameters": [
+          {
+            "name": "node_id",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "仅查询指定成员。",
+            "in": "query"
+          },
+          {
+            "name": "overview",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            },
+            "description": "返回网络分钟增量、各节点 24 小时合计与最近 15 分钟的增量。",
+            "in": "query"
+          }
+        ]
+      }
+    },
+    "/networks/{net}/telemetry": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ClientHeader"
+        },
+        {
+          "$ref": "#/components/parameters/NetworkId"
+        }
+      ],
+      "get": {
+        "tags": [
+          "观测"
+        ],
+        "operationId": "getTelemetry",
+        "summary": "读取网络遥测",
+        "description": "连接、路由、规则命中和 VPN 设备在线状态。未上报的统计可为空。",
+        "responses": {
+          "200": {
+            "description": "请求成功。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Telemetry"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/Missing"
+          },
+          "500": {
+            "$ref": "#/components/responses/Database"
+          }
+        }
+      }
+    },
+    "/gateway": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ClientHeader"
+        }
+      ],
+      "get": {
+        "operationId": "getGateway",
+        "summary": "读取 ET 监听地址与 Gateway 设置",
+        "responses": {
+          "200": {
+            "description": "Gateway 当前设置。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewayStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/Database"
+          }
+        }
+      },
+      "put": {
+        "operationId": "updateGateway",
+        "summary": "更新接入地址、Gateway 和业务中继",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GatewaySettings"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Gateway 当前设置。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewayStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "500": {
+            "$ref": "#/components/responses/Database"
+          }
+        }
+      }
+    },
+    "/status": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ClientHeader"
+        }
+      ],
+      "get": {
+        "tags": [
+          "观测"
+        ],
+        "operationId": "getStatus",
+        "summary": "读取控制面状态",
+        "description": "版本、工作模式、监听地址、管理连接和总版本数。",
+        "responses": {
+          "200": {
+            "description": "请求成功。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/Database"
+          }
+        }
+      }
+    },
+    "/status/history": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ClientHeader"
+        }
+      ],
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "range",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1h",
+                "24h"
+              ],
+              "default": "1h"
+            }
+          }
+        ],
+        "tags": [
+          "观测"
+        ],
+        "operationId": "controlHistory",
+        "summary": "控制面采样趋势",
+        "responses": {
+          "200": {
+            "description": "请求成功。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "points": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ControlPoint"
+                      }
+                    }
+                  },
+                  "required": [
+                    "points"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "description": "未知时段"
+          },
+          "500": {
+            "$ref": "#/components/responses/Database"
+          }
+        }
+      }
+    },
+    "/status/events": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ClientHeader"
+        }
+      ],
+      "get": {
+        "tags": [
+          "观测"
+        ],
+        "operationId": "controlEvents",
+        "summary": "跨网络控制面告警与恢复记录",
+        "responses": {
+          "200": {
+            "description": "请求成功。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "events": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ControlIncident"
+                      }
+                    }
+                  },
+                  "required": [
+                    "events"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/Database"
+          }
+        }
+      }
+    },
+    "/metrics": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ClientHeader"
+        }
+      ],
+      "get": {
+        "tags": [
+          "观测"
+        ],
+        "operationId": "getMetrics",
+        "security": [
+          {
+            "SessionCookie": []
+          },
+          {
+            "MetricsBearer": []
+          }
+        ],
+        "summary": "读取 Prometheus 指标",
+        "description": "控制面指标、当前系统告警，以及按网络和节点 UUID 标记的在线与同步状态、收发字节计数。",
+        "responses": {
+          "200": {
+            "description": "请求成功。",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/Database"
+          }
+        }
+      }
+    },
+    "/stream": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ClientHeader"
+        }
+      ],
+      "get": {
+        "tags": [
+          "观测"
+        ],
+        "operationId": "stream",
+        "summary": "订阅状态刷新通知",
+        "description": "SSE 数据为 refresh 或由冒号分隔的类型和网络 UUID。类型为 config、node、stats、events。仅通知失效范围，读取数据仍须鉴权。",
+        "responses": {
+          "200": {
+            "description": "请求成功。",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/openapi.json": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ClientHeader"
+        }
+      ],
+      "get": {
+        "tags": [
+          "观测"
+        ],
+        "operationId": "openapi",
+        "summary": "读取接口契约",
+        "description": "返回当前版本的 OpenAPI 3.1 文档。",
+        "responses": {
+          "200": {
+            "description": "请求成功。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "openapi",
+                    "info",
+                    "paths"
+                  ],
+                  "properties": {
+                    "openapi": {
+                      "type": "string"
+                    },
+                    "info": {
+                      "type": "object"
+                    },
+                    "paths": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/maintenance": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ClientHeader"
+        }
+      ],
+      "get": {
+        "operationId": "getMaintenance",
+        "summary": "读取存储、会话摘要、本次运行的系统日志、备份策略和快照列表",
+        "responses": {
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "500": {
+            "$ref": "#/components/responses/Database"
+          },
+          "200": {
+            "description": "请求成功。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Maintenance"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/maintenance/backup-policy": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ClientHeader"
+        }
+      ],
+      "put": {
+        "operationId": "updateBackupPolicy",
+        "summary": "保存 SQLite 自动备份策略，版本冲突或 PostgreSQL 返回 409",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupPolicy"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "已保存的策略及新版本。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupPolicy"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "500": {
+            "$ref": "#/components/responses/Database"
+          }
+        }
+      }
+    },
+    "/backups/{backup}/download": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ClientHeader"
+        },
+        {
+          "in": "path",
+          "name": "backup",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "downloadBackup",
+        "summary": "校验并下载指定的独立 SQLite 备份，PostgreSQL 返回 409",
+        "responses": {
+          "200": {
+            "description": "含网络密钥与私钥的完整 SQLite 快照，请妥善保管。",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "500": {
+            "$ref": "#/components/responses/Database"
+          }
+        }
+      }
+    },
+    "/backups": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ClientHeader"
+        }
+      ],
+      "post": {
+        "operationId": "createBackup",
+        "summary": "在服务器本机创建并校验独立 SQLite 快照，PostgreSQL 返回 409",
+        "responses": {
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "500": {
+            "$ref": "#/components/responses/Database"
+          },
+          "200": {
+            "description": "请求成功。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupId"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/backups/{backup}/restore": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ClientHeader"
+        },
+        {
+          "in": "path",
+          "name": "backup",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "restoreBackupCopy",
+        "summary": "从 SQLite 备份生成独立恢复副本，不覆盖运行库，PostgreSQL 返回 409",
+        "responses": {
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "500": {
+            "$ref": "#/components/responses/Database"
+          },
+          "200": {
+            "description": "请求成功。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupId"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/networks/{net}/nodes/{id}/revoke": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ClientHeader"
+        },
+        {
+          "$ref": "#/components/parameters/NetworkId"
+        },
+        {
+          "$ref": "#/components/parameters/NodeId"
+        }
+      ],
+      "post": {
+        "tags": [
+          "节点"
+        ],
+        "operationId": "revokeNode",
+        "summary": "撤销节点的管理和 Gateway 授权",
+        "description": "使用当前网络 revision。允许在线撤销。停止该节点的管理和 Gateway 连接并禁用旧身份，保留节点配置。已建立的直连与独立 DERP 路径不受此接口保证。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Revision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "管理和 Gateway 授权已撤销。"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/Missing"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "500": {
+            "$ref": "#/components/responses/Database"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "MetricsBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "可选的独立采集凭据，仅允许 GET /metrics，仍需 X-LayerNet 请求头。"
+      },
+      "SessionCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "ln_sid",
+        "description": "管理员会话。登录成功后由控制面签发。"
+      }
+    },
+    "parameters": {
+      "ClientHeader": {
+        "in": "header",
+        "name": "X-LayerNet",
+        "required": true,
+        "description": "每次请求必须携带固定值 1，包括登录、指标、SSE 和契约文档。",
+        "schema": {
+          "type": "string",
+          "const": "1",
+          "default": "1"
+        }
+      },
+      "NetworkId": {
+        "in": "path",
+        "name": "net",
+        "required": true,
+        "description": "网络 ID。",
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "NodeId": {
+        "in": "path",
+        "name": "id",
+        "required": true,
+        "description": "当前网络内的逻辑节点 ID。",
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "ClientId": {
+        "in": "path",
+        "name": "id",
+        "required": true,
+        "description": "VPN 设备 ID。",
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "Version": {
+        "in": "path",
+        "name": "rev",
+        "required": true,
+        "description": "目标历史版本号。",
+        "schema": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "responses": {
+      "Unauthorized": {
+        "description": "需要登录，或登录凭据无效。",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "仅允许本地 Host 且必须携带 X-LayerNet 请求头。",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Missing": {
+        "description": "找不到指定资源或当前模式不支持此操作。",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Conflict": {
+        "description": "版本已过期、资源冲突或状态不允许操作。请重新读取并预览。",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Invalid": {
+        "description": "请求字段、类型或配置不合法。",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Database": {
+        "description": "数据库操作失败。",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "RateLimit": {
+        "description": "登录尝试过于频繁。",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "TooLarge": {
+        "description": "请求正文超过该接口的字节上限。",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ]
+      },
+      "Name": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 48,
+        "description": "网络或资源名称。无首尾空白和控制字符。"
+      },
+      "NodeName": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 32,
+        "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$",
+        "description": "同一网络内忽略大小写后必须唯一。"
+      },
+      "Mtu": {
+        "type": "integer",
+        "minimum": 576,
+        "maximum": 9000,
+        "description": "虚拟网卡 MTU，单位为字节。"
+      },
+      "Subnet": {
+        "type": "string",
+        "description": "私有 IPv4 网段，前缀长度 16 至 30。网络地址与广播地址不可分配。",
+        "pattern": "^[0-9]{1,3}(?:\\.[0-9]{1,3}){3}/(?:1[6-9]|2[0-9]|30)$"
+      },
+      "Revision": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "description": "本次预览时的网络版本。"
+          }
+        },
+        "required": [
+          "revision"
+        ]
+      },
+      "Session": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "authenticated": {
+            "type": "boolean"
+          },
+          "required": {
+            "type": "boolean",
+            "const": true,
+            "description": "始终要求管理员会话。"
+          },
+          "mode": {
+            "type": "string",
+            "const": "managed"
+          }
+        },
+        "required": [
+          "authenticated",
+          "required",
+          "mode"
+        ]
+      },
+      "Login": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "token": {
+            "type": "string",
+            "writeOnly": true,
+            "format": "password",
+            "description": "管理员登录凭据，不可替换为节点管理凭据或网络密钥。"
+          }
+        },
+        "required": [
+          "token"
+        ]
+      },
+      "LoginResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "authenticated": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "authenticated"
+        ]
+      },
+      "LogoutResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "authenticated": {
+            "type": "boolean",
+            "const": false
+          }
+        },
+        "required": [
+          "authenticated"
+        ]
+      },
+      "Overview": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "mode": {
+            "type": "string",
+            "const": "managed"
+          },
+          "management_addr": {
+            "type": ["string", "null"],
+            "description": "客户端接入地址，不含凭据。未设置时回环监听返回本机地址，其余返回 null。"
+          },
+          "coordinator": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "已启用的内置 ET Gateway。仅向托管节点下发。",
+            "required": [
+              "address",
+              "relay_data"
+            ],
+            "properties": {
+              "address": {
+                "type": "string",
+                "pattern": "^tcp://"
+              },
+              "relay_data": {
+                "type": "boolean"
+              }
+            }
+          },
+          "networks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Network"
+            }
+          }
+        },
+        "required": [
+          "mode",
+          "management_addr",
+          "networks"
+        ]
+      },
+      "Network": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "规范的小写 UUID，不能为全零 UUID。"
+          },
+          "name": {
+            "$ref": "#/components/schemas/Name"
+          },
+          "cidr": {
+            "$ref": "#/components/schemas/Subnet"
+          },
+          "mtu": {
+            "$ref": "#/components/schemas/Mtu"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "nodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Node"
+            },
+            "maxItems": 512
+          },
+          "client_dhcp": {
+            "type": "boolean",
+            "default": false,
+            "description": "ET 原生 DHCPv4 是否启用。始终返回。"
+          },
+          "resources": {
+            "$ref": "#/components/schemas/ResourceSummary"
+          },
+          "degraded": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "当前丢包超限的节点对数。与 resources 一起随网络列表返回。"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "cidr",
+          "mtu",
+          "revision",
+          "nodes",
+          "client_dhcp"
+        ]
+      },
+      "Node": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "规范的小写 UUID，不能为全零 UUID。"
+          },
+          "name": {
+            "$ref": "#/components/schemas/NodeName"
+          },
+          "ip": {
+            "type": "string",
+            "format": "ipv4",
+            "description": "控制面预留的虚拟 IPv4 地址。启用客户端 DHCP 后实际地址请查看 Node.observed_ip。"
+          },
+          "instance_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "ET 网络实例 ID，可与逻辑节点 ID 不同。"
+          },
+          "observing": {
+            "type": "boolean",
+            "description": "为 true 时只观察原实例。写入控制面期望配置不会解除此锁。"
+          },
+          "mtu_override": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Mtu"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null 表示继承网络默认 MTU。"
+          },
+          "effective_mtu": {
+            "$ref": "#/components/schemas/Mtu"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "applied_revision": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "上次回读确认的配置版本，离线时仅供参考。"
+          },
+          "online": {
+            "type": "boolean",
+            "description": "当前管理连接是否在线。"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "waiting",
+              "offline",
+              "pending",
+              "applied",
+              "error"
+            ],
+            "description": "依次表示待接入、离线、待同步、已回读和错误。观察锁与回读结果独立。"
+          },
+          "observed_ip": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "ipv4"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "上次回读地址。仅在线且 state 为 applied 时表示当前生效的 DHCP 租约。地址冲突时所有相关节点均为 pending，error 给出原因。"
+          },
+          "observed_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "observed_mtu": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Mtu"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "最近报告的 ET 客户端版本。"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "revoked": {
+            "type": "boolean",
+            "description": "已撤销管理和 Gateway 授权。重发凭据后恢复为待接入。"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "ip",
+          "instance_id",
+          "observing",
+          "mtu_override",
+          "effective_mtu",
+          "revision",
+          "applied_revision",
+          "online",
+          "state",
+          "observed_ip",
+          "observed_name",
+          "observed_mtu",
+          "version",
+          "error",
+          "revoked"
+        ]
+      },
+      "NewNetwork": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "$ref": "#/components/schemas/Name"
+          },
+          "cidr": {
+            "$ref": "#/components/schemas/Subnet"
+          },
+          "mtu": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Mtu"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": 1380
+          }
+        },
+        "required": [
+          "name",
+          "cidr"
+        ]
+      },
+      "NetworkPatch": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "name": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Name"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mtu": {
+            "$ref": "#/components/schemas/Mtu"
+          },
+          "cidr": {
+            "$ref": "#/components/schemas/Subnet"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/Policy",
+            "description": "可选完整策略，仅允许更改默认值、对端地址及关联节点、监听端口和地址池。缺省时保留原策略。"
+          }
+        },
+        "required": [
+          "revision",
+          "mtu"
+        ]
+      },
+      "CreateNode": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "$ref": "#/components/schemas/NodeName"
+          },
+          "ip": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "ipv4"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "省略时由控制面分配未占用的虚拟地址。"
+          },
+          "mtu_override": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Mtu"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "revision": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "可选的网络乐观锁版本；提供时若与当前网络版本不一致将返回 409。"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "NodePatch": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NodeName"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ip": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "ipv4"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "description": "预览时的节点版本。"
+          },
+          "network_revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "description": "预览时的网络版本。"
+          },
+          "mtu_override": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Mtu"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "必填。明确传入 null 才恢复继承。"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/Policy",
+            "description": "可选完整策略，仅允许更改当前节点的 overrides。缺省时保留原策略。"
+          }
+        },
+        "required": [
+          "revision",
+          "network_revision",
+          "mtu_override"
+        ]
+      },
+      "Activation": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "description": "当前网络版本。"
+          },
+          "instance_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "规范的小写 UUID，不能为全零 UUID。"
+          },
+          "confirm_name": {
+            "$ref": "#/components/schemas/NodeName",
+            "description": "必须与节点当前名称完全一致。"
+          }
+        },
+        "required": [
+          "revision",
+          "instance_id",
+          "confirm_name"
+        ]
+      },
+      "Enrollment": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "node": {
+            "$ref": "#/components/schemas/Node"
+          },
+          "token": {
+            "type": "string",
+            "format": "password",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "长期管理凭据。仅签发时返回，须安全保存。"
+          },
+          "management_url": {
+            "type": "string",
+            "format": "uri",
+            "description": "官方 ET 客户端使用的 tcp://通告地址/节点凭据。内含长期管理凭据，不得记录或转发。"
+          }
+        },
+        "required": [
+          "node",
+          "token",
+          "management_url"
+        ]
+      },
+      "Settings": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "latency_first": {
+            "type": "boolean"
+          },
+          "magic_dns": {
+            "type": "boolean"
+          },
+          "relay": {
+            "type": "boolean"
+          },
+          "udp_punch": {
+            "type": "boolean"
+          },
+          "tcp_punch": {
+            "type": "boolean"
+          },
+          "advanced": {
+            "$ref": "#/components/schemas/Advanced"
+          }
+        },
+        "required": [
+          "latency_first",
+          "magic_dns",
+          "relay",
+          "udp_punch",
+          "tcp_punch"
+        ],
+        "description": "默认设置。"
+      },
+      "Overrides": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "latency_first": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "magic_dns": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "relay": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "udp_punch": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tcp_punch": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "advanced": {
+            "$ref": "#/components/schemas/Advanced"
+          }
+        },
+        "description": "只提交要覆盖的字段。未设置的字段继承网络默认值。"
+      },
+      "Advanced": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "网络默认与节点覆盖共用的可选字段。省略或 null 表示未设置，节点按字段继承默认值。false、0 和空列表均为显式值，列表整项替换。",
+        "properties": {
+          "disable_encryption": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "为兼容旧配置保留，托管网络不允许关闭传输加密。",
+            "enum": [
+              false,
+              null
+            ]
+          },
+          "disable_ipv6": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "禁用 IPv6 传输。"
+          },
+          "enable_exit_node": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "允许本节点为其他节点提供出口。独立于用于选用出口的 exit_nodes。"
+          },
+          "no_tun": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "禁用 TUN。不能同时启用绑定本节点虚拟地址的端口转发。"
+          },
+          "use_smoltcp": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "使用 smoltcp 用户态协议栈。"
+          },
+          "disable_p2p": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "禁用自动建立 P2P 直连。"
+          },
+          "relay_all_peer_rpc": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "允许转发白名单外的对端建连信令。"
+          },
+          "multi_thread": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "启用多线程。"
+          },
+          "bind_device": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "绑定物理网卡。"
+          },
+          "enable_kcp_proxy": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "启用 KCP 代理。"
+          },
+          "disable_kcp_input": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "禁止 KCP 代理入站。未设置时继承网络配置，托管默认值为 true。"
+          },
+          "proxy_forward_by_system": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "交由宿主机系统转发代理流量。"
+          },
+          "enable_private_mode": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "启用 ET 私有模式。managed 模式下默认开启。"
+          },
+          "enable_quic_proxy": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "启用 QUIC 代理。"
+          },
+          "disable_quic_input": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "禁止 QUIC 代理入站。未设置时继承网络配置，托管默认值为 true。"
+          },
+          "disable_sym_hole_punching": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "禁用对称 NAT 打洞。未指定时随 UDP 打洞开关。"
+          },
+          "p2p_only": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "仅使用直连。与 disable_p2p 同时启用时预览会提示风险。"
+          },
+          "lazy_p2p": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "有流量时再建立直连。"
+          },
+          "need_p2p": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "要求主动建立直连。"
+          },
+          "disable_upnp": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "禁用 UPnP 及 NAT-PMP 自动映射。"
+          },
+          "enable_udp_broadcast_relay": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "启用 UDP 广播中继。需客户端平台支持。"
+          },
+          "enable_udp_fec": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "启用 UDP 前向纠错。"
+          },
+          "enable_udp_fec_kcp": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "将 KCP 代理流量纳入 UDP 前向纠错。"
+          },
+          "enable_udp_fec_quic": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "将 QUIC 代理流量纳入 UDP 前向纠错。"
+          },
+          "dhcpv6": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "启用 ET DHCPv6。"
+          },
+          "prefer_peer_relay": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "优先通过凭证节点转发。"
+          },
+          "ipv6_public_addr_provider": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "为其他节点共享公网 IPv6 前缀。"
+          },
+          "ipv6_public_addr_auto": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "从提供方获取公网 IPv6 地址。"
+          },
+          "enable_manual_routes": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "开启后按 route_ids 和 routes 选择接收的系统子网路由，两者均为空表示不接收。关闭时自动接收，已保存的两项列表不参与下发。独立 VPN 网络回程路由由系统额外维护。"
+          },
+          "ipv6_public_addr_prefix": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "可共享的全球单播 IPv6 前缀，空串清除。"
+          },
+          "dhcp_ipv6_cidr": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ET DHCPv6 初始子网，属于 fc00::/7 或 2000::/3，前缀长度至多 126。空串清除。"
+          },
+          "dev_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 64,
+            "description": "虚拟网卡名最多 64 字节，不能包含路径、控制字符或首尾空白。"
+          },
+          "socket_mark": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 4294967295,
+            "description": "套接字标记。0 也会下发。"
+          },
+          "data_compress_algo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "none",
+              "zstd",
+              "lzo",
+              null
+            ],
+            "description": "数据压缩算法。"
+          },
+          "encryption_algorithm": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "aes-gcm",
+              "aes-256-gcm",
+              "chacha20",
+              null
+            ],
+            "description": "节点间应使用兼容的加密算法。托管网络拒绝 XOR。"
+          },
+          "instance_recv_bps_limit": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 20,
+            "pattern": "^(?:[0-9]*[1-9][0-9]*)?$",
+            "description": "单个实例接收限速，单位为字节每秒。使用十进制正整数字符串，最大值 18446744073709551615，空串表示不限速。"
+          },
+          "relay_network_whitelist": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[^,\\s\\x00-\\x1F\\x7F]+$"
+            },
+            "maxItems": 128,
+            "description": "中继白名单。每项最多 128 字节，空列表或包含星号单项通配符时不额外限制。"
+          },
+          "listener_urls": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uri",
+              "maxLength": 260
+            },
+            "maxItems": 128,
+            "uniqueItems": true,
+            "description": "显式指定 ET 监听地址，覆盖网络统一监听端口。空数组关闭监听。每条最多 260 字节，只允许 ET 协议、主机和有效端口，不接受凭据、查询串或路径。"
+          },
+          "mapped_listeners": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uri",
+              "maxLength": 260
+            },
+            "maxItems": 128,
+            "uniqueItems": true,
+            "description": "对外公布的映射监听地址，格式与 listener_urls 一致。不会自动创建网关映射。"
+          },
+          "routes": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string",
+              "pattern": "^[0-9]{1,3}(?:\\.[0-9]{1,3}){3}/(?:[0-9]|[12][0-9]|3[0-2])$"
+            },
+            "maxItems": 128,
+            "uniqueItems": true,
+            "description": "额外的固定 IPv4 CIDR。既有手动网段原样保留，不随发布变更。routes 与 route_ids 成组继承，节点显式指定任一列表（含空数组）时替换两者。合计最多 128 项。"
+          },
+          "route_ids": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "maxItems": 128,
+            "uniqueItems": true,
+            "description": "当前网络的子网路由 ID。启用指定接收时下发有效通告网段，随映射更新，停用时保留引用。网络默认自动排除发布者，节点不可显式选择自身发布的路由。删除路由须同时清理引用。与 routes 共用 128 项上限。"
+          },
+          "exit_nodes": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string",
+              "format": "ipv4"
+            },
+            "maxItems": 128,
+            "uniqueItems": true,
+            "description": "按顺序指定本网络已有节点的虚拟 IPv4 地址。下发时排除本节点。仅对 ET 没有已知路由的目标生效。client_dhcp 开启时必须留空。"
+          },
+          "socks5_port": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 65535,
+            "description": "0 关闭 SOCKS5，1 到 65535 在全部 IPv4 接口监听。请在宿主机限制访问来源。"
+          }
+        }
+      },
+      "DerpEndpoint": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "url",
+          "enabled"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "pattern": "^[dD][eE][rR][pP]://",
+            "maxLength": 266,
+            "description": "仅限主机、可选端口和末尾斜杠。默认使用 443，IPv6 需加方括号。"
+          },
+          "region": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Derp": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "enabled",
+          "endpoints"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "endpoints": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DerpEndpoint"
+            },
+            "maxItems": 256
+          }
+        },
+        "description": "仅对正式网络身份节点下发。启用时需要安全模式和至少一个启用的中继。停用保留地址，规范化后地址必须唯一。"
+      },
+      "DerpMapRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "source"
+        ],
+        "properties": {
+          "source": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1048576,
+            "description": "JSON 文本或公网 HTTPS 地址。源文本和下载结果各不超过 1 MiB，禁止 URL 凭据、片段和跳转。"
+          }
+        }
+      },
+      "DerpMapResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "endpoints",
+          "skipped"
+        ],
+        "properties": {
+          "endpoints": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DerpEndpoint"
+            },
+            "minItems": 1,
+            "maxItems": 8192
+          },
+          "skipped": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "跳过的纯 STUN 节点和重复地址数。"
+          }
+        }
+      },
+      "NetworkOptions": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "仅 managed 模式支持的网络级配置，不能通过节点覆盖。私钥和凭证密文由控制面管理，不属于策略 DTO。",
+        "properties": {
+          "client_dhcp": {
+            "type": "boolean",
+            "default": false,
+            "description": "仅 managed 模式。启用 ET 原生 DHCPv4 后客户端按整个网络 CIDR 获取地址。不能同时保留 VPN 网络及入口、非空的出口地址列表，以及启用的绑定虚拟地址或指向本网段的端口转发。防火墙规则中的地址不随租约变化。"
+          },
+          "dns": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Dns"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "secure_mode": {
+            "type": "boolean",
+            "default": true,
+            "description": "托管网络缺省开启且不能关闭，隔离演练不启用该字段。",
+            "const": true
+          },
+          "peer_keys": {
+            "type": "object",
+            "description": "按 peers 中的原始对端 URL 绑定对端公钥。值为 32 字节公钥的 Base64 编码。",
+            "maxProperties": 32,
+            "propertyNames": {
+              "type": "string",
+              "format": "uri",
+              "maxLength": 260
+            },
+            "additionalProperties": {
+              "type": "string",
+              "contentEncoding": "base64"
+            }
+          },
+          "credentials": {
+            "type": "object",
+            "description": "节点 UUID 到凭证授权设置的映射。至少保留一个使用网络身份的正式节点。允许代理的网段来自该节点启用的路由，存在映射时使用映射网段。",
+            "propertyNames": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Grant"
+            }
+          },
+          "derp": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Derp"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "Grant": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "托管凭证的授权范围，不接受凭证材料。",
+        "properties": {
+          "expiry_unix": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 253402300799,
+            "description": "到期时间，单位为 Unix 秒。预览会提示过期的授权。"
+          },
+          "allow_relay": {
+            "type": "boolean",
+            "description": "是否允许此凭证用于中继。"
+          },
+          "reusable": {
+            "type": "boolean",
+            "description": "是否允许复用。"
+          }
+        },
+        "required": [
+          "expiry_unix",
+          "allow_relay",
+          "reusable"
+        ]
+      },
+      "Dns": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "至少填写一个域名或一个区域。每个网络最多 64 个区域，共 1024 条记录。同组记录的 TTL 须一致。",
+        "properties": {
+          "domain": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Magic DNS 域名。"
+          },
+          "zones": {
+            "type": "array",
+            "maxItems": 64,
+            "items": {
+              "$ref": "#/components/schemas/Zone"
+            }
+          }
+        },
+        "anyOf": [
+          {
+            "required": [
+              "domain"
+            ],
+            "properties": {
+              "domain": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "required": [
+              "zones"
+            ],
+            "properties": {
+              "zones": {
+                "minItems": 1
+              }
+            }
+          }
+        ]
+      },
+      "Zone": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "DNS 区域。",
+        "properties": {
+          "origin": {
+            "type": "string",
+            "description": "区域的起始域名。"
+          },
+          "ttl": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 4294967295,
+            "description": "生存时间，单位为秒。"
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Record"
+            },
+            "maxItems": 1024
+          }
+        },
+        "required": [
+          "origin",
+          "records"
+        ]
+      },
+      "Record": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "DNS 记录。",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "A",
+              "AAAA",
+              "CNAME",
+              "TXT",
+              "MX",
+              "NS",
+              "PTR",
+              "SRV",
+              "SOA",
+              "HINFO",
+              "NAPTR",
+              "CERT",
+              "SSHFP",
+              "TLSA",
+              "CSYNC",
+              "SVCB",
+              "HTTPS",
+              "OPENPGPKEY",
+              "CAA",
+              "ANAME"
+            ]
+          },
+          "value": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096,
+            "description": "单条记录的 RDATA 表示，不含所有者、TTL、类别和类型。最多 4096 字节。"
+          },
+          "ttl": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 4294967295,
+            "description": "生存时间，单位为秒。"
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "value"
+        ]
+      },
+      "Policy": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "defaults": {
+            "$ref": "#/components/schemas/Settings"
+          },
+          "overrides": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "format": "uuid",
+              "description": "规范的小写 UUID，不能为全零 UUID。"
+            },
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Overrides"
+            },
+            "description": "按当前网络逻辑节点 ID 保存其覆盖值。"
+          },
+          "peers": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 260,
+              "format": "uri"
+            },
+            "maxItems": 32,
+            "description": "对端地址仅含协议、主机、端口。支持 udp、tcp、ws、wss、quic。"
+          },
+          "peer_owners": {
+            "type": "object",
+            "maxProperties": 32,
+            "propertyNames": {
+              "type": "string",
+              "format": "uri",
+              "maxLength": 260
+            },
+            "additionalProperties": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "可选。将 peers 中的对端地址绑定到本网络节点 ID。下发时排除该节点自身的地址。未绑定的地址按外部节点处理。"
+          },
+          "listen_port": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 65535
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "managed 模式下的组网监听端口，省略时使用 11010。显式配置 advanced.listener_urls 的节点使用自己的监听列表。"
+          },
+          "routes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Route"
+            },
+            "maxItems": 512
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Service"
+            },
+            "maxItems": 512
+          },
+          "firewall": {
+            "$ref": "#/components/schemas/Firewall"
+          },
+          "vpn": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Portal"
+            },
+            "maxItems": 128,
+            "description": "启用客户端 DHCP 时必须为空数组。"
+          },
+          "ipv4_pool": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Ipv4Pool"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "省略时使用全网段可分配地址。"
+          },
+          "network_options": {
+            "$ref": "#/components/schemas/NetworkOptions"
+          },
+          "vpn_networks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VpnNetwork"
+            },
+            "maxItems": 128,
+            "default": [],
+            "description": "独立地址池与入口的关联。启用客户端 DHCP 时必须为空。"
+          }
+        },
+        "required": [
+          "defaults",
+          "overrides",
+          "peers",
+          "routes",
+          "services",
+          "firewall",
+          "vpn"
+        ],
+        "description": "完整网络策略。路由、服务、规则、入口、VPN 网络和设备 ID 由调用方生成，同一 ET 网络内所有资源 ID 互不重复。",
+        "allOf": [
+          {
+            "if": {
+              "required": [
+                "network_options"
+              ],
+              "properties": {
+                "network_options": {
+                  "required": [
+                    "client_dhcp"
+                  ],
+                  "properties": {
+                    "client_dhcp": {
+                      "const": true
+                    }
+                  }
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "vpn": {
+                  "maxItems": 0
+                },
+                "vpn_networks": {
+                  "maxItems": 0
+                }
+              }
+            }
+          }
+        ]
+      },
+      "Change": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "policy": {
+            "$ref": "#/components/schemas/Policy"
+          },
+          "reset_mtu": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "uniqueItems": true,
+            "maxItems": 512,
+            "description": "清除所列网络成员的 MTU 覆盖。非空时不能与 network、node 一起提交。"
+          }
+        },
+        "required": [
+          "revision",
+          "policy"
+        ]
+      },
+      "Route": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "规范的小写 UUID，不能为全零 UUID。"
+          },
+          "name": {
+            "$ref": "#/components/schemas/Name"
+          },
+          "node_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "规范的小写 UUID，不能为全零 UUID。"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "cidr": {
+            "type": "string",
+            "description": "私有 IPv4 网络地址和前缀，必须以网络地址开始。",
+            "pattern": "^[0-9]{1,3}(?:\\.[0-9]{1,3}){3}/(?:[1-9]|[12][0-9]|3[0-2])$"
+          },
+          "mapped_cidr": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,3}(?:\\.[0-9]{1,3}){3}/(?:[1-9]|[12][0-9]|3[0-2])$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "仅 managed 可选。映射网段必须为与实际网段不同且前缀等长的私有 IPv4 网段。"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "node_id",
+          "enabled",
+          "cidr"
+        ],
+        "description": "节点发布的代理子网。有映射时向其他节点公布映射网段。启用后的公布网段不得与本网络或其他启用路由重叠，同一节点的实际网段也不得相互重叠。"
+      },
+      "Service": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "规范的小写 UUID，不能为全零 UUID。"
+          },
+          "name": {
+            "$ref": "#/components/schemas/Name"
+          },
+          "node_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "规范的小写 UUID，不能为全零 UUID。"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "bind_ip": {
+            "type": "string",
+            "format": "ipv4",
+            "description": "默认 127.0.0.1。还支持本节点虚拟 IP、全部接口 0.0.0.0 或节点已有的单播 IPv4 地址。虚拟网段内只允许本节点的预留地址，启用此绑定需要使用固定 IP 并开启 TUN。请在宿主机限制访问来源。"
+          },
+          "bind_port": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 65535
+          },
+          "target_ip": {
+            "type": "string",
+            "format": "ipv4",
+            "description": "私有 IPv4 目标地址。"
+          },
+          "target_port": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 65535
+          },
+          "protocol": {
+            "type": "string",
+            "enum": [
+              "tcp",
+              "udp"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "node_id",
+          "enabled",
+          "bind_ip",
+          "bind_port",
+          "target_ip",
+          "target_port",
+          "protocol"
+        ],
+        "description": "同一节点上启用的服务不能复用相同协议和端口。启用 ET 原生 DHCPv4 时，已启用服务的监听地址和转发目标都不得位于虚拟网络 CIDR 内。"
+      },
+      "EndpointSelector": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/FlowEndpoint"
+          },
+          {
+            "type": "string",
+            "description": "IPv4 CIDR，主机位必须为零。",
+            "pattern": "^[0-9]{1,3}(?:\\.[0-9]{1,3}){3}/(?:[0-9]|[12][0-9]|3[0-2])$"
+          }
+        ],
+        "description": "固定 IPv4 地址或网段。匹配整个 VPN 地址池请填写其 CIDR，匹配单台设备请填写其 IP。不接受节点、VPN 网络、设备或路由 ID。"
+      },
+      "FlowEndpoint": {
+        "type": "string",
+        "format": "ipv4",
+        "pattern": "^[0-9]{1,3}(?:\\.[0-9]{1,3}){3}$",
+        "description": "单个 IPv4 地址，不带前缀长度。"
+      },
+      "Firewall": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "default_action": {
+            "type": "string",
+            "enum": [
+              "allow",
+              "deny"
+            ]
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Rule"
+            },
+            "maxItems": 512,
+            "description": "按数组顺序匹配新流量，使用第一条命中的启用规则。"
+          }
+        },
+        "required": [
+          "default_action",
+          "rules"
+        ]
+      },
+      "Rule": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "规范的小写 UUID，不能为全零 UUID。"
+          },
+          "name": {
+            "$ref": "#/components/schemas/Name"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "sources": {
+            "description": "选择全部地址时只能提交单独的星号。多项表示其中任一地址。",
+            "oneOf": [
+              {
+                "type": "array",
+                "items": {
+                  "const": "*"
+                },
+                "minItems": 1,
+                "maxItems": 1
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/EndpointSelector"
+                },
+                "maxItems": 128,
+                "minItems": 1
+              }
+            ]
+          },
+          "destinations": {
+            "description": "选择全部地址时只能提交单独的星号。多项表示其中任一地址。",
+            "oneOf": [
+              {
+                "type": "array",
+                "items": {
+                  "const": "*"
+                },
+                "minItems": 1,
+                "maxItems": 1
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/EndpointSelector"
+                },
+                "maxItems": 128,
+                "minItems": 1
+              }
+            ]
+          },
+          "protocol": {
+            "type": "string",
+            "enum": [
+              "any",
+              "tcp",
+              "udp",
+              "icmp"
+            ]
+          },
+          "source_ports": {
+            "type": "string",
+            "maxLength": 512,
+            "default": "",
+            "description": "源端口。逗号分隔的端口或闭区间，范围 1 至 65535。省略或空串匹配任意源端口。仅 TCP 和 UDP 可设置。"
+          },
+          "ports": {
+            "type": "string",
+            "maxLength": 512,
+            "description": "目标端口。逗号分隔的端口或闭区间，范围 1 至 65535。空串匹配任意目标端口。仅 TCP 和 UDP 可设置。"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "allow",
+              "deny"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "enabled",
+          "sources",
+          "destinations",
+          "protocol",
+          "ports",
+          "action"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "protocol": {
+                  "enum": [
+                    "any",
+                    "icmp"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "source_ports": {
+                  "const": ""
+                },
+                "ports": {
+                  "const": ""
+                }
+              }
+            }
+          }
+        ]
+      },
+      "Flow": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/FlowEndpoint"
+          },
+          "destination": {
+            "$ref": "#/components/schemas/FlowEndpoint"
+          },
+          "protocol": {
+            "type": "string",
+            "enum": [
+              "tcp",
+              "udp",
+              "icmp"
+            ]
+          },
+          "source_port": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 65535,
+            "description": "源端口。TCP、UDP 必填且非零，ICMP 省略或填 0。"
+          },
+          "port": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 65535,
+            "description": "目标端口。TCP、UDP 必填且非零，ICMP 省略或填 0。"
+          }
+        },
+        "required": [
+          "source",
+          "destination",
+          "protocol"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "protocol": {
+                  "enum": [
+                    "tcp",
+                    "udp"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "source_port",
+                "port"
+              ],
+              "properties": {
+                "source_port": {
+                  "minimum": 1
+                },
+                "port": {
+                  "minimum": 1
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "source_port": {
+                  "const": 0
+                },
+                "port": {
+                  "const": 0
+                }
+              }
+            }
+          }
+        ]
+      },
+      "Decision": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "revision": {"type": "integer", "format": "int64"},
+          "forwarding": {
+            "type": "array",
+            "description": "仅在匹配已启用的端口转发时返回。entry 为 null 时无法推演固定虚拟网入口。宿主机接口和后端连接需单独检查。",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["service_id", "matched", "entry"],
+              "properties": {
+                "service_id": {"type": "string", "format": "uuid"},
+                "matched": {"type": "string", "enum": ["target", "listener"]},
+                "entry": {
+                  "type": ["object", "null"],
+                  "additionalProperties": false,
+                  "required": ["ip", "action", "rule_id"],
+                  "properties": {
+                    "ip": {"type": "string", "format": "ipv4"},
+                    "action": {"type": "string", "enum": ["allow", "deny"]},
+                    "rule_id": {"type": ["string", "null"], "format": "uuid"}
+                  }
+                }
+              }
+            }
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "allow",
+              "deny"
+            ]
+          },
+          "rule_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "description": "规范的小写 UUID，不能为全零 UUID。"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null 表示使用默认策略。"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision",
+          "action",
+          "rule_id",
+          "reason"
+        ]
+      },
+      "Portal": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "规范的小写 UUID，不能为全零 UUID。"
+          },
+          "name": {
+            "$ref": "#/components/schemas/Name"
+          },
+          "node_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "规范的小写 UUID，不能为全零 UUID。"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "listen_port": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 65535,
+            "description": "WireGuard 入口 UDP 监听端口。"
+          },
+          "endpoint": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 260
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "仅 managed 可填外部可达的主机与端口，不能含凭据或通配地址。导出配置时替换 Endpoint。"
+          },
+          "clients": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VpnClient",
+              "properties": {
+                "portal_id": {
+                  "type": "null"
+                }
+              }
+            },
+            "maxItems": 64,
+            "description": "沿用 ET 主网段的直属设备，不能指定 portal_id。独立地址池下的设备保存在 vpn_networks 中。"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "node_id",
+          "enabled",
+          "listen_port",
+          "clients"
+        ],
+        "description": "每个正式节点至多一个 WireGuard 入口，可同时关联多个 VPN 网络。直属及分配到该入口的启用设备合计不超过 64 台。"
+      },
+      "VpnNetwork": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "$ref": "#/components/schemas/Name"
+          },
+          "cidr": {
+            "$ref": "#/components/schemas/Subnet"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "portal_ids": {
+            "type": "array",
+            "uniqueItems": true,
+            "maxItems": 128,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "关联的 Portal.id，可在设备加入前留空。"
+          },
+          "allowed_ips": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "description": "私有 IPv4 网络地址和前缀，必须以网络地址开始。",
+              "pattern": "^[0-9]{1,3}(?:\\.[0-9]{1,3}){3}/(?:[1-9]|[12][0-9]|3[0-2])$"
+            },
+            "maxItems": 128,
+            "description": "设备默认路由。省略或空数组时导出 ET 网段、当前 VPN 网段及已启用代理的通告网段。"
+          },
+          "clients": {
+            "type": "array",
+            "maxItems": 512,
+            "items": {
+              "$ref": "#/components/schemas/VpnClient",
+              "required": [
+                "portal_id"
+              ],
+              "properties": {
+                "portal_id": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "cidr",
+          "enabled",
+          "portal_ids",
+          "clients"
+        ],
+        "description": "独立私有 IPv4 地址池。不能与 ET 主网、其他 VPN 或启用的代理网段（含实际及映射网段）重叠。设备地址固定，停用仍保留。"
+      },
+      "VpnClient": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "规范的小写 UUID，不能为全零 UUID。"
+          },
+          "name": {
+            "$ref": "#/components/schemas/Name"
+          },
+          "ip": {
+            "type": "string",
+            "format": "ipv4"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "allowed_ips": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "description": "私有 IPv4 网络地址和前缀，必须以网络地址开始。",
+              "pattern": "^[0-9]{1,3}(?:\\.[0-9]{1,3}){3}/(?:[1-9]|[12][0-9]|3[0-2])$"
+            },
+            "maxItems": 128,
+            "description": "导出的 WireGuard AllowedIPs，可指定 ET、VPN 或已启用代理的通告网段及其子段。非空时覆盖网络默认路由。省略或空数组继承网络配置，直属设备沿用 ET 生成值。访问授权由防火墙决定。"
+          },
+          "portal_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "独立地址池中的设备必须指定一个已关联的入口 ID。只向当前入口下发，切换后重新获取配置。"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "ip",
+          "enabled"
+        ]
+      },
+      "VpnProfile": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "config": {
+            "type": "string",
+            "description": "包含私钥的 WireGuard 配置文本。仅交付给目标接入设备，不应记录或缓存。"
+          }
+        },
+        "required": [
+          "config"
+        ]
+      },
+      "Preview": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "affected": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid",
+              "description": "规范的小写 UUID，不能为全零 UUID。"
+            },
+            "description": "受影响的逻辑节点 ID。"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "impacts": {
+            "type": "object",
+            "propertyNames": {
+              "format": "uuid"
+            },
+            "additionalProperties": {
+              "type": "string",
+              "enum": [
+                "rebuild",
+                "patch",
+                "unchanged"
+              ]
+            },
+            "description": "节点 ID 到执行方式的映射。根据已保存目标与新目标推算，实际下发以客户端当前配置为准。新网络导入时留空。"
+          }
+        },
+        "required": [
+          "affected",
+          "warnings",
+          "impacts"
+        ]
+      },
+      "Member": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "规范的小写 UUID，不能为全零 UUID。"
+          },
+          "name": {
+            "$ref": "#/components/schemas/NodeName"
+          },
+          "ip": {
+            "type": "string",
+            "format": "ipv4",
+            "description": "控制面预留的虚拟 IPv4 地址。启用客户端 DHCP 后实际地址请查看 Node.observed_ip。"
+          },
+          "mtu_override": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Mtu"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "ip"
+        ]
+      },
+      "Blueprint": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "$ref": "#/components/schemas/Name"
+          },
+          "cidr": {
+            "$ref": "#/components/schemas/Subnet"
+          },
+          "mtu": {
+            "$ref": "#/components/schemas/Mtu"
+          },
+          "nodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Member"
+            },
+            "maxItems": 512
+          },
+          "policy": {
+            "$ref": "#/components/schemas/Policy"
+          }
+        },
+        "required": [
+          "name",
+          "cidr",
+          "mtu",
+          "nodes",
+          "policy"
+        ],
+        "description": "导入及配置版本使用的网络快照，不含原始设备凭据、网络密钥或 WireGuard 私钥。"
+      },
+      "Imported": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "network": {
+            "$ref": "#/components/schemas/Network"
+          },
+          "enrollments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Enrollment"
+            }
+          }
+        },
+        "required": [
+          "network",
+          "enrollments"
+        ]
+      },
+      "History": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "versions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "revision": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 1
+                },
+                "at": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Unix 秒。"
+                },
+                "summary": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "revision",
+                "at",
+                "summary"
+              ]
+            },
+            "maxItems": 200
+          }
+        },
+        "required": [
+          "versions"
+        ]
+      },
+      "Snapshot": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "description": "当前网络版本。"
+          },
+          "snapshot": {
+            "$ref": "#/components/schemas/Blueprint",
+            "description": "目标版本。"
+          },
+          "current": {
+            "$ref": "#/components/schemas/Blueprint"
+          },
+          "preview": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Preview"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "blocked": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "非空表示当前不能恢复，说明阻止原因。"
+          }
+        },
+        "required": [
+          "revision",
+          "snapshot",
+          "current",
+          "preview",
+          "blocked"
+        ]
+      },
+      "Events": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "at": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Unix 秒。"
+                },
+                "node_id": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uuid",
+                      "description": "规范的小写 UUID，不能为全零 UUID。"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "at",
+                "node_id",
+                "kind",
+                "message"
+              ]
+            },
+            "maxItems": 300
+          }
+        },
+        "required": [
+          "events"
+        ]
+      },
+      "Samples": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "samples": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "node_id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "description": "规范的小写 UUID，不能为全零 UUID。"
+                },
+                "minute": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Unix 时间戳除以 60 后向下取整。"
+                },
+                "rx": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "tx": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "counter_epoch": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "uuid",
+                  "description": "计数周期，旧样本为空。仅相邻分钟且周期一致时可求差。"
+                }
+              },
+              "required": [
+                "node_id",
+                "minute",
+                "rx",
+                "tx"
+              ]
+            }
+          }
+        },
+        "required": [
+          "samples"
+        ]
+      },
+      "ResourceCount": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "enabled": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "total",
+          "enabled"
+        ]
+      },
+      "ResourceSummary": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "automatic": {
+            "type": "boolean"
+          },
+          "devices": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "使用主网地址的直属 VPN 设备数。"
+          },
+          "routes": {
+            "$ref": "#/components/schemas/ResourceCount"
+          },
+          "services": {
+            "$ref": "#/components/schemas/ResourceCount"
+          },
+          "firewall": {
+            "$ref": "#/components/schemas/ResourceCount"
+          },
+          "vpn": {
+            "$ref": "#/components/schemas/ResourceCount"
+          },
+          "subnets": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "gateways": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "overrides": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "required": [
+          "automatic",
+          "devices",
+          "routes",
+          "services",
+          "firewall",
+          "vpn",
+          "subnets",
+          "gateways",
+          "overrides"
+        ]
+      },
+      "RuntimeRate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "rx": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "tx": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          }
+        },
+        "required": [
+          "rx",
+          "tx"
+        ],
+        "description": "单位为 bit/s，未测得的方向为 null。"
+      },
+      "RuntimeSummary": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "current": {
+            "$ref": "#/components/schemas/RuntimeRate"
+          },
+          "peak": {
+            "$ref": "#/components/schemas/RuntimeRate"
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "minute": {
+                  "type": "number",
+                  "description": "Unix 分钟，精确到 5 秒。"
+                },
+                "rx": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "tx": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "minute",
+                "rx",
+                "tx"
+              ]
+            },
+            "maxItems": 180
+          },
+          "direct": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "relay": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "firewall": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "packets": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "reporting": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "packets",
+                "reporting"
+              ]
+            }
+          }
+        },
+        "required": [
+          "current",
+          "peak",
+          "points",
+          "direct",
+          "relay",
+          "firewall"
+        ]
+      },
+      "Telemetry": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "nodes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "description": "规范的小写 UUID，不能为全零 UUID。"
+                },
+                "online": {
+                  "type": "boolean"
+                },
+                "updated_at": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Unix 秒。未采集、距当前至少 30 秒、采集失败或版本过期时为 0，stats 为 null。"
+                },
+                "stats": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Stats"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "revision": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "rank": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "实时速率降序排名，从 0 开始。无有效速率时省略。"
+                },
+                "direct": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "trend": {
+                  "type": "array",
+                  "items": {
+                    "type": "array",
+                    "prefixItems": [
+                      {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      {
+                        "type": "number",
+                        "minimum": 0
+                      }
+                    ],
+                    "minItems": 2,
+                    "maxItems": 2
+                  },
+                  "description": "按分钟聚合的短时趋势，每项依次为 Unix 分钟、收发平均总速率（bit/s）。"
+                }
+              },
+              "required": [
+                "id",
+                "online",
+                "updated_at",
+                "stats",
+                "revision",
+                "trend"
+              ]
+            }
+          },
+          "at": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "summary": {
+            "$ref": "#/components/schemas/RuntimeSummary"
+          }
+        },
+        "required": [
+          "nodes",
+          "at",
+          "summary"
+        ]
+      },
+      "NatType": {
+        "description": "ET 客户端上报的 NAT 类型，沿用官方 CLI 的枚举名。未上报、探测无结论或枚举无法识别时为 null。",
+        "enum": [
+          "OpenInternet",
+          "NoPAT",
+          "FullCone",
+          "Restricted",
+          "PortRestricted",
+          "Symmetric",
+          "SymUdpFirewall",
+          "SymmetricEasyInc",
+          "SymmetricEasyDec",
+          null
+        ]
+      },
+      "Stats": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "coord_tx_bytes_per_sec": {
+            "type": "number",
+            "description": "业务中继启用时，节点至 Gateway 实例通道的发送速率，缺测省略。"
+          },
+          "derp_overlay": {
+            "type": "boolean",
+            "description": "官方 2.7.2 上报了由本机持有的 DERP 内部通道，不表示中继服务器可用。"
+          },
+          "peer_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "udp_nat_type": {
+            "$ref": "#/components/schemas/NatType"
+          },
+          "tcp_nat_type": {
+            "$ref": "#/components/schemas/NatType"
+          },
+          "rx_bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "tx_bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "peers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PeerStats"
+            }
+          },
+          "routes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RouteStats"
+            }
+          },
+          "firewall": {
+            "anyOf": [
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "format": "uuid",
+                  "description": "规范的小写 UUID，不能为全零 UUID。"
+                },
+                "additionalProperties": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "packets": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "bytes": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "packets",
+                    "bytes"
+                  ]
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "按规则 ID 汇总，null 表示没有报告。"
+          },
+          "vpn": {
+            "anyOf": [
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "format": "uuid",
+                  "description": "规范的小写 UUID，不能为全零 UUID。"
+                },
+                "additionalProperties": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "online",
+                        "offline",
+                        "connecting",
+                        "error",
+                        "unknown"
+                      ]
+                    },
+                    "ip": {
+                      "type": "string",
+                      "format": "ipv4"
+                    }
+                  },
+                  "required": [
+                    "state",
+                    "ip"
+                  ]
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "按 VPN 设备 ID 汇总，null 表示没有报告。"
+          },
+          "gateway": {
+            "type": "string",
+            "enum": ["connected", "connecting", "error"],
+            "description": "正式节点与 Gateway 的连接状态，未启用或无数据时省略。"
+          },
+          "counter_epoch": {
+            "type": "string",
+            "format": "uuid",
+            "description": "计数周期。管理连接、实例或采集连续性变化后重新建立基线，禁止跨周期计算增量。"
+          },
+          "rx_bytes_per_sec": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "按实际采样间隔计算的节点速率，单位为字节/秒。"
+          },
+          "tx_bytes_per_sec": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "按实际采样间隔计算的节点速率，单位为字节/秒。"
+          }
+        },
+        "required": [
+          "peer_id",
+          "udp_nat_type",
+          "tcp_nat_type",
+          "rx_bytes",
+          "tx_bytes",
+          "peers",
+          "routes",
+          "firewall",
+          "vpn",
+          "rx_bytes_per_sec",
+          "tx_bytes_per_sec"
+        ]
+      },
+      "PeerStats": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "peer_id": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "protocol": {
+            "type": "string"
+          },
+          "hole_punched": {
+            "description": "根据 ET 2.7.2 连接 ID 与普通直连列表判定。true 表示打洞建立，false 表示普通连接。证据不足时为 null。此字段只标识通道来源，不保证当前通道可用或已被选为默认路径。",
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "latency_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "直连延迟，单位毫秒。ET 2.7.2 尚未测得有效 RTT 时为 null。"
+          },
+          "loss_rate": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rx_bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "tx_bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "rx_bytes_per_sec": {
+            "description": "本节点从该通道接收的平均字节速率（B/s），含通道自身流量。仅在同一通道连续两次有效采样相隔 1 至 15 秒且收发计数均未回退时提供，否则为 null。",
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tx_bytes_per_sec": {
+            "description": "本节点向该通道发送的平均字节速率（B/s），含通道自身流量。与接收速率使用相同的采样窗口和有效性条件。",
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "peer_id",
+          "protocol",
+          "hole_punched",
+          "latency_ms",
+          "loss_rate",
+          "rx_bytes",
+          "tx_bytes",
+          "rx_bytes_per_sec",
+          "tx_bytes_per_sec"
+        ]
+      },
+      "RouteStats": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "via_derp": {
+            "type": "boolean",
+            "description": "已核验节点当前所选的下一跳指向本机 DERP 内部通道。不代表存在业务流量。"
+          },
+          "peer_id": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "ip": {
+            "type": "string",
+            "description": "缺失 IPv4 时为空字符串。"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "next_hop": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "cost": {
+            "type": "integer"
+          },
+          "latency_ms": {
+            "type": "number"
+          },
+          "cidrs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "peer_id",
+          "ip",
+          "hostname",
+          "next_hop",
+          "cost",
+          "latency_ms",
+          "cidrs"
+        ]
+      },
+      "ControlIncident": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "rule": {
+            "type": "string"
+          },
+          "severity": {
+            "enum": [
+              "warning",
+              "critical"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "started": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "ended": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "rule",
+          "severity",
+          "message",
+          "started",
+          "ended"
+        ]
+      },
+      "ControlPoint": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "cpu": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "rss": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "p95": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "at",
+          "cpu",
+          "rss",
+          "p95"
+        ]
+      },
+      "ControlRuntime": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "health": {
+            "enum": [
+              "healthy",
+              "degraded",
+              "unavailable",
+              "unknown"
+            ]
+          },
+          "alerts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ControlIncident"
+            }
+          },
+          "totals": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "cleanup_ok": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "cpu_percent": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "disk_free_percent": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "relay_bps": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "rpc_seconds_total": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "heartbeat_at": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "sample_at": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "convergence_ms": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "reconcile_ms": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "fds": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "rss_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "http_p95_ms": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "coord_instances": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "db_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "wal_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "disk_available_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "backup_at": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "backup_limit": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "coord_start_errors_total": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "coord_admission_errors_total": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "at": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "uptime_seconds": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "http_inflight": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "converging": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "streams": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "probe_ms": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "online": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "synced": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "failed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "pending": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "fresh": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "coord_connected": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "coord_errors": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reports_per_second": {
+            "type": "number"
+          },
+          "requests_per_second": {
+            "type": "number"
+          },
+          "rpc_calls_total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "rpc_timeouts_total": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "health",
+          "at",
+          "uptime_seconds",
+          "totals",
+          "alerts"
+        ]
+      },
+      "GatewaySettings": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "revision",
+          "address",
+          "enabled",
+          "relay_data"
+        ],
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "address": {
+            "type": "string",
+            "description": "客户端可达的域名或 IPv4 和端口。关闭 Gateway 时可留空。"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "relay_data": {
+            "type": "boolean",
+            "description": "仅在启用 Gateway 时可开启。"
+          }
+        }
+      },
+      "GatewayStatus": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "listen",
+          "effective_address",
+          "settings"
+        ],
+        "properties": {
+          "listen": {
+            "type": "string"
+          },
+          "effective_address": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "settings": {
+            "$ref": "#/components/schemas/GatewaySettings"
+          }
+        }
+      },
+      "Status": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string",
+            "const": "managed"
+          },
+          "management_addr": {
+            "type": ["string", "null"],
+            "description": "客户端接入地址，不含凭据。未设置时回环监听返回本机地址，其余返回 null。"
+          },
+          "management_listen": {
+            "type": "string",
+            "description": "ET 管理 TCP 实际监听地址。"
+          },
+          "online": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "revisions": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "et": {
+            "type": "string"
+          },
+          "runtime": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ControlRuntime"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sqlite": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "version",
+          "mode",
+          "management_addr",
+          "management_listen",
+          "online",
+          "revisions",
+          "et",
+          "sqlite"
+        ]
+      },
+      "Ipv4Pool": {
+        "type": "object",
+        "description": "控制面预留地址池，含起止地址。关闭自动分配后创建节点须指定虚拟 IP。ET 原生 DHCPv4 独立使用整个网络 CIDR。",
+        "properties": {
+          "automatic": {
+            "type": "boolean"
+          },
+          "start": {
+            "type": "string",
+            "format": "ipv4"
+          },
+          "end": {
+            "type": "string",
+            "format": "ipv4"
+          }
+        },
+        "required": [
+          "automatic",
+          "start",
+          "end"
+        ],
+        "additionalProperties": false
+      },
+      "PreviewNetwork": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "$ref": "#/components/schemas/Name"
+          },
+          "cidr": {
+            "$ref": "#/components/schemas/Subnet"
+          },
+          "mtu": {
+            "$ref": "#/components/schemas/Mtu"
+          }
+        },
+        "required": [
+          "name",
+          "cidr",
+          "mtu"
+        ]
+      },
+      "PreviewNode": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "规范的小写 UUID，不能为全零 UUID。"
+          },
+          "name": {
+            "$ref": "#/components/schemas/NodeName"
+          },
+          "ip": {
+            "type": "string",
+            "format": "ipv4"
+          },
+          "mtu_override": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Mtu"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "description": "预览时的节点版本。"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "ip",
+          "mtu_override",
+          "revision"
+        ]
+      },
+      "PreviewChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "policy": {
+            "$ref": "#/components/schemas/Policy"
+          },
+          "network": {
+            "$ref": "#/components/schemas/PreviewNetwork"
+          },
+          "node": {
+            "$ref": "#/components/schemas/PreviewNode"
+          },
+          "reset_mtu": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "uniqueItems": true,
+            "maxItems": 512,
+            "description": "清除所列网络成员的 MTU 覆盖。非空时不能与 network、node 一起提交。"
+          }
+        },
+        "required": [
+          "revision",
+          "policy"
+        ],
+        "not": {
+          "properties": {
+            "network": {},
+            "node": {}
+          },
+          "required": [
+            "network",
+            "node"
+          ]
+        }
+      },
+      "BackupId": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "BackupPolicy": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "interval_hours": {
+            "type": "integer",
+            "enum": [
+              6,
+              12,
+              24,
+              168
+            ]
+          },
+          "keep_count": {
+            "type": "integer",
+            "enum": [
+              7,
+              14,
+              30,
+              60
+            ]
+          }
+        },
+        "required": [
+          "revision",
+          "enabled",
+          "interval_hours",
+          "keep_count"
+        ],
+        "additionalProperties": false
+      },
+      "SnapshotFile": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "enum": [
+              "backup",
+              "restored"
+            ]
+          },
+          "at": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "automatic": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "at",
+          "bytes",
+          "automatic"
+        ],
+        "additionalProperties": false
+      },
+      "Maintenance": {
+        "type": "object",
+        "properties": {
+          "sqlite": {
+            "type": "boolean",
+            "description": "false 表示 PostgreSQL，目录为空字符串，快照列表为空，备份由数据库端管理。"
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "directory": {
+            "type": "string"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SnapshotFile"
+            }
+          },
+          "admin": {
+            "type": "object",
+            "properties": {
+              "sessions": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "remaining": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "events": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "prefixItems": [
+                    {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    {
+                      "type": "string"
+                    }
+                  ],
+                  "minItems": 2,
+                  "maxItems": 2
+                }
+              }
+            },
+            "required": [
+              "sessions",
+              "remaining",
+              "events"
+            ],
+            "additionalProperties": false
+          },
+          "schedule": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "policy": {
+                    "$ref": "#/components/schemas/BackupPolicy"
+                  },
+                  "readable": {
+                    "type": "boolean"
+                  },
+                  "last_at": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 0
+                  },
+                  "next_at": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 0
+                  },
+                  "retry_at": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "policy",
+                  "readable",
+                  "last_at",
+                  "next_at",
+                  "retry_at"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "sqlite",
+          "bytes",
+          "directory",
+          "files",
+          "admin",
+          "schedule"
+        ],
+        "additionalProperties": false
+      },
+      "TrafficPoint": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "minute": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "rx": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "有效相邻读数的增量字节数，无有效数据时为 null。"
+          },
+          "tx": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "有效相邻读数的增量字节数，无有效数据时为 null。"
+          }
+        },
+        "required": [
+          "minute",
+          "rx",
+          "tx"
+        ]
+      },
+      "TrafficOverview": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrafficPoint"
+            },
+            "maxItems": 1440
+          },
+          "nodes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "node_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "day": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "rx": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 0,
+                      "description": "有效相邻读数的增量字节数，无有效数据时为 null。"
+                    },
+                    "tx": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 0,
+                      "description": "有效相邻读数的增量字节数，无有效数据时为 null。"
+                    }
+                  },
+                  "required": [
+                    "rx",
+                    "tx"
+                  ]
+                },
+                "recent": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TrafficPoint"
+                  },
+                  "maxItems": 15
+                }
+              },
+              "required": [
+                "node_id",
+                "day",
+                "recent"
+              ]
+            },
+            "maxItems": 512
+          },
+          "peaks": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/RuntimeRate"
+            },
+            "description": "按时间窗口返回已完成分钟的峰值，键为 15、60、360、1440。"
+          }
+        },
+        "required": [
+          "points",
+          "nodes",
+          "peaks"
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,95 @@
+# LayerNet 容器开发
+
+在仓库根目录运行 `make help`。宿主机使用 Git、GNU Make 和带 Compose、Buildx 的本地 Docker，浏览器访问本机端口。当前 ET 镜像使用官方 Linux ARM64 2.7.2 发布包，要求 Docker 引擎为 Linux ARM64，支持 TUN，VPN 演示还需要内核 WireGuard。macOS 使用 Kiri 套接字，Linux 使用 `/var/run/docker.sock`。Make 不跟随远程 Docker context。
+
+## 从开发到预览
+
+`make dev` 启动或复用 Vite 与 Rust Debug 服务。首次启动需要联网准备镜像、按锁文件安装依赖、编译 Rust。打开命令输出的地址，主工作区默认 [127.0.0.1:5173](http://127.0.0.1:5173/)。用 `make login` 在自己的终端查看开发管理员凭据，请勿复制到日志、代码或聊天。
+
+`make preview` 自动包含 `make dev`，首次通过管理 API 导入 OrbitLab 演示网络，之后将八个独立官方客户端接入同一控制面。只检查服务就绪和节点在线，不跑通信矩阵。重复调用复用已有网络、节点和页面修改。初始化遇到同名网络、原网络被删除、节点被撤销等情况不会自动覆盖或重新授权。离线时查看 `make status` 和控制台节点详情。
+
+| 命令 | 作用 |
+|---|---|
+| `make preview-lan` | 追加五台子网服务。每个演示子网的回显目标是该网段的 .9 |
+| `make preview-vpn` | 追加 mobile 和 laptop 两台 WireGuard 终端，按初始 Aero-Gateway 配置接入 |
+| `make preview-all` | 同时追加子网和 VPN 终端，不开流量，不跑验收 |
+| `make traffic` / `make traffic-stop` | 接入节点并开启演示 UDP 流量，或只关闭流量 |
+| `make status` / `make logs` | 查看工作区服务和 ET 接入状态，或跟随前后端日志 |
+| `make stop` | 停止本工作区开发服务、节点和演示终端，保留卷 |
+| `make build` | 单独构建生产镜像 `layernet:local`，不启动、不推送 |
+
+初始网络包含路由、端口转发、防火墙和两个 VPN 地址池。节点身份、配置、SQLite 和密钥在工作区专用卷中。演示流量和 WireGuard 终端按初始地址设计，手工改址或换入口后不会自动改写演示数据。后端重启后 ET 会重连，内存登录会话失效时需要重新登录。
+
+**重置会丢失本工作区开发库、管理员凭据、ET 身份、配置和开发缓存。** 只有明确放弃这些数据时才执行 `make reset CONFIRM=reset`。这不会清理测试项目卷、宿主机旧的 .local 数据或正式部署。
+
+### 演示内容
+
+演示网络使用仅转发信令的 Gateway、五条子网路由、两项转发、一条启用和一条停用的防火墙规则及两个 WireGuard 入口。巡展团队与设计团队各有独立地址池。用 `make preview-vpn` 启动两台终端，初始均连接 Aero-Gateway，巡展团队还关联 Sol-Gateway。终端不会自动导入更换入口后的新配置。用 `make preview-lan` 追加五个子网服务。独立 NAT 打洞另行验收。
+
+运行 `make traffic` 后，八台隔离节点通过虚拟 IP 轮流收发少量 UDP 数据。约每两秒开始一次传输，持续 5 到 10 秒，速率不同。每台节点与其余七台依次通信后重新打乱顺序。默认关闭。
+
+## 运行边界
+
+- 前端使用 Node.js 26.15.1、pnpm 12.30.1 和 Vite HMR。后端监听 Rust、迁移、清单和 OpenAPI 文件变化，增量编译后重新启动进程。改样式不会触发 Cargo。修改锁文件或镜像配方后再运行 `make dev`，无需清空缓存。
+- 开发服务使用专属凭据与持久化数据库，认证和配置规则与正式部署一致。Vite 与服务端共享网络命名空间，Vite 只绑定前端网卡，代理 `/api` 和事件流到回环 18080。只有 Vite 发布到宿主机回环。ET 管理与 Gateway 仅在隔离网卡上共用 TCP 22020。`make dev` 首次通过管理 API 填入开发网络内部地址并启用仅信令的 Gateway，后续保留 Web 中保存的选择。新建预览网络默认开启 TCP 和 UDP 打洞，不改写既有网络策略。ET 节点各自持有 TUN 和 NET_ADMIN，控制面不持有这些权限。
+- Compose 项目按工作区绝对路径隔离，移动目录会使用新的项目名。额外 Git worktree 默认动态分配预览端口。可用 `DEV_PORT=5180 make preview` 指定端口。演示子网默认为 `10.<DEV_SLOT>.0.0/24` 到 `10.<DEV_SLOT>.4.0/24`，第二段按工作区生成。发生冲突时在首次初始化前指定空闲的 `DEV_SLOT`（100–199）。自定义变量请在该工作区整个会话中保持一致。并行登录不同工作区时用独立浏览器配置，避免同一主机的 Cookie 互相覆盖。
+
+## 分层验证
+
+在本地运行 `make ci` 可复现 GitHub 基础检查，包含格式、Clippy、前端测试与构建、Rust 单测、API 及发布规则测试。它不运行浏览器、ET 客户端、特权组网、性能测量或 PostgreSQL 专项。构建和发布见[发布说明](../../docs/release.md)。
+
+选择与改动相关的验证项。下面的入口互相独立，均不以开发库为测试目标。
+
+| 入口 | 范围 |
+|---|---|
+| `make unit-web CASE=traffic` | 单个 web/tests/traffic.mjs 文件 |
+| `make unit-server CASE=测试名` | 匹配名称的 Rust 用例，检查实际命中数 |
+| `make check` | TypeScript 与 Cargo 静态检查 |
+| `make test-web` / `make test-server` | Web 逻辑和组件约定，或 Rust 工作区单测 |
+| `make test-api` | 合约、控制面、配置、采样、迁移和导入自测 |
+| `make test-postgres` | 使用隔离的 PostgreSQL 18.7 临时库，验证 TLS、配置事务、真实 ET 回读、流量和独立恢复 |
+| `make bench-storage` | 在同一隔离环境依次测量 SQLite 和 PostgreSQL 的会话锁等待、实际写入次数与总览滚动，详见[性能对比](../../docs/storage.md#性能对比) |
+| `make test-samples-scale` / `make test-postgres SCALE=1` | 用相同规模的合成数据比较 SQLite 和 PostgreSQL 查询，后者跳过备份演练 |
+| `make test-client` / `make test-browser` | 隔离客户端回环联调，或容器内 Chromium 页面流程 |
+| `make test-forwarding` / `make test-firewall` | 建立独立拓扑，仅执行相应业务专项 |
+| `make test-direct` | 隔离网桥内两台官方 ET 直接连接托管入口，验证签发、重连、独立撤销、轮换和批量导入，不发布宿主端口 |
+| `make review-ui` | 隔离八节点界面审查。`LAYERNET_INTERACTIONS=1` 验证交互，`LAYERNET_REDUCED_MOTION=1` 检查减少动态效果 |
+| `make test-network` | 一次性八节点组网、子网、转发、规则、VPN、恢复和双向通信 |
+| `make test-routes` / `test-vpn` / `test-advanced` / `test-secure` / `test-nat` / `test-coord` / `test-derp` | 对应[独立组网专项](../lab/README.md) |
+| `make test-all` | 格式与 lint、单测、前端构建、API、客户端、浏览器、Release 构建、多节点及各专项、八节点流量图。排除性能基准、公网和现网操作 |
+
+PostgreSQL 专项使用 `postgres:18.7-trixie` 和独立的临时文件系统，测试容器只共享回环网络，不发布任何端口。信任认证只用于该隔离环境，应用以普通库属主连接。结束时仅停止本次创建的数据库容器。日常开发、预览和 SQLite 测试不依赖 PostgreSQL。规模测试与 PostgreSQL 专项均独立于 `test-all`。
+
+测试使用另外一个 Compose 项目，临时生成管理员凭据。无 TUN 测试通过正常策略禁用 TUN、P2P、打洞和监听。编译缓存与开发环境分开。浏览器和回环客户端在无外部网络的容器内运行。真实组网专项由短期 driver 容器编排同级的 Docker 容器，只有 driver 挂载本机 Docker 套接字，拥有操作本机 Docker 的权限。仅对信任的工作区执行这类测试。网络验收报告保存在 `.local/docker-lab/`。部分专项共享固定网段，应串行运行。
+
+### 测试范围与限制
+
+运行 `make test-derp`。隔离环境使用不受信的临时证书，核对真实客户端的下发、拨号、握手失败、选路显示与直连回归。要验证业务流量经过 DERP 转发，需使用客户端信任的证书及可用中继。
+
+`test_resources.py` 检查官方客户端端口绑定和释放、路由、规则、WireGuard 配置导出和撤销。`test_observe.py` 核对迁移暂存后的观察锁。`test_loopback.py` 将两台官方客户端回读后的三版配置复制到临时目录，使用限定在回环的 TCP 隧道及 KCP 代理重放，验证允许、拒绝和恢复，并保留独立的成功对照。普通 TCP、独立 TUN 与内核 WireGuard 握手由 [Docker 验收](../lab/README.md)覆盖。公网试验只代表当次测试链路，生产服务部署、远程管理链路和现网切换仍需另行验证。`demo.mjs` 启动八个隔离客户端并生成 `.local/eight.png` 和 `.local/eight-routes.png`。加上 `--chart` 后会等到连续两分钟有采样，再检查流量图并保存 `.local/eight-connections.png`。
+
+## 推送前验收
+
+仓库提供 [.githooks/pre-push](../../.githooks/pre-push)。Git 不会随克隆自动启用钩子。首次使用新克隆时先检查已有 hooks 配置，确认没有需要保留的钩子后可运行 `git config --local core.hooksPath .githooks`。用 `git config --get core.hooksPath` 核对。
+
+钩子对一次推送只执行一次 `make test-all`。只删除远程引用时跳过。推送的提交必须指向当前 HEAD，测试输入须与提交一致，验收后还会再次核对。若不一致，请在对应提交的独立工作区推送。钩子失败会阻止推送，不会替你提交、修改文件或自行发起推送。
+
+## 原生构建
+
+构建生产 Docker 镜像使用 `make build`。以下命令仅用于需要原生二进制的场景，日常开发、预览与常规验收无需安装这些宿主机工具。
+
+原生方式需要 Rust 1.95 或以上、protoc、Node.js 和 pnpm。浏览器测试使用 Node.js 24 或以上与本机 Chrome。先构建前端，再把静态资源嵌入 Rust 服务端。工作区包含 Cargo.lock 和 pnpm-lock.yaml。
+
+```sh
+mkdir -p .local/tmp
+export CARGO_HOME="$PWD/.local/cargo" TMPDIR="$PWD/.local/tmp"
+export CARGO_NET_GIT_FETCH_WITH_CLI=true
+pnpm --dir web install --frozen-lockfile --store-dir "$PWD/.local/web-tools/store"
+pnpm --dir web run build
+cargo build --locked -p layernet-server
+cargo build --release --locked -p layernet-server
+```
+
+服务端采用 Rust、Tokio 和 Axum，默认使用 SQLite，可选用 [PostgreSQL](../README.md#postgresql)。前端采用 React 19、TypeScript、Vite、Tailwind CSS、shadcn/ui（Base UI）、Lucide 和 TanStack。组件来源、布局规范和界面验收方法见[前端设计系统](../../web/DESIGN.md)。ET 协议依赖固定在 [v2.7.2](https://github.com/EasyTier/EasyTier/releases/tag/v2.7.2) 的 2d5d1c9e 提交。
+
+更多入口见[脚本说明](../../scripts/README.md)。

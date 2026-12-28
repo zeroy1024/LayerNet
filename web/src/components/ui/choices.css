@@ -1,0 +1,84 @@
+/* The menu, its positioner and the list all come from the base-mira registry.
+   Both fixed choices and search use the same tokens in body and dialog portals. */
+:is([data-slot=select-trigger],button[role=combobox],[data-slot=input-group],[data-slot=combobox-chips]) {
+  min-height: var(--control-height); max-width: 100%; min-width: 0;
+  color: var(--ink); background: var(--surface); border: 1px solid var(--outline);
+  border-radius: var(--radius-md); font-size: var(--type-body); font-weight: 400;
+  box-shadow: none;
+}
+:is([data-slot=select-trigger],button[role=combobox]) {
+  justify-content: space-between; width: 100%; height: var(--control-height);
+  padding: 0 var(--s3); gap: var(--s2); line-height: 1.5;
+}
+:is([data-slot=select-trigger],button[role=combobox]) > svg {
+  width: var(--icon-sm); height: var(--icon-sm); color: var(--muted); flex: none;
+}
+[data-slot=select-value], [data-slot=combobox-value] {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+:is([data-slot=select-trigger],button[role=combobox]):hover:where(:not([aria-expanded=true],[data-disabled],:disabled,[aria-invalid=true])),
+:is([data-slot=input-group],[data-slot=combobox-chips]):hover:where(:not(:focus-within,:has([aria-invalid=true],input:disabled))) {
+  border-color: var(--choice-hover, var(--control-hover));
+}
+/* Opening a menu only changes the existing border. Keep keyboard focus inside the control. */
+:is([data-slot=select-trigger],button[role=combobox])[aria-expanded=true],
+:is([data-slot=input-group],[data-slot=combobox-chips]):focus-within {
+  border-color: var(--ring);
+}
+:is([data-slot=select-trigger],button[role=combobox],[data-slot=dropdown-menu-trigger]):focus-visible {
+  box-shadow: none; outline: 2px solid var(--ring); outline-offset: -2px;
+}
+:is([data-slot=select-trigger],button[role=combobox])[data-placeholder] { color: var(--muted); }
+:is([data-slot=select-trigger],button[role=combobox], [data-slot=input-group]):is([disabled],[data-disabled],:has(input:disabled)) {
+  background: var(--track); color: var(--sub); opacity: .85; cursor: not-allowed;
+}
+[data-slot=input-group]:has([aria-invalid=true]) { border-color: var(--red); }
+[data-slot=input-group] { height: var(--control-height); }
+[data-slot=input-group] input, [data-slot=combobox-chip-input] {
+  background: transparent; font: inherit; color: inherit;
+  padding-block: 0; outline: none; box-shadow: none;
+}
+[data-slot=input-group] input { min-width: 0; padding-inline: var(--s3); height: 100%; }
+[data-slot=input-group-addon] { padding: 0; margin: 0; }
+[data-slot=input-group-addon]:empty { display: none; }
+[data-slot=input-group-addon] button {
+  width: var(--control-height); height: var(--control-height);
+  padding: 0; color: var(--sub); border: none;
+}
+[data-slot=combobox-chips] { gap: var(--s1); padding: var(--s1) var(--s2); }
+[data-slot=combobox-chip] {
+  min-width: 0; max-width: 100%; color: var(--blue); background: var(--ice); font-size: var(--type-label);
+}
+[data-slot=select-content], [data-slot=combobox-content] {
+  color: var(--ink); background: var(--surface); border: 1px solid var(--line);
+  border-radius: var(--radius-lg); box-shadow: var(--shadow-md); font-size: var(--type-body);
+  width: var(--anchor-width); max-width: min(var(--available-width),calc(100vw - var(--s6)));
+  min-width: min(var(--available-width),9rem); max-height: var(--available-height);
+}
+[data-slot=combobox-content] {
+  display: flex; flex-direction: column;
+  min-width: min(var(--available-width),calc(100vw - var(--s6)),16rem);
+}
+[data-slot=combobox-content] > [data-slot=input-group] {
+  width: auto; flex: none; margin: var(--s1) var(--s1) 0; background: var(--hover); border-color: transparent;
+}
+[data-slot=combobox-list] {
+  min-height: 0; max-height: min(var(--available-height), 20rem); padding: var(--s1);
+  overscroll-behavior: contain; scroll-padding: var(--s1);
+}
+[data-slot=combobox-list][data-empty] { padding: 0; }
+[data-slot=select-content] { padding: var(--s1); }
+[data-slot=select-group] { padding: 0; }
+:is([data-slot=select-item],[data-slot=combobox-item]) {
+  min-height: var(--control-height); padding: var(--s2) var(--s8) var(--s2) var(--s3);
+  line-height: 1.5; font-size: var(--type-body); border-radius: var(--radius-md);
+  cursor: pointer; white-space: normal; overflow-wrap: anywhere;
+}
+:is([data-slot=select-item],[data-slot=combobox-item]):is([data-selected],[aria-selected=true]) { color: var(--blue); }
+:is([data-slot=select-item],[data-slot=combobox-item]):is(:focus,[data-highlighted]) { background: var(--ice); color: var(--blue); }
+:is([data-slot=select-item],[data-slot=combobox-item]) > span { min-width: 0; }
+[data-slot=combobox-empty] { padding: var(--s4); color: var(--muted); font-size: var(--type-label); }
+@media (max-width:760px) {
+  [data-slot=input-group] input, [data-slot=combobox-chip-input] { font-size: var(--type-heading); }
+  [data-slot=combobox-chip-remove] { min-width: var(--s8); min-height: var(--s8); }
+}

@@ -1,0 +1,75 @@
+# Separate Compose project. No development networks, keys, database or host binaries.
+x-runner: &runner
+  image: ${DEV_TOOLS}
+  pull_policy: never
+  init: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: [/work/.local]
+  volumes:
+    - ../../Cargo.toml:/work/Cargo.toml:ro
+    - ../../Cargo.lock:/work/Cargo.lock:ro
+    - ../../LICENSE:/work/LICENSE:ro
+    - ../../THIRD_PARTY_NOTICES.md:/work/THIRD_PARTY_NOTICES.md:ro
+    - ../../licenses:/work/licenses:ro
+    - ../../deploy:/work/deploy:ro
+    - ../../crates:/work/crates:ro
+    - ../../migrations:/work/migrations:ro
+    - ../../docs:/work/docs:ro
+    - ../../scripts:/work/scripts:ro
+    - ../../web/src:/work/web/src:ro
+    - ../../web/public:/work/web/public:ro
+    - ../../web/index.html:/work/web/index.html:ro
+    - ../../web/package.json:/work/web/package.json:ro
+    - ../../web/pnpm-lock.yaml:/work/web/pnpm-lock.yaml:ro
+    - ../../web/pnpm-workspace.yaml:/work/web/pnpm-workspace.yaml:ro
+    - ../../web/tsconfig.json:/work/web/tsconfig.json:ro
+    - ../../web/vite.config.ts:/work/web/vite.config.ts:ro
+    - ../../web/components.json:/work/web/components.json:ro
+    - ../../web/tests:/work/web/tests:ro
+    - .:/work/dev:ro
+    - modules:/work/web/node_modules
+    - ${LAYERNET_CI_DIST:-dist}:/work/web/dist
+    - pnpm:/cache/pnpm
+    - cargo:/cache/cargo
+    - target:/work/target
+
+services:
+  tools:
+    <<: *runner
+  check:
+    <<: *runner
+    image: ${DEV_CHECK}
+  browser:
+    <<: *runner
+    image: ${DEV_BROWSER}
+    # Chromium needs a UTF-8 locale to preserve Chinese download filenames.
+    environment:
+      LANG: C.UTF-8
+    network_mode: none
+    shm_size: 512m
+  driver:
+    image: ${DEV_DRIVER}
+    pull_policy: never
+    init: true
+    network_mode: none
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      LAYERNET_LAB_IMAGE: ${DEV_LAB}
+    volumes:
+      - type: bind
+        source: /var/run/docker.sock
+        target: /var/run/docker.sock
+        read_only: true
+        bind: {create_host_path: false}
+      - ../../scripts:/work/scripts:ro
+      - ../../web/src/example.json:/work/web/src/example.json:ro
+      - ../../.local/docker-lab:/work/.local/docker-lab
+
+volumes:
+  cargo: {}
+  target: {}
+  pnpm: {}
+  modules: {}
+  dist: {}
