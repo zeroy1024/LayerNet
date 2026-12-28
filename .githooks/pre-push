@@ -1,0 +1,30 @@
+#!/bin/sh
+# One invocation per push, even if several refs point at the same commit.
+set -eu
+head=$(git rev-parse --verify HEAD)
+pending=no
+while read -r local_ref local_oid remote_ref remote_oid; do
+    case "$local_oid" in
+        *[!0]*) ;;
+        *) continue ;; # deletion
+    esac
+    if [ "$(git rev-parse --verify "$local_oid^{commit}")" != "$head" ]; then
+        echo "待推送的 $local_ref 与当前 HEAD 不同，请在对应工作区推送，避免验收错误版本。" >&2
+        exit 1
+    fi
+    pending=yes
+done
+[ "$pending" = yes ] || exit 0
+
+check_inputs() {
+    changes=$(git status --porcelain --untracked-files=normal -- \
+        Makefile Cargo.toml Cargo.lock crates migrations docs web scripts deploy .githooks \
+        .github .gitignore LICENSE licenses THIRD_PARTY_NOTICES.md README.md README.en.md)
+    if [ -n "$changes" ] || [ "$(git rev-parse --verify HEAD)" != "$head" ]; then
+        echo "工作区与待推送的测试输入不一致，已停止推送。" >&2
+        exit 1
+    fi
+}
+check_inputs
+make test-all
+check_inputs

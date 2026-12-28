@@ -1,0 +1,65 @@
+/* Base UI controls the start/end attributes and waits for transitions on the
+   popup itself. Keep centering (translate) independent of motion (transform). */
+:is([data-slot=dialog-overlay], [data-slot=alert-dialog-overlay], [data-slot=sheet-overlay]) {
+  transition: opacity var(--motion-dialog) var(--ease-enter);
+}
+:is([data-slot=dialog-content], [data-slot=alert-dialog-content], [data-slot=sheet-content], .toast) {
+  --motion-duration: var(--motion-dialog);
+  --motion-from: translateY(var(--s2));
+  transition-property: transform, opacity;
+  transition-timing-function: var(--ease-enter);
+  transition-duration: var(--motion-duration);
+}
+[data-slot=sheet-content] { --motion-duration: var(--motion-sheet); }
+[data-slot=sheet-content][data-side=right] { --motion-from: translateX(var(--s4)); }
+[data-slot=sheet-content][data-side=left] { --motion-from: translateX(calc(-1 * var(--s4))); }
+[data-slot=sheet-content][data-side=bottom] { --motion-from: translateY(var(--s4)); }
+[data-slot=sheet-content][data-side=top] { --motion-from: translateY(calc(-1 * var(--s4))); }
+.toast { --motion-duration: var(--motion-toast); --motion-from: translateY(var(--s3)); }
+@media (max-width: 760px) {
+  [data-slot=dialog-content] { --motion-from: translateY(var(--s4)); --motion-duration: var(--motion-sheet); }
+}
+:is([data-slot=dialog-overlay], [data-slot=alert-dialog-overlay], [data-slot=sheet-overlay],
+    [data-slot=dialog-content], [data-slot=alert-dialog-content], [data-slot=sheet-content],
+    .toast):is([data-starting-style],[data-ending-style]) {
+  opacity: 0;
+  transform: var(--motion-from, none);
+}
+:is([data-slot=dialog-content], [data-slot=alert-dialog-content], [data-slot=sheet-content],
+    .toast)[data-ending-style] {
+  transition-timing-function: var(--ease-exit);
+  pointer-events: none;
+}
+[data-slot=collapsible-content] {
+  overflow: hidden;
+  height: var(--collapsible-panel-height);
+  transition: height var(--motion-collapse) var(--ease-enter), opacity var(--motion-control);
+}
+[data-slot=collapsible-content]:is([data-starting-style],[data-ending-style]) { height: 0; opacity: 0; }
+[data-slot=collapsible-trigger] svg { transition: transform var(--motion-collapse) var(--ease-enter); }
+:is([data-slot=button],:where(button)[data-slot=tooltip-trigger],.help-tip,[data-slot=dropdown-menu-trigger],[data-slot=combobox-trigger],[data-slot=combobox-chips],[data-slot=input],[data-slot=textarea],[data-slot=select-trigger], [data-slot=input-group],
+    [data-slot=alert-dialog-action],[data-slot=alert-dialog-cancel],.select-group button) {
+  transition-property: color, background-color, border-color, box-shadow;
+  transition-duration: var(--motion-hover);
+}
+[data-slot=select-content], [data-slot=combobox-content], [data-slot=tooltip-content],[data-slot=dropdown-menu-content],[data-slot=dropdown-menu-sub-content] {
+  transition: opacity var(--motion-menu) var(--ease-enter), transform var(--motion-menu) var(--ease-enter);
+  transform-origin: var(--transform-origin);
+}
+:is([data-slot=select-content],[data-slot=combobox-content],[data-slot=tooltip-content],[data-slot=dropdown-menu-content],[data-slot=dropdown-menu-sub-content]):is([data-starting-style],[data-ending-style]) {
+  opacity: 0;
+  transform: translateY(calc(-1 * var(--s1)));
+}
+:is([data-slot=select-content],[data-slot=combobox-content],[data-slot=tooltip-content],[data-slot=dropdown-menu-content],[data-slot=dropdown-menu-sub-content])[data-ending-style] {
+  pointer-events: none; transition-timing-function: var(--ease-exit);
+}
+.select-group button, .nav-grid button { transition-duration: var(--motion-menu); }
+:is([data-slot=checkbox],[data-slot=switch],[data-slot=switch-thumb]) {
+  transition-property: background-color, border-color, box-shadow, translate;
+  transition-duration: var(--motion-control);
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition: none !important; animation: none !important; scroll-behavior: auto !important;
+  }
+}

@@ -1,0 +1,17 @@
+**
+!Cargo.toml
+!Cargo.lock
+!crates/
+!crates/**
+!migrations/
+!migrations/*.sql
+!docs/openapi.json
+!web/dist/
+!web/dist/**
+!.local/cargo/git/db/
+!.local/cargo/git/db/easytier-*/**
+!.local/cargo/registry/cache/
+!.local/cargo/registry/cache/**
+!.local/cargo/registry/index/
+!.local/cargo/registry/index/**
+!.local/docker-lab/et-272.zip

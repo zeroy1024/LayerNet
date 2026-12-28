@@ -1,0 +1,29 @@
+[package]
+name = "layernet-server"
+version.workspace = true
+license.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+async-trait.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+layernet-core = { path = "../layernet-core" }
+layernet-easytier = { path = "../layernet-easytier" }
+axum = "0.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio","macros","migrate","sqlite","postgres","any","tls-rustls-aws-lc-rs-native-roots"] }
+tracing-subscriber = "0.3"
+# Reuse libraries already locked and built by the ET / SQLx stack.
+base64 = "0.22"
+getrandom = "0.4"
+subtle = "2.6"
+tokio-stream = "0.1"
+url = "2.5"
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls"] }

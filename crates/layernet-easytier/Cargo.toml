@@ -1,0 +1,22 @@
+[package]
+name = "layernet-easytier"
+version.workspace = true
+license.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+async-trait.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+easytier-core.workspace = true
+easytier-proto.workspace = true
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Same versions already used by ET and the control plane.
+prost = "0.14"
+tokio-stream = "0.1"
+url = "2.5"

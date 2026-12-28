@@ -1,0 +1,249 @@
+// Run the real development bundle (including StrictMode's effect replay).
+// Every API request is intercepted. No running control plane is needed.
+import {chrome} from './browser-path.mjs'
+import assert from 'node:assert/strict'
+import {mkdir,mkdtempDisposable} from 'node:fs/promises'
+import {join} from 'node:path'
+import {fileURLToPath} from 'node:url'
+import sample from '../src/example.json' with {type:'json'}
+import {choice,choose} from './choices.mjs'
+import {vpnNetworks} from './vpn-networks.mjs'
+import {nodeVpn} from './node-vpn.mjs'
+import {nodeRemoval} from './node-removal-ui.mjs'
+
+const root=fileURLToPath(new URL('../',import.meta.url))
+const local=join(root,'../.local')
+await mkdir(local,{recursive:true})
+await using tmp=await mkdtempDisposable(join(local,'boundary-ui-'))
+Object.assign(process.env,{HOME:tmp.path,TMPDIR:tmp.path,TEMP:tmp.path,TMP:tmp.path,
+  XDG_CACHE_HOME:join(tmp.path,'cache'),XDG_CONFIG_HOME:join(tmp.path,'config')})
+const {createServer}=await import('vite')
+const {chromium,expect}=await import('playwright/test')
+const server=await createServer({root,configLoader:'native',cacheDir:join(tmp.path,'vite'),
+  server:{host:'127.0.0.1',port:0,hmr:false,watch:null}})
+let context
+try {
+  await server.listen()
+  const origin='http://127.0.0.1:'+server.httpServer.address().port
+  context=await chromium.launchPersistentContext(join(tmp.path,'profile'),{
+    executablePath:chrome,
+    args:['--disable-background-networking','--no-proxy-server','--disable-sync'],
+    headless:true,serviceWorkers:'block',acceptDownloads:false,reducedMotion:'reduce',
+  })
+  const page=context.pages()[0]??await context.newPage()
+  page.setDefaultTimeout(10000)
+  const errors=[]
+  page.on('pageerror',e=>errors.push(e.message))
+  const button=(name,scope=page)=>scope.getByRole('button',{name,exact:true})
+  const dialog=page.getByRole('dialog')
+  const net={id:'local',name:'Local',revision:1,cidr:'10.42.0.0/16',mtu:1380,
+    nodes:sample.nodes.slice(0,3).map((n,i)=>({...n,revision:1,applied_revision:i===0?1:null,
+      online:i!==1,state:['applied','waiting','error'][i],effective_mtu:1380,observing:false,revoked:false}))}
+  const a=net.nodes[0]
+  const makeRule=name=>({id:crypto.randomUUID(),name,enabled:true,sources:['*'],destinations:['*'],
+    protocol:'tcp',ports:'123',action:'allow'})
+  const policy={...sample.policy,routes:[],overrides:{},network_options:{secure_mode:true},
+    defaults:{...sample.policy.defaults,magic_dns:true,advanced:{exit_nodes:[a.ip],enable_exit_node:true}},
+    firewall:{default_action:'allow',rules:[makeRule('本地规则')]}}
+  const base='/api/v1/networks/local'
+  const go=async view=>{
+    await page.goto(origin+'/#/?network=local&view='+view)
+  }
+  let profileRequests=0
+  let holdPolicy
+  const importSizes=[]
+  await context.route('**/*',async route=>{
+    const req=route.request()
+    const {origin:site,pathname:path}=new URL(req.url())
+    if (site!==origin) return route.abort()
+    if (!path.startsWith('/api/')) return route.continue()
+    const json=data=>route.fulfill({json:data})
+    if (req.method()==='GET') {
+      if (path==='/api/v1/session') return json({authenticated:true,required:true,mode:'managed'})
+      if (path==='/api/v1/stream') return route.fulfill({contentType:'text/event-stream',body:': keepalive\n\n'})
+      if (path==='/api/v1/networks') return json({mode:'managed',networks:[net],management_addr:'127.0.0.1:1'})
+      if (path===base+'/policy') {
+        if (holdPolicy) await holdPolicy.promise
+        return json(policy)
+      }
+      if (path===base+'/telemetry') return json({nodes:[]})
+    }
+    if (req.method()==='POST' && path===base+'/vpn/device/profile') {
+      if (++profileRequests===1) return route.fulfill({status:409,json:{error:'测试响应，请重试'}})
+      return json({config:'test fixture'})
+    }
+    if (req.method()==='POST' && path==='/api/v1/import/preview') {
+      importSizes.push(req.postDataBuffer().length)
+      return json({affected:[],impacts:{},warnings:[]})
+    }
+    errors.push(req.method()+' '+path)
+    return route.abort()
+  })
+
+  await go('firewall')
+  await page.getByRole('switch',{name:'本地规则'}).click()
+  await page.getByText(/有未发布的调整/).waitFor()
+  policy.firewall.rules.push(makeRule('另一窗口新增'))
+  net.revision++
+  await page.getByText(/规则已在其他处更新/).waitFor()
+  await expect(button('另一窗口新增')).toBeVisible()
+  for (const name of ['本地规则','添加规则','编辑 本地规则','删除 本地规则','下移 本地规则','保存并发布'])
+    await expect(button(name)).toBeDisabled()
+  await expect(choice(page,'默认策略')).toBeDisabled()
+  await expect(page.getByRole('switch',{name:'本地规则'})).toBeDisabled()
+  await button('撤销调整').click()
+  await expect(button('另一窗口新增')).toBeEnabled()
+  console.log('✓ 旧排序和开关草稿无法覆盖新版本的规则')
+
+  const field=name=>dialog.getByLabel(name,{exact:true})
+  const originalSize=page.viewportSize()
+  for (const width of [1280,390,320]) {
+    await page.setViewportSize({width,height:844})
+    await button('添加规则').click()
+    await field('规则名称').fill('允许 SSH')
+    await field('源地址').fill(a.name)
+    await field('目标地址').fill('10.42.0.0/24')
+    await expect(button('保存并应用',dialog)).toBeDisabled()
+    await field('源地址').fill('*, '+a.ip)
+    await expect(dialog.getByText(/必须单独使用/)).toBeVisible()
+    await field('源地址').fill(a.ip)
+    await expect(dialog.getByText(a.name,{exact:true})).toBeVisible()
+    await field('源端口').fill('60000-50000')
+    await expect(button('保存并应用',dialog)).toBeDisabled()
+    await field('源端口').fill('50000-60000')
+    await field('目标端口').fill('22')
+    await expect(button('保存并应用',dialog)).toBeEnabled()
+    assert.ok(await dialog.locator('.body-fields').evaluate(el=>el.scrollWidth<=el.clientWidth+1))
+    if(process.env.LAYERNET_SHOTS==='1') await dialog.screenshot({path:join(local,'rule-'+width+'.png')})
+    await button('取消',dialog).click()
+    await dialog.waitFor({state:'hidden'})
+    await page.getByRole('tab',{name:'访问检查'}).click()
+    const main=page.getByRole('main')
+    await main.getByLabel('源 IP').fill(a.ip)
+    await main.getByLabel('目标 IP').fill('*')
+    await expect(button('检查匹配')).toBeDisabled()
+    await main.getByLabel('目标 IP').fill(net.nodes[1].ip)
+    await main.getByLabel('源端口').fill('50000')
+    await expect(button('检查匹配')).toBeEnabled()
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1))
+    if(process.env.LAYERNET_SHOTS==='1') await page.screenshot({path:join(local,'check-'+width+'.png')})
+    await choose(main,'协议','ICMP')
+    await expect(main.getByLabel('源端口')).toHaveCount(0)
+    await expect(main.getByLabel('目标端口')).toHaveCount(0)
+    await page.getByRole('tab',{name:'访问规则'}).click()
+  }
+  await page.setViewportSize(originalSize)
+  console.log('✓ 防火墙桌面和窄屏地址识别、通配互斥、双端口与 ICMP')
+
+  await go('nodes')
+  await page.getByRole('checkbox',{name:'选择节点 '+a.name}).check()
+  await button('批量修改覆盖配置').click()
+  await choose(dialog,'延迟优先','统一开启')
+  holdPolicy=Promise.withResolvers()
+  net.revision++
+  await dialog.getByText(/网络版本已更新/).waitFor()
+  await expect(button('预览变更',dialog)).toBeDisabled()
+  await expect(choice(dialog,'延迟优先')).toContainText('统一开启')
+  holdPolicy.resolve()
+  await dialog.getByText(/正在读取节点配置/).waitFor({state:'hidden'})
+  await expect(choice(dialog,'延迟优先')).toContainText('统一开启')
+  await expect(button('预览变更',dialog)).toBeDisabled()
+  await button('取消',dialog).click()
+  await dialog.waitFor({state:'hidden'})
+  console.log('✓ 批量编辑保留旧草稿，新策略读取期间和完成后均不能提交旧版')
+
+  await go('network&section=dns')
+  await page.getByText(/已开启 3 \/ 3 个节点（1 个在线已同步）/).waitFor()
+  await go('nodes&detail='+a.id)
+  await expect(button(a.name+' 出口网关')).toContainText('提供出口 · 继承默认')
+  delete policy.defaults.advanced
+  net.client_dhcp=true
+  policy.network_options.client_dhcp=true
+  Object.assign(a,{state:'pending',observed_ip:'10.42.0.55',error:'DHCP 地址冲突，请等待重新分配'})
+  net.revision++
+  const nodeList=page.getByRole('table',{name:'网络内节点'})
+  const nodeDetail=page.getByRole('region',{name:'节点详情'})
+  await nodeList.getByText('地址冲突',{exact:true}).waitFor()
+  await nodeDetail.getByText('地址冲突',{exact:true}).waitFor()
+  await expect(page.locator('dl div').filter({hasText:'上次回读 IPv4'})).toContainText('10.42.0.55')
+  await expect(page.locator('dl div').filter({hasText:'虚拟 IPv4'})).toContainText('待分配')
+  await expect(button('重新下发已保存配置')).toHaveCount(0)
+  await go('connections&section=traffic&focus=missing')
+  await page.getByText(/流量链接中的节点已移除/).waitFor()
+  await expect(choice(page,'流量节点')).toHaveCount(0)
+  await go('vpn')
+  await expect(button('新建 VPN 网络')).toBeDisabled()
+  await expect(button('新建入口')).toHaveCount(0)
+  console.log('✓ DNS 回读数量、出口排除自身、DHCP 等待及失效流量链接')
+
+  net.client_dhcp=false
+  policy.network_options.client_dhcp=false
+  Object.assign(a,{state:'applied',observed_ip:a.ip,error:null})
+  policy.vpn=[{id:'entry',name:'入口',node_id:a.id,enabled:true,listen_port:51820,endpoint:'test.invalid:51820',
+    clients:[{id:'device',ip:'10.42.0.100',enabled:true,name:'设备'}]}]
+  net.revision++
+  await go('vpn&portal=entry')
+  await expect(page.getByRole('table',{name:'VPN 设备'})).toContainText('设备')
+  await button('配置文件').click()
+  await button('获取配置',dialog).click()
+  await dialog.getByText('测试响应，请重试').waitFor()
+  await button('获取配置',dialog).click()
+  await expect(button('下载 .conf',dialog)).toBeEnabled()
+  await button('查看配置',dialog).click()
+  await expect(dialog.locator('pre')).toHaveText('test fixture')
+  net.revision++
+  await dialog.getByText(/配置已更新，请关闭后重新选择设备/).waitFor()
+  await expect(dialog.locator('pre')).toHaveCount(0)
+  await expect(button('下载 .conf',dialog)).toBeDisabled()
+  await button('关闭',dialog.locator('[data-slot=dialog-footer]')).click()
+  await dialog.waitFor({state:'hidden'})
+  await go('vpn&portal=missing')
+  await page.getByText(/找不到这个入口/).waitFor()
+  await expect(button('配置文件')).toHaveCount(0)
+  await expect(button('添加设备')).toHaveCount(0)
+  assert.equal(profileRequests,2)
+  console.log('✓ StrictMode 下直属设备配置读取可重试，版本变更后旧配置失效，旧入口书签不会打开其他设备')
+
+  net.nodes=Array.from({length:512},(_,i)=>({...a,ip:'10.42.'+Math.floor((i+1)/256)+'.'+((i+1)%256),
+    name:'node-'+(i+1),id:crypto.randomUUID()}))
+  net.revision++
+  await go('connections&section=matrix')
+  const matrix=page.getByRole('table',{name:'链路矩阵'})
+  await expect(matrix.locator('td')).toHaveCount(256)
+  await choose(page,'来源节点范围','497 – 512')
+  await expect(button('node-512 至 node-1',matrix)).toBeVisible()
+  await choose(page,'目标节点范围','17 – 32')
+  await expect(button('node-512 至 node-32',matrix)).toBeVisible()
+  await expect(matrix.locator('td')).toHaveCount(256)
+  console.log('✓ 512 节点矩阵按行列独立翻页，单页仅渲染 256 格')
+
+  await go('import')
+  const file=buffer=>page.getByLabel('选择网络草稿文件').setInputFiles({name:'draft.json',mimeType:'application/json',buffer})
+  await file(Buffer.alloc(2*1024*1024+1,32))
+  await page.getByText('文件超过 2 MiB。').waitFor()
+  const large=count=>{
+    const draft=structuredClone(sample)
+    draft.policy.network_options={dns:{zones:[{origin:'test.lan',records:Array.from({length:count},(_,i)=>({
+      name:'test-'+i,kind:'TXT',value:'x'.repeat(4096),
+    }))}]}}
+    return Buffer.from(JSON.stringify(draft))
+  }
+  await file(large(256))
+  await button('校验导入').click()
+  await page.getByText('紧凑 JSON 草稿超过 1 MiB。').waitFor()
+  await button('更换草稿').click()
+  const raw=large(150)
+  await file(Buffer.concat([raw,Buffer.alloc(2*1024*1024-raw.length,32)]))
+  await button('校验导入').click()
+  await dialog.getByText('确认导入网络').waitFor()
+  assert.equal(importSizes.length,1)
+  assert.ok(importSizes[0]>512*1024 && importSizes[0]<1024*1024)
+  assert.deepEqual(errors,[])
+  console.log('✓ 源文件 2 MiB、紧凑请求 1 MiB 两项独立限制')
+  await nodeRemoval(context,origin)
+  await nodeVpn(context,origin)
+  await vpnNetworks(context,origin,process.env.LAYERNET_SHOTS==='1'?join(local,'tmp'):undefined)
+} finally {
+  await context?.close()
+  await server.close()
+}

@@ -1,0 +1,35 @@
+[Unit]
+Description=LayerNet control plane (loopback)
+After=network.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=layernet
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/layernet
+UMask=0077
+EnvironmentFile=/etc/layernet/env
+Environment=LAYERNET_DB=/var/lib/layernet/managed.db
+Environment=LAYERNET_HTTP_ADDR=127.0.0.1:18080
+Environment=LAYERNET_ET_ADDR=127.0.0.1:22020
+ExecStart=/usr/local/bin/layernet-server
+Restart=on-failure
+RestartSec=5
+KillSignal=SIGINT
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+IPAddressAllow=localhost
+IPAddressDeny=any
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

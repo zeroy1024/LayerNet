@@ -1,0 +1,130 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {effectiveSettings, setAdvanced} from '../src/lib/advanced.ts'
+import {forwardingPatch, forwardingSource, forwardingValues} from '../src/lib/forwarding.ts'
+
+const defaults = {
+  routes:['10.1.0.0/24'],enable_manual_routes:true,exit_nodes:['10.8.0.2','10.8.0.1'],enable_exit_node:true,socks5_port:1080,
+}
+const policy = {defaults:{advanced:defaults},overrides:{n:{relay:true,advanced:{disable_quic_input:true}}}}
+
+test('集中页按字段覆盖，显式空列表、关闭和端口 0 都不会恢复继承',()=>{
+  const manual = setAdvanced(policy,'n',forwardingPatch('manual',undefined,[],0))
+  const exit = setAdvanced(manual,'n',forwardingPatch('exit',false,[],0))
+  const socks = setAdvanced(exit,'n',forwardingPatch('socks5',false,undefined,1080))
+  const advanced = effectiveSettings(socks,'n').advanced
+  assert.deepEqual(advanced,{
+    disable_quic_input:true,enable_manual_routes:true,routes:[],enable_exit_node:false,exit_nodes:[],socks5_port:0,
+  })
+  assert.equal(forwardingSource('manual',socks.overrides.n.advanced),'部分覆盖')
+  assert.equal(forwardingSource('exit',socks.overrides.n.advanced),'单独设置')
+  assert.deepEqual(socks.defaults,policy.defaults)
+  const reset=['manual','exit','socks5'].reduce((prev,section)=>
+    setAdvanced(prev,'n',forwardingPatch(section,undefined,undefined,0)),socks)
+  assert.deepEqual(reset,policy)
+  assert.equal(forwardingSource('manual',reset.overrides.n.advanced),'继承')
+})
+
+test('出口列表保留先后顺序，只在具体节点排除其自身地址',()=>{
+  assert.deepEqual(forwardingValues('exit',defaults,'10.8.0.1').addresses,['10.8.0.2'])
+  assert.deepEqual(forwardingValues('exit',defaults).addresses,['10.8.0.2','10.8.0.1'])
+  const changed=setAdvanced(policy,undefined,forwardingPatch('socks5',true,undefined,1081))
+  assert.equal(effectiveSettings(changed,'n').advanced.socks5_port,1081)
+  assert.equal(policy.defaults.advanced.socks5_port,1080)
+})
+
+import {receives, receivePatch, receiveMode, exitOrder, removeExitReferences, providesExit} from '../src/lib/route-selection.ts'
+
+test('接收策略按路由 ID 跟随映射与启停，自己的发布除外，固定网段保持原值',()=>{
+  const origin={id:'r',node_id:'gw',cidr:'10.1.0.0/24',enabled:true}
+  const mapped={...origin,mapped_cidr:'10.2.0.0/24'}
+  const selected = setAdvanced({...policy,routes:[origin]},undefined,receivePatch('selected',['r'],[]))
+  assert.equal(receiveMode(selected.defaults.advanced),'selected')
+  assert.equal(receives(selected,{id:'n'},mapped),true)
+  assert.equal(receives(selected,{id:'gw'},mapped),false)
+  assert.deepEqual(effectiveSettings(selected,'gw').advanced.route_ids,[])
+  assert.equal(receives(selected,{id:'n'},{...origin,enabled:false}),false)
+  assert.equal(receives(selected,{id:'n'},{...origin,id:'other'}),false)
+  const legacy = setAdvanced(selected,'n',{routes:[origin.cidr]})
+  assert.equal(receives(legacy,{id:'n'},origin),true)
+  assert.equal(receives(legacy,{id:'n'},mapped),false)
+  assert.equal(effectiveSettings(legacy,'n').advanced.route_ids,undefined)
+  const except = setAdvanced(selected,'n',receivePatch('none',[],[]))
+  assert.equal(receives(except,{id:'n'},origin),false)
+  assert.equal(receiveMode(effectiveSettings(except,'n').advanced),'none')
+  const all = setAdvanced(except,'n',receivePatch('all',[],[]))
+  assert.equal(receives(all,{id:'n'},{...origin,id:'other'}),true)
+  assert.equal(receives(setAdvanced(all,'n',{no_tun:true}),{id:'n'},origin),false)
+  assert.equal(forwardingSource('manual',{enable_manual_routes:true,route_ids:[]}), '单独设置')
+  assert.deepEqual(setAdvanced(all,'n',receivePatch('inherit',[],[])),selected)
+})
+
+test('提供出口与使用出口独立，使用列表清除目标后保持顺序、继承和显式空列表',()=>{
+  const node={id:'n',ip:'10.8.0.1'}
+  const stop = setAdvanced(policy,'n',{enable_exit_node:false})
+  assert.equal(providesExit(stop,node),false)
+  assert.deepEqual(exitOrder(stop,node),['10.8.0.2'])
+  const users = setAdvanced(stop,'u',{exit_nodes:['10.8.0.1']})
+  const clean = removeExitReferences(users,new Set([node.ip]))
+  assert.deepEqual(exitOrder(clean),['10.8.0.2'])
+  assert.equal(clean.overrides.n.advanced.exit_nodes,undefined)
+  assert.deepEqual(clean.overrides.u.advanced.exit_nodes,[])
+  assert.deepEqual(users.overrides.u.advanced.exit_nodes,[node.ip])
+  assert.equal(providesExit(clean,node),false)
+})
+
+import {updateRoute, recipients, references, advertisement} from '../src/lib/route-plan.ts'
+
+const subnet={id:'home',node_id:'gateway',cidr:'192.168.1.0/24',mapped_cidr:'10.90.1.0/24',enabled:true}
+test('更换网关和删除只清理需要清理的路由 ID，保留显式空列表和旧网段',()=>{
+  const input={routes:[subnet],defaults:{advanced:{enable_manual_routes:true,route_ids:['home']}},
+    overrides:{new:{advanced:{route_ids:['home']}},receiver:{advanced:{route_ids:['home'],routes:[subnet.cidr]}}}}
+  const next=updateRoute(input,{...subnet,node_id:'new'})
+  assert.deepEqual(next.overrides.new.advanced.route_ids,[])
+  assert.equal(next.overrides.receiver,input.overrides.receiver)
+  assert.equal(next.defaults,input.defaults)
+  assert.deepEqual(input.overrides.new.advanced.route_ids,['home'])
+  const deleted=updateRoute(next,subnet,true)
+  assert.deepEqual(deleted.routes,[])
+  assert.deepEqual(deleted.defaults.advanced.route_ids,[])
+  assert.deepEqual(deleted.overrides.receiver.advanced,{route_ids:[],routes:[subnet.cidr]})
+  assert.equal(receiveMode(effectiveSettings(deleted,'new').advanced),'none')
+})
+
+test('预计接收排除网关、仅观察、撤权和无 TUN，离线策略仍计入',()=>{
+  const input={defaults:{},routes:[subnet],overrides:{off:{advanced:{no_tun:true}}}}
+  const nodes=[{id:'gateway'},{id:'off'},{id:'watch',observing:true},{id:'old',revoked:true},{id:'wait',online:false}]
+  assert.deepEqual(recipients(nodes,input,subnet),[nodes[4]])
+  assert.deepEqual(recipients(nodes,input,{...subnet,enabled:false}),[])
+})
+
+test('ET 通告同时检查上报新鲜度、网关当前 peer ID、回读版本及映射网段',()=>{
+  const gateway={id:'gateway',online:true,state:'applied',revision:2,applied_revision:2}
+  const source={id:'receiver',online:true}
+  const check=(peer,cidr,time=90,owner=gateway)=>advertisement({nodes:[
+    {id:source.id,online:true,updated_at:time,stats:{routes:[{peer_id:peer,cidrs:[cidr]}]}},
+    {id:owner.id,online:true,updated_at:90,stats:{peer_id:7}},
+  ]},owner,subnet,100)(source)
+  assert.equal(check(7,subnet.mapped_cidr),'已通告')
+  assert.equal(check(7,subnet.cidr),'未见通告')
+  assert.equal(check(8,subnet.mapped_cidr),'未见通告')
+  assert.equal(check(7,subnet.mapped_cidr,50),'暂无上报')
+  assert.equal(check(7,subnet.mapped_cidr,90,{...gateway,revision:3}),'暂无上报')
+})
+
+test('关联项基于有效通告网段，排除任意地址、原网段和被设备覆盖的 VPN 默认范围',()=>{
+  const input={
+    services:[{target_ip:'10.90.1.5'},{target_ip:'192.168.1.5'}],
+    firewall:{rules:[{sources:['*'],destinations:['nodeId']},{sources:['10.90.0.0/16'],destinations:['*']}]},
+    vpn:[{id:'p',enabled:true,clients:[]}],
+    vpn_networks:[{enabled:true,portal_ids:['p'],allowed_ips:['10.90.1.0/24'],clients:[
+      {id:'inherits',portal_id:'p',enabled:true},
+      {id:'override',portal_id:'p',enabled:true,allowed_ips:['192.168.1.1/32']},
+    ]}],
+  }
+  const found=references(input,subnet)
+  assert.deepEqual(found.services,[input.services[0]])
+  assert.deepEqual(found.rules,[input.firewall.rules[1]])
+  assert.deepEqual(found.devices.map(c=>c.id),['inherits'])
+  assert.equal(found.networks.length,1)
+})

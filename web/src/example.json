@@ -1,0 +1,116 @@
+{
+  "name": "HomeLab",
+  "cidr": "10.42.0.0/24",
+  "mtu": 1380,
+  "nodes": [
+    {
+      "id": "93b0238e-73de-41c4-8ffe-67b5ea78f55b",
+      "name": "CN02",
+      "ip": "10.42.0.2",
+      "mtu_override": null
+    },
+    {
+      "id": "36a2ba92-a718-48a7-8352-8a690e266290",
+      "name": "CN05",
+      "ip": "10.42.0.5",
+      "mtu_override": null
+    },
+    {
+      "id": "096b3b2e-2cf2-4574-8cb3-50593a833578",
+      "name": "HK01",
+      "ip": "10.42.0.11",
+      "mtu_override": null
+    },
+    {
+      "id": "76f60bd8-43c8-456a-a916-38bfade46cc7",
+      "name": "HK03",
+      "ip": "10.42.0.13",
+      "mtu_override": 1300
+    },
+    {
+      "id": "75aebb27-2e1c-4a8e-9e58-22054d2c390e",
+      "name": "US03",
+      "ip": "10.42.0.23",
+      "mtu_override": null
+    },
+    {
+      "id": "0517e048-cce6-4f8b-bdc1-b5b785b677f2",
+      "name": "US05",
+      "ip": "10.42.0.25",
+      "mtu_override": null
+    },
+    {
+      "id": "d8f528bd-0654-4ca3-9d1a-f124f49fa668",
+      "name": "BS-Gateway",
+      "ip": "10.42.0.101",
+      "mtu_override": null
+    },
+    {
+      "id": "d1f76fba-f848-41e5-a86e-331e796e48b3",
+      "name": "SDN-Gateway",
+      "ip": "10.42.0.102",
+      "mtu_override": null
+    }
+  ],
+  "policy": {
+    "defaults": {
+      "latency_first": false,
+      "magic_dns": false,
+      "relay": false,
+      "udp_punch": false,
+      "tcp_punch": false
+    },
+    "overrides": {
+      "76f60bd8-43c8-456a-a916-38bfade46cc7": {
+        "latency_first": true
+      },
+      "75aebb27-2e1c-4a8e-9e58-22054d2c390e": {
+        "magic_dns": true
+      }
+    },
+    "peers": [],
+    "routes": [
+      {
+        "id": "103e2676-5cf4-48cf-ab43-1e94fc135996",
+        "name": "云端内网",
+        "node_id": "36a2ba92-a718-48a7-8352-8a690e266290",
+        "cidr": "172.20.5.0/24",
+        "enabled": false
+      },
+      {
+        "id": "67d4cdb9-ca35-46d9-9d2b-6e6fc883470a",
+        "name": "家庭局域网",
+        "node_id": "d8f528bd-0654-4ca3-9d1a-f124f49fa668",
+        "cidr": "192.168.10.0/24",
+        "enabled": false
+      },
+      {
+        "id": "5531508a-28f2-4e76-b90f-2e52e1247724",
+        "name": "虚拟化管理网",
+        "node_id": "d1f76fba-f848-41e5-a86e-331e796e48b3",
+        "cidr": "192.168.20.0/24",
+        "enabled": false
+      },
+      {
+        "id": "27f09198-f4dc-47c5-a108-37e22edb8238",
+        "name": "服务网络",
+        "node_id": "d1f76fba-f848-41e5-a86e-331e796e48b3",
+        "cidr": "192.168.30.0/24",
+        "enabled": false
+      },
+      {
+        "id": "3b5fdae6-e2ca-46c3-a260-2f179bca9fd6",
+        "name": "实验网络",
+        "node_id": "d1f76fba-f848-41e5-a86e-331e796e48b3",
+        "cidr": "192.168.40.0/24",
+        "enabled": false
+      }
+    ],
+    "services": [],
+    "firewall": {
+      "default_action": "allow",
+      "rules": []
+    },
+    "vpn": []
+  }
+}

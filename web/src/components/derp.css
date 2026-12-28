@@ -1,0 +1,29 @@
+.derp-summary {
+  padding-block: var(--s3);
+  margin-bottom: var(--section-space);
+  border-block: 1px solid var(--line);
+}
+.derp-summary .hint { margin-block: var(--s1); }
+.derp-summary .derp-report { margin-top: var(--s2); flex-wrap: wrap; }
+.derp-summary .derp-report .sub { font-size: var(--type-label); text-align: left; }
+.derp-summary .table-wrap { margin-top: var(--s3); }
+.derp-import {
+  display: grid; grid-template-columns: minmax(0,1fr); gap: var(--s2);
+}
+.derp-candidates {
+  overflow-y: auto; max-height: min(36dvh,24rem); overscroll-behavior: contain;
+  border-block: 1px solid var(--line);
+}
+.derp-candidates [data-slot=label]:has([role=checkbox]) {
+  display: grid; grid-template-columns: auto minmax(0,1fr); width: 100%; gap: var(--s3);
+  padding: var(--s2) var(--s3); border-bottom: 1px solid var(--faint);
+  overflow-wrap: anywhere; white-space: normal;
+}
+.derp-candidates [data-slot=label]:hover { background: var(--hover); }
+.derp-candidates [data-slot=label]:has([data-checked]) { background: var(--ice); }
+@media (max-width: 480px) {
+  .derp .feature-actions { gap: var(--s2); }
+  .derp .resource-search { width: 100%; }
+  .derp-summary .derp-report .sub { width: 100%; }
+  .derp-candidates { max-height: 40dvh; }
+}
