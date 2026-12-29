@@ -1,6 +1,5 @@
 //! Network-wide ET settings. Secrets are injected only into an outgoing RPC,
 //! never into a policy, preview, event, import or history snapshot.
-use crate::{Desired, compile::InstancePlan};
 use easytier_core::config::{dns::compile_dns, normalize_secure_mode_config};
 use easytier_proto::{
     api::manage::{ManagedCredentialConfig, NetworkConfig, NetworkPeerConfig},
@@ -10,6 +9,7 @@ use easytier_proto::{
         RepeatedDnsZoneConfigRaw,
     },
 };
+use layernet_core::engine::{Desired, InstancePlan};
 use layernet_core::policy::{Dns, NetworkOptions};
 use std::collections::BTreeMap;
 

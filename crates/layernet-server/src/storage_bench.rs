@@ -1,7 +1,8 @@
 //! Invoked only by make bench-storage, against disposable loopback databases.
 use super::*;
 use crate::control::{random_key, token_hash};
-use layernet_easytier::{Handler, Observed};
+use layernet_core::engine::Observed;
+use layernet_easytier::Handler;
 use std::time::Instant;
 use uuid::Uuid;
 

@@ -3,7 +3,7 @@ mod blueprint;
 mod planning;
 pub mod validation;
 pub use blueprint::{Blueprint, MAX_POLICY_BYTES, Member};
-pub use planning::Preview;
+pub(crate) use planning::{ChangePlan, Preview};
 
 #[cfg(test)]
 pub use blueprint::encode;

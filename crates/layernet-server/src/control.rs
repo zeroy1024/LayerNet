@@ -11,7 +11,8 @@ pub fn now() -> i64 {
 
 use crate::database::{Database, NetworkRow, NodeRow, StoredSample};
 use layernet_core::Subnet;
-use layernet_easytier::{Desired, Handler, Observed, gateway::Gateway};
+use layernet_core::engine::{Desired, Observed};
+use layernet_easytier::{Handler, gateway::Gateway};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 

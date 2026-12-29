@@ -24,7 +24,6 @@ mod transport;
 pub use link::Link;
 
 use std::{
-    net::Ipv4Addr,
     sync::{Arc, OnceLock},
     time::Duration,
 };
@@ -45,34 +44,7 @@ use tokio::{
 };
 use uuid::Uuid;
 
-// Do not derive Debug or Serialize for values holding the network secret.
-#[derive(Clone)]
-pub struct Desired {
-    pub network_id: String,
-    pub instance_id: Uuid,
-    pub node_id: Uuid,
-    pub observing: bool,
-    pub network_name: String,
-    pub network_secret: String,
-    pub hostname: String,
-    pub ip: Ipv4Addr,
-    pub prefix: u8,
-    pub mtu: u32,
-    pub revision: i64,
-    /// Explicit operator retry for this revision on the current connection.
-    pub retry: bool,
-    pub policy: Arc<policy::Policy>,
-    pub addresses: Arc<std::collections::BTreeMap<String, String>>,
-    pub vpn_key: Option<String>,
-    pub identity_keys: std::collections::BTreeMap<String, String>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Observed {
-    pub hostname: String,
-    pub ip: Ipv4Addr,
-    pub mtu: u32,
-}
+pub use layernet_core::engine::{Desired, Observed};
 
 #[async_trait]
 pub trait Handler: Send + Sync {
@@ -369,6 +341,7 @@ impl WebServerService for Service {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::net::Ipv4Addr;
 
     struct Auth;
 

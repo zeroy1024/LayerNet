@@ -3,10 +3,10 @@
 use crate::database::Transaction;
 use crate::{
     control::{Control, random_key, token_hash},
-    domain::{Blueprint, Member, Preview},
+    domain::{Blueprint, ChangePlan, Member, Preview},
     error::{ApiError, ApiResult},
 };
-use layernet_easytier::policy::Impact;
+use layernet_core::engine::Impact;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -108,10 +108,10 @@ impl Control {
             return Err(STALE);
         }
         let proposed = next.clone();
-        let (preview, old) = tokio::task::spawn_blocking(move || (proposed.preview(&old), old))
+        let plan = tokio::task::spawn_blocking(move || ChangePlan::compute(base, old, proposed))
             .await
-            .map_err(|_| ApiError::Database)?;
-        let preview = preview?;
+            .map_err(|_| ApiError::Database)??;
+        let (old, next, preview) = (&plan.before, &plan.target, &plan.preview);
         // Keep the lock order identical to authentication. An old in-flight
         // login cannot authorize a full member after its role changes.
         let _change = if save {
@@ -126,7 +126,7 @@ impl Control {
         };
         let mut tx = self.db.begin().await?;
         let rev = tx.revision(net).await?;
-        if rev != revision {
+        if rev != plan.base_revision {
             return Err(STALE);
         }
         if next.name != old.name && tx.name_conflict(net, &next.name).await? {
@@ -153,7 +153,7 @@ impl Control {
             next.check_derp_identity(&name, &secret)?;
         }
         let mut targets = std::collections::HashMap::new();
-        if save && *next != old {
+        if save && next != old {
             tx.update_network(net, next).await?;
             // Vacate unique names and addresses before restoring a snapshot that swapped them.
             for (n, _) in next
@@ -215,6 +215,6 @@ impl Control {
             self.monitor.publish(net, targets);
             let _ = self.deployments.send(preview.affected.clone().into());
         }
-        Ok(preview)
+        Ok(plan.preview)
     }
 }

@@ -643,7 +643,8 @@ mod tests {
     use super::*;
     #[tokio::test]
     async fn rollout_requires_matching_report_and_disconnect_is_not_an_outage() {
-        use layernet_easytier::{Handler, Observed};
+        use layernet_core::engine::Observed;
+        use layernet_easytier::Handler;
         let (c, token, _) = crate::control::tests::fixture().await;
         let machine = uuid::Uuid::new_v4();
         let session = uuid::Uuid::new_v4();

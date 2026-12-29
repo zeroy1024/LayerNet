@@ -14,7 +14,6 @@ use easytier_proto::{
             WebClientServiceClientFactory,
         },
     },
-    common::Flags,
     rpc_types::controller::BaseController,
 };
 use tokio::{sync::watch, time::Instant};
@@ -251,13 +250,6 @@ async fn read(client: &Remote, d: &Desired) -> Outcome<NetworkConfig> {
     Ok(current)
 }
 
-pub(super) fn mtu(config: &NetworkConfig) -> Option<u32> {
-    match config.mtu {
-        Some(v) => u32::try_from(v).ok(),
-        None => Some(Flags::defaults().mtu),
-    }
-}
-
 fn address(config: &NetworkConfig) -> Option<Ipv4Addr> {
     config.virtual_ipv4.as_deref()?.parse().ok()
 }
@@ -267,7 +259,7 @@ fn compatible(d: &Desired, config: &NetworkConfig) -> bool {
         && address(config) == Some(d.ip)
         && config.network_length == Some(i32::from(d.prefix))
         && config.hostname.as_ref() == Some(&d.hostname)
-        && mtu(config) == Some(d.mtu)
+        && compile::mtu(config) == Some(d.mtu)
 }
 
 async fn reconcile(

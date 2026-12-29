@@ -1,4 +1,5 @@
 //! Shared LayerNet configuration and address rules. No transport or database dependencies.
+pub mod engine;
 pub mod policy;
 mod subnet;
 mod validation;

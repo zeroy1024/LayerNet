@@ -1,7 +1,8 @@
 use super::Blueprint;
 use crate::error::{ApiError, ApiResult};
+use layernet_core::engine::{Impact, InstancePlan};
 use layernet_core::{Subnet, policy};
-use layernet_easytier::policy::{Impact, InstancePlan, validate_derp_identity};
+use layernet_easytier::policy::{impact, validate_derp_identity};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
@@ -10,6 +11,27 @@ pub struct Preview {
     pub affected: Vec<String>,
     pub impacts: BTreeMap<String, Impact>,
     pub warnings: Vec<String>,
+}
+
+/// A preview belongs to one pair of snapshots. Recheck the base revision
+/// under the transaction before using any of these per-node decisions.
+pub(crate) struct ChangePlan {
+    pub base_revision: i64,
+    pub before: Blueprint,
+    pub target: Blueprint,
+    pub preview: Preview,
+}
+
+impl ChangePlan {
+    pub fn compute(base_revision: i64, before: Blueprint, target: Blueprint) -> ApiResult<Self> {
+        let preview = target.preview(&before)?;
+        Ok(Self {
+            base_revision,
+            before,
+            target,
+            preview,
+        })
+    }
 }
 
 impl Blueprint {
@@ -89,7 +111,7 @@ impl Blueprint {
                 || mtu_changed
                 || policy::affected(&old.policy, &self.policy, &n.id)
             {
-                self.instance(n)?.impact_from(&old.instance(before)?)?
+                impact(&self.instance(n)?, &old.instance(before)?)?
             } else {
                 Impact::Unchanged
             };
