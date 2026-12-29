@@ -1,0 +1,185 @@
+import {TableAction} from '@/components/table-action'
+import {EnableSwitch} from '@/components/confirm-action'
+import {useId, useState} from 'react'
+import {ChevronRight, CloudUpload, Plus} from 'lucide-react'
+import {
+  Button, Collapsible, CollapsibleContent, CollapsibleTrigger,
+  Field, FieldError, FieldLabel, HelpLabel, Input, Label, Checkbox,
+  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+} from '@/components/ui'
+import {derpDraft, derpLimit, derpReports, matchEndpoint, normalizeDerpUrl, regionError} from '@/lib/derp'
+import type {DerpEndpoint} from '@/lib/network-options'
+import {Publish, type Scope} from '@/components/publish'
+import {SettingsGroup, SettingsSearch} from '@/components/settings-controls'
+import {State} from '@/components/status'
+import {DerpImport, type ImportDraft} from './derp-import'
+import '@/components/derp.css'
+
+type Edit = {kind:'master'|'add'|'import'} | {kind:'update'|'remove'|'toggle';entry:DerpEndpoint}
+const empty={enabled:false,endpoints:[]}
+
+export function DerpPage({scope,openSecurity}:{scope:Scope;openSecurity?:()=>void}) {
+  const {network,policy,stats}=scope
+  const [edit,setEdit]=useState<Edit>()
+  const [query,setQuery]=useState('')
+  const options=policy.network_options
+  const {enabled,endpoints}=options?.derp??empty
+  const selected=endpoints.filter(entry=>entry.enabled).length
+  const full=endpoints.length>=derpLimit
+  const locked=!!scope.unavailable
+  const rows=endpoints.filter(entry=>matchEndpoint(entry,query))
+  const reports=derpReports(network.nodes,policy,stats)
+  const included=reports.filter(row=>row.included)
+  const synced=included.filter(row=>row.synced).length
+  const routes=included.reduce((sum,row)=>sum+row.routes,0)
+  const credentials=reports.filter(row=>row.credential).length
+  const help='为正式节点提供备用中继，可与 Gateway 和手动对端并用。路由按下一跳统计，仅包含在线且已同步的正式节点。'
+  const controls=<>
+    <Button variant="secondary" disabled={locked || full} onClick={()=>setEdit({kind:'import'})}>
+      <CloudUpload/>导入 DERP Map
+    </Button>
+    <Button disabled={locked || full} onClick={()=>setEdit({kind:'add'})}><Plus/>添加中继地址</Button>
+  </>
+  return <div className="derp">
+    <SettingsGroup title="DERP 中继" help={help} actions={controls}>
+      <div className="settings-row derp-summary">
+        <Label htmlFor="derp-master">中继状态</Label>
+        <div>
+          <div className="split-line">
+            <EnableSwitch id="derp-master" describedBy="derp-status" name="DERP 中继总开关" enabled={enabled}
+              disabled={locked || (!enabled && !selected)} onChange={()=>setEdit({kind:'master'})}/>
+            {credentials>0 && openSecurity && <Button variant="link" onClick={openSecurity}>接入安全</Button>}
+          </div>
+          <p className="hint" id="derp-status">{enabled
+            ? '已向 '+included.length+' 个正式节点下发 '+selected+' 个中继地址。'
+            : selected?'当前仅保存地址，启用中继后下发。':endpoints.length?'请先启用至少一个中继地址。':'请先添加并启用至少一个中继地址。'}
+            {credentials>0 && ' '+credentials+' 个凭证节点不接收 DERP 地址。'}</p>
+        </div>
+      </div>
+      {enabled && reports.length>0 && <Collapsible>
+        <CollapsibleTrigger className="derp-report" aria-label="查看下发范围与路由">
+          <ChevronRight/><span>下发范围与路由</span>
+          <span className="sub">已同步 {synced} / {included.length} · {scope.statsPending?'正在读取路由…':routes?'经 DERP 路由 '+routes+' 条':'未上报 DERP 路由'}</span>
+        </CollapsibleTrigger>
+        <CollapsibleContent>
+          <div className="table-wrap">
+            <Table aria-label="DERP 下发范围"><TableHeader><TableRow>
+              <TableHead>节点</TableHead><TableHead>配置同步</TableHead><TableHead>本地适配器</TableHead><TableHead>经 DERP 的路由</TableHead>
+            </TableRow></TableHeader><TableBody>{reports.map(({node,included,credential,synced,overlay,routes})=>
+              <TableRow key={node.id}>
+                <TableCell data-label="节点" data-kind="title"><strong>{node.name}</strong></TableCell>
+                <TableCell data-label="配置同步">{node.revoked?'已撤销授权 · 不下发':credential?'凭证节点 · 不下发':!included?'待接管 · 不下发':
+                  !synced && node.state==='applied'?'同步中':<State node={node}/>}</TableCell>
+                <TableCell data-label="本地适配器">{!included?'—':overlay?'已上报':'未上报'}</TableCell>
+                <TableCell data-label="经 DERP 的路由">{!included?'—':routes?routes+' 条':'未上报'}</TableCell>
+              </TableRow>
+            )}</TableBody></Table>
+          </div>
+        </CollapsibleContent>
+      </Collapsible>}
+    </SettingsGroup>
+    {!!endpoints.length && <SettingsGroup title="中继地址"
+      count={query.trim()?rows.length+' / '+endpoints.length+' 个':selected+' 个启用 · 共 '+endpoints.length+' 个'}
+      actions={<SettingsSearch label="搜索中继地址" placeholder="地址或地区" value={query} onChange={setQuery}/>}>
+      {full && <p className="notice">已达到 {derpLimit} 个地址上限。移除已有地址后可继续添加。</p>}
+      {rows.length?<div className="table-wrap">
+        <Table aria-label="DERP 中继地址">
+          <TableHeader><TableRow>
+            <TableHead>中继地址</TableHead><TableHead>地区</TableHead><TableHead>状态</TableHead><TableHead>操作</TableHead>
+          </TableRow></TableHeader>
+          <TableBody>{rows.map(entry=><TableRow key={entry.url}>
+            <TableCell data-label="中继地址" data-kind="title" className="ln-wrap"><strong className="mono">{entry.url}</strong></TableCell>
+            <TableCell data-label="地区" className="ln-wrap">{entry.region??'—'}</TableCell>
+            <TableCell data-label="状态">
+              <EnableSwitch name={'地址开关 '+entry.url} enabled={entry.enabled} disabled={locked}
+                onChange={()=>setEdit({kind:'toggle',entry})}/>
+            </TableCell>
+            <TableCell data-label="操作" data-kind="actions"><div className="entity-actions">
+              <TableAction action="edit" target={entry.url} disabled={locked} onClick={()=>setEdit({kind:'update',entry})}/>
+              <TableAction action="delete" target={entry.url} disabled={locked} onClick={()=>setEdit({kind:'remove',entry})}/>
+            </div></TableCell>
+          </TableRow>)}</TableBody>
+        </Table>
+      </div>:<p className="hint" role="status">没有匹配的中继地址。</p>}
+    </SettingsGroup>}
+    {edit && <DerpEditor edit={edit} scope={scope} close={()=>setEdit(undefined)} published={()=>setQuery('')}/>}
+  </div>
+}
+
+function DerpEditor({scope,edit,close,published}:{scope:Scope;edit:Edit;close:()=>void;published:()=>void}) {
+  const id=useId()
+  const [base]=useState(scope.policy)
+  const options=base.network_options
+  const current=options?.derp??empty
+  const {endpoints}=current
+  const original='entry' in edit?edit.entry:undefined
+  const [entry,setEntry]=useState<DerpEndpoint>(original??{url:'',enabled:true})
+  const [map,setMap]=useState<ImportDraft>({source:'',selected:new Set()})
+  const imported=map.result?.candidates.filter(item=>map.selected.has(item.url))??[]
+  const [activate,setActivate]=useState(false)
+  const manual=edit.kind==='add' || edit.kind==='update'
+  const url=normalizeDerpUrl(entry.url.trim())
+  const region=entry.region?.trim()
+  const urlError=!url?'请填写 derp://主机[:端口] 格式的地址，IPv6 主机需用方括号包裹。':
+    endpoints.some(item=>item.url!==original?.url && normalizeDerpUrl(item.url)===url)?'此地址已存在，请检查主机名与端口。':''
+  const badRegion=region?regionError(region):''
+  const updated={url:url??'',region:region||undefined,enabled:entry.enabled}
+  const unchanged=original && normalizeDerpUrl(original.url)===url && original.region===updated.region && original.enabled===updated.enabled
+  const invalid=manual ? !!(urlError || badRegion || unchanged) : edit.kind==='import' && !imported.length
+  const next=edit.kind==='import' ? [...endpoints,...imported] :
+    edit.kind==='add' ? [...endpoints,updated] :
+    edit.kind==='remove' ? endpoints.filter(item=>item.url!==original?.url) :
+    endpoints.map(item=>item.url!==original?.url ? item : edit.kind==='toggle'?{...item,enabled:!item.enabled}:updated)
+  const count=next.filter(item=>item.enabled).length
+  const enabled=edit.kind==='master' ? !current.enabled : count>0 && (current.enabled || activate)
+  const stopping=current.enabled && !enabled
+  const title=edit.kind==='master'?(enabled?'启用':'停用')+' DERP 中继':
+    edit.kind==='import'?'导入 DERP Map':edit.kind==='add'?'添加中继地址':
+    edit.kind==='update'?'编辑中继地址':edit.kind==='remove'?'删除中继地址':original?.enabled?'停用中继地址':'启用中继地址'
+  const detail=edit.kind==='import'?'保留原有 '+endpoints.length+' 个地址。':''
+  const reviewItems=edit.kind==='import' ? imported : edit.kind==='master' && enabled ? next.filter(item=>item.enabled) : []
+  const description=detail+(enabled?
+    '将向正式节点下发 '+count+' 个地址，凭证节点不接收 DERP 配置。':
+    stopping?(edit.kind==='master'?'':'已无启用地址，将同时关闭 DERP。')+'停止下发中继地址。':
+    'DERP 中继未启用，本次只保存地址。')
+  return <Publish scope={scope} title={title} description={description}
+    facts={manual || original ? [
+      ['中继地址',manual ? updated.url : original?.url,original?.url],
+      ['地区',(manual ? region : original?.region) || '未指定'],
+      ['地址状态',edit.kind==='remove' ? '删除' : (manual ? updated.enabled : !original?.enabled) ? '启用' : '停用',
+        original && (original.enabled?'启用':'停用')],
+    ] : undefined}
+    reviewDetails={reviewItems.length>0 && <section>
+      <h3>{edit.kind==='import'?'新增':'启用'}地址（{reviewItems.length}）</h3>
+      <ul>{reviewItems.map(item=>
+        <li key={item.url} className="ln-wrap py-2">{item.region && <span>{item.region} · </span>}<span className="mono">{item.url}</span></li>
+      )}</ul>
+    </section>}
+    draft={derpDraft(base,{enabled,endpoints:next})} onClose={close} onPublished={published}
+    danger={edit.kind==='remove'} stop={stopping || (edit.kind==='toggle' && original?.enabled)}
+    direct={manual && !current.enabled && !enabled} disabled={invalid || next.length>derpLimit || (enabled && !count)}>
+    {(manual || edit.kind==='import') && <>
+      {manual && <>
+        <Field data-invalid={!!entry.url && !!urlError}>
+          <HelpLabel htmlFor={id+'-url'} label="中继地址" descriptionId={id+'-url-help'}
+            help="默认端口 443。中继服务器需提供与主机名或 IP 匹配、受客户端信任的 TLS 证书。"/>
+          <Input id={id+'-url'} value={entry.url} placeholder="derp://relay.example.com:443" autoCapitalize="none" spellCheck={false}
+            onChange={e=>setEntry({...entry,url:e.target.value})} aria-invalid={!!entry.url && !!urlError}
+            aria-describedby={id+'-url-help'+(entry.url&&urlError?' '+id+'-url-error':'')}/>
+          <FieldError id={id+'-url-error'}>{entry.url && urlError}</FieldError>
+        </Field>
+        <Field data-invalid={!!badRegion}>
+          <FieldLabel htmlFor={id+'-region'}>地区（可选）</FieldLabel>
+          <Input id={id+'-region'} placeholder="例如 香港" value={entry.region??''} onChange={e=>setEntry({...entry,region:e.target.value})}
+            aria-invalid={!!badRegion} aria-describedby={badRegion?id+'-region-error':undefined}/>
+          <FieldError id={id+'-region-error'}>{badRegion}</FieldError>
+        </Field>
+        <Label className="split-line">启用此地址<Checkbox checked={entry.enabled} onCheckedChange={enabled=>setEntry({...entry,enabled})}/></Label>
+      </>}
+      {edit.kind==='import' && <DerpImport network={scope.network} saved={endpoints} draft={map} change={setMap}/>}
+      {!current.enabled && edit.kind!=='master' && count>0 &&
+        <Label className="split-line">同时开启 DERP 中继<Checkbox checked={activate} onCheckedChange={setActivate}/></Label>}
+      {stopping && <p className="notice">这是最后一个启用的地址。停用后将同时关闭 DERP 中继。</p>}
+    </>}
+  </Publish>
+}

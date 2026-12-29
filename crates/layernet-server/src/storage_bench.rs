@@ -1,9 +1,6 @@
 //! Invoked only by make bench-storage, against disposable loopback databases.
+use crate::control::{Control, now};
 use crate::control::{random_key, token_hash};
-use crate::{
-    control::{Control, now},
-    history::overview,
-};
 use layernet_core::engine::Observed;
 use layernet_easytier::Handler;
 use serde_json::json;
@@ -191,7 +188,11 @@ async fn storage_benchmark() {
         let mut series = vec![];
         for step in [0, 0, 0, 0, 1, 2, 3, 4, 5] {
             let start = Instant::now();
-            let data = overview(&c, "history", base + step).await.unwrap();
+            let data = c
+                .traffic_history
+                .overview(&c.db, "history", base + step)
+                .await
+                .unwrap();
             let body = serde_json::to_vec(&data).unwrap();
             series.push(start.elapsed().as_micros());
             assert!(!body.is_empty());
@@ -208,7 +209,7 @@ async fn storage_benchmark() {
             );
         }
         println!("overview_us [cold, same x3, rolling x5] = {series:?}");
-        crate::history::tests::verify_window(&c).await;
+        crate::runtime::traffic_history::tests::verify_window(&c).await;
         verify_snapshot_and_rollback(&c.db, base).await;
     }
 }

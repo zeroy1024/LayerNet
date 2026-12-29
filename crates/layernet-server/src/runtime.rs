@@ -1,253 +1,23 @@
 //! Measurements are owned by the controller, independent of HTTP subscribers.
 use crate::control::{Network, Session};
-use layernet_core::policy::Policy;
+pub(crate) mod aggregation;
+mod incidents;
+mod resources;
+pub(crate) mod traffic_history;
+mod windows;
+pub(crate) use incidents::Incidents;
+pub(crate) use resources::resources;
 use serde::Serialize;
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
-
-const SLOTS: i64 = 180;
-const SLOT_SECONDS: i64 = 5;
-const LOSS_LIMIT: f64 = 0.02;
-
-#[derive(Clone, Copy, Default, Serialize, Debug, PartialEq)]
-pub(crate) struct Rate {
-    rx: Option<f64>,
-    tx: Option<f64>,
-}
-
-impl Rate {
-    fn read(stats: &Value) -> Self {
-        let bps = |field: &str| stats[field].as_f64().map(|v| v * 8.0);
-        Self {
-            rx: bps("rx_bytes_per_sec"),
-            tx: bps("tx_bytes_per_sec"),
-        }
-    }
-
-    fn add(&mut self, other: Self) {
-        for (sum, value) in [(&mut self.rx, other.rx), (&mut self.tx, other.tx)] {
-            if let Some(value) = value {
-                *sum.get_or_insert(0.0) += value;
-            }
-        }
-    }
-
-    fn maximum(&mut self, other: Self) {
-        for (peak, value) in [(&mut self.rx, other.rx), (&mut self.tx, other.tx)] {
-            if let Some(value) = value {
-                *peak = Some(peak.unwrap_or(0.0).max(value));
-            }
-        }
-    }
-
-    fn total(self) -> f64 {
-        if self == Self::default() {
-            -1.0
-        } else {
-            self.rx.unwrap_or_default() + self.tx.unwrap_or_default()
-        }
-    }
-}
-
-// One entry per measured slot. A disconnected node keeps its recent history
-// but can never contribute to the current rate. Only current members are read.
-#[derive(Default)]
-pub(crate) struct Windows {
-    nodes: HashMap<String, VecDeque<(i64, Rate)>>,
-    pub pending: HashSet<String>,
-    swept: i64,
-}
-
-impl Windows {
-    pub fn record(&mut self, network: &str, id: &str, at: i64, previous: i64, stats: &Value) {
-        let slot = at / SLOT_SECONDS;
-        if self.swept != slot {
-            self.nodes.retain(|_, series| {
-                series
-                    .back()
-                    .is_some_and(|(s, _)| (0..SLOTS).contains(&(slot - s)))
-            });
-            self.swept = slot;
-        }
-        let rate = Rate::read(stats);
-        if rate == Rate::default() {
-            return;
-        }
-        let series = self.nodes.entry(format!("{network}:{id}")).or_default();
-        while series.front().is_some_and(|(s, _)| *s <= slot - SLOTS) {
-            series.pop_front();
-        }
-        if series.back().is_some_and(|(s, _)| *s == slot) {
-            series.pop_back();
-        }
-        // Each rate is an interval average, not an instantaneous sample.
-        // A 6 s poll can cover two 5 s marks. Never bridge an invalid interval.
-        let first = if previous > 0 && (1..=15).contains(&(at - previous)) {
-            (previous / SLOT_SECONDS + 1).min(slot)
-        } else {
-            slot
-        };
-        for mark in first..=slot {
-            series.push_back((mark, rate));
-        }
-    }
-
-    fn series(&self, network: &str, id: &str, at: i64) -> impl Iterator<Item = (i64, Rate)> {
-        let end = at / SLOT_SECONDS;
-        self.nodes
-            .get(&format!("{network}:{id}"))
-            .into_iter()
-            .flatten()
-            .copied()
-            .filter(move |(s, _)| (0..SLOTS).contains(&(end - s)))
-    }
-}
-
-// A per-direction incident uses the worst valid direct channel. Do not
-// interpret a missing measurement or a reconnect as a recovery.
-#[derive(Default, Clone)]
-pub(crate) struct Incidents(HashMap<String, (i64, i64)>);
-
-impl Incidents {
-    pub fn active(&self, now: i64) -> impl Iterator<Item = &str> {
-        self.0
-            .iter()
-            .filter(move |(_, (_, last))| (0..30).contains(&(now - last)))
-            .map(|(id, _)| id.as_str())
-    }
-
-    fn change(&self, id: &str, loss: f64, at: i64) -> Option<(&'static str, String)> {
-        let open = self
-            .0
-            .get(id)
-            .filter(|(_, last)| (0..30).contains(&(at - last)));
-        match (open, loss > LOSS_LIMIT) {
-            (None, true) => Some(("loss", format!("丢包率 {:.2}%，超过 2%", loss * 100.0))),
-            (Some((start, _)), false) => Some((
-                "recovered",
-                format!(
-                    "丢包率恢复至 {:.2}%，异常持续 {} 秒",
-                    loss * 100.0,
-                    at - start
-                ),
-            )),
-            _ => None,
-        }
-    }
-
-    fn accept(&mut self, id: &str, loss: f64, at: i64) {
-        if loss > LOSS_LIMIT {
-            let state = self.0.entry(id.to_owned()).or_insert((at, at));
-            if !(0..30).contains(&(at - state.1)) {
-                state.0 = at;
-            }
-            state.1 = at;
-        } else {
-            self.0.remove(id);
-        }
-    }
-
-    pub async fn observe(
-        &mut self,
-        db: &crate::database::Database,
-        source: (&str, i64),
-        peers: &HashMap<u64, (String, i64)>,
-        stats: &Value,
-        at: i64,
-    ) -> bool {
-        self.0
-            .retain(|_, (_, last)| (0..30).contains(&(at - *last)));
-        let mut worst = HashMap::<u64, f64>::new();
-        for channel in direct_channels(stats) {
-            if let (Some(peer), Some(loss)) =
-                (channel["peer_id"].as_u64(), channel["loss_rate"].as_f64())
-                && (0.0..=1.0).contains(&loss)
-            {
-                let value = worst.entry(peer).or_default();
-                *value = value.max(loss);
-            }
-        }
-        let mut changed = false;
-        for (peer, loss) in worst {
-            let Some((id, revision)) = peers.get(&peer) else {
-                continue;
-            };
-            if let Some((kind, message)) = self.change(id, loss, at) {
-                match db
-                    .link_event(source, (id, *revision), kind, &message, at)
-                    .await
-                {
-                    Ok(true) => changed = true,
-                    Ok(_) => continue,
-                    Err(_) => {
-                        tracing::warn!("链路质量事件写入失败");
-                        continue;
-                    }
-                }
-            }
-            self.accept(id, loss, at);
-        }
-        changed
-    }
-}
+pub(crate) use windows::Windows;
+use windows::{Rate, SLOT_SECONDS};
 
 fn direct_channels(stats: &Value) -> impl Iterator<Item = &Value> {
     stats["peers"].as_array().into_iter().flatten().filter(|p| {
         let protocol = p["protocol"].as_str().unwrap_or_default();
         !protocol.eq_ignore_ascii_case("ring") && !protocol.eq_ignore_ascii_case("derp")
-    })
-}
-
-pub(crate) fn resources(policy: &Policy) -> Value {
-    let counts = |items: Vec<bool>| {
-        json!({
-            "total": items.len(), "enabled": items.iter().filter(|v| **v).count()
-        })
-    };
-    let gateways: std::collections::BTreeSet<_> = policy
-        .vpn
-        .iter()
-        .filter(|p| p.enabled)
-        .map(|p| &p.node_id)
-        .collect();
-    let subnets: BTreeMap<_, Vec<_>> =
-        policy
-            .routes
-            .iter()
-            .filter(|r| r.enabled)
-            .fold(BTreeMap::new(), |mut map, route| {
-                map.entry(&route.node_id)
-                    .or_insert_with(Vec::new)
-                    .push(route.advertised());
-                map
-            });
-    // Only expose the names of configured fields, never their values.
-    let mut overrides = BTreeMap::new();
-    for (id, settings) in &policy.overrides {
-        let fields = json!(settings);
-        let keys = fields
-            .as_object()
-            .into_iter()
-            .flat_map(|o| o.keys())
-            .filter(|k| k.as_str() != "advanced")
-            .chain(
-                fields["advanced"]
-                    .as_object()
-                    .into_iter()
-                    .flat_map(|o| o.keys()),
-            )
-            .cloned()
-            .collect::<Vec<_>>();
-        overrides.insert(id, keys);
-    }
-    json!({
-        "routes":counts(policy.routes.iter().map(|r| r.enabled).collect()),
-        "services":counts(policy.services.iter().map(|r| r.enabled).collect()),
-        "firewall":counts(policy.firewall.rules.iter().map(|r| r.enabled).collect()),
-        "vpn":counts(policy.vpn_networks.iter().map(|r| r.enabled).collect()),
-        "automatic":policy.ipv4_pool.as_ref().is_none_or(|p| p.automatic),
-        "subnets":subnets,"gateways":gateways,"overrides":overrides,
     })
 }
 
@@ -388,42 +158,6 @@ mod tests {
     use layernet_easytier::Handler;
     use uuid::Uuid;
 
-    #[test]
-    fn window_has_one_reading_per_slot_and_expires_without_a_browser() {
-        let mut windows = Windows::default();
-        let sample = |rx| json!({"rx_bytes_per_sec":rx});
-        windows.record("network", "a", 10, 0, &sample(1));
-        windows.record("network", "a", 14, 0, &sample(2));
-        windows.record("network", "a", 15, 0, &sample(0));
-        windows.record("network", "b", 15, 0, &sample(9));
-        let values: Vec<_> = windows.series("network", "a", 15).collect();
-        assert_eq!(values.len(), 2);
-        assert_eq!(values[0].1.rx, Some(16.0));
-        assert_eq!(values[1].1.rx, Some(0.0));
-        assert_eq!(values[1].1.tx, None);
-        assert_eq!(windows.series("network", "a", 910).count(), 1);
-        assert_eq!(windows.series("network", "a", 915).count(), 0);
-        for i in 0..500 {
-            windows.record("network", "a", i * 5 + 920, 0, &sample(i));
-        }
-        assert_eq!(windows.nodes["network:a"].len(), 180);
-        assert!(!windows.nodes.contains_key("network:b"));
-        assert_eq!(windows.series("other", "a", 3415).count(), 0);
-    }
-
-    #[test]
-    fn interval_average_covers_crossed_marks_but_never_bridges_an_outage() {
-        let mut windows = Windows::default();
-        let sample = json!({"rx_bytes_per_sec":1.25});
-        windows.record("network", "a", 20, 14, &sample);
-        windows.record("network", "a", 45, 20, &sample);
-        let slots: Vec<_> = windows
-            .series("network", "a", 46)
-            .map(|(slot, _)| slot)
-            .collect();
-        assert_eq!(slots, [3, 4, 9]);
-    }
-
     #[tokio::test]
     async fn initial_snapshot_and_incidents_do_not_depend_on_subscribers() {
         let (c, token, _) = fixture().await;
@@ -484,15 +218,5 @@ mod tests {
         assert!(snapshot["nodes"][1]["stats"].is_null());
         assert!(snapshot["nodes"][1]["rank"].is_null());
         assert!(!snapshot["nodes"][1]["trend"].as_array().unwrap().is_empty());
-    }
-
-    #[test]
-    fn missing_or_expired_observation_cannot_infer_a_recovery() {
-        let mut incidents = Incidents::default();
-        incidents.accept("a", 0.09, 10);
-        assert!(incidents.change("a", 0.07, 15).is_none());
-        assert!(incidents.change("a", 0.01, 40).is_none());
-        assert_eq!(incidents.change("a", 0.01, 20).unwrap().0, "recovered");
-        assert_eq!(incidents.change("a", 0.03, 40).unwrap().0, "loss");
     }
 }

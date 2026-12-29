@@ -1,0 +1,43 @@
+export const sessionExpired = 'layernet-login'
+export const expireSession = () => window.dispatchEvent(new Event(sessionExpired))
+
+let clockOffsetMs = 0
+
+export const serverNowMs = () => Date.now() + clockOffsetMs
+export const serverNowSec = () => serverNowMs() / 1000
+
+export function syncServerClock(response: Response) {
+  const raw = response.headers.get('x-layernet-time')
+  const parsed = raw ? Number(raw) : NaN
+  const serverMs = Number.isFinite(parsed) && parsed > 0
+    ? parsed
+    : Date.parse(response.headers.get('date') ?? '')
+  if (Number.isFinite(serverMs) && serverMs > 0) {
+    clockOffsetMs = serverMs - Date.now()
+  }
+}
+
+export async function request<T>(path: string, method = 'GET', body?: unknown, timeout = 15_000): Promise<T> {
+  const response = await fetch('/api/v1' + path, {
+    method,
+    cache: 'no-store',
+    redirect: 'error',
+    headers: { 'Content-Type': 'application/json', 'X-LayerNet': '1' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal: AbortSignal.timeout(timeout),
+  })
+  syncServerClock(response)
+  if (response.status === 401 && path !== '/login') expireSession()
+  if (response.status === 204) return undefined as T
+  const json = await response.json().catch(() => null)
+  if (!response.ok) throw new Error(json?.error || `控制面请求失败（HTTP ${response.status}）`)
+  if (!json) throw new Error('控制面没有返回有效的 JSON 数据。')
+  return json as T
+}
+
+export function message(error: unknown) {
+  if (error instanceof TypeError) return '无法连接本地控制面，请确认 LayerNet 服务正在运行。'
+  if (error instanceof DOMException && error.name === 'TimeoutError')
+    return '请求超时。请刷新并确认当前数据后再操作。'
+  return error instanceof Error ? error.message : '操作未完成，请稍后重试。'
+}

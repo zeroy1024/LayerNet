@@ -230,8 +230,12 @@ class ContractTest(unittest.TestCase):
                 schema = "Ipv4Pool" if name == "AddressPool" else name
                 with self.subTest(dto=name):
                     self.assertEqual(fields(source, name), set(self.schemas[schema]["properties"]))
-                    if re.search(r"#\[serde\(deny_unknown_fields\)\]\s*(?:pub\s+)?struct\s+" + name + r"\b", source):
+                    # dto() already isolated one declaration. This also covers
+                    # private, pub(super) and pub(crate) command types.
+                    if "deny_unknown_fields" in source:
                         self.assertIs(self.schemas[schema]["additionalProperties"], False)
+                    if "Deserialize" in source and self.schemas[schema].get("additionalProperties") is False:
+                        self.assertIn("deny_unknown_fields", source)
 
     def test_counters_and_batch_reset(self):
         source = dto(self.server, "SampleFilter")

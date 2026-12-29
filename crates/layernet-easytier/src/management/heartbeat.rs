@@ -15,7 +15,9 @@ use uuid::Uuid;
 
 impl Identity {
     fn from_heartbeat(secure: bool, request: HeartbeatRequest) -> Option<Self> {
-        if !secure || !request.support_config_source || request.user_token.is_empty() {
+        if !crate::compatibility::supports_management(secure, &request)
+            || request.user_token.is_empty()
+        {
             return None;
         }
         Some(Self {

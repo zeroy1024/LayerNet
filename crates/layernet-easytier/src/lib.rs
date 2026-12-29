@@ -1,5 +1,6 @@
 //! EasyTier 2.7.2 reverse management RPC, encrypted management sessions with opt-in remote TCP.
 mod advanced;
+mod compatibility;
 mod compile;
 mod derp;
 mod firewall;
@@ -9,8 +10,7 @@ mod managed;
 mod management;
 pub use management::run;
 
-/// Official management protocol and client used by this adapter.
-pub const ET_VERSION: &str = "2.7.2";
+pub use compatibility::ET_VERSION;
 pub mod policy;
 mod reconcile;
 pub use reconcile::rpc_totals;

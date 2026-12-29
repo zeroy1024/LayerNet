@@ -8,7 +8,6 @@ mod derp_map;
 mod domain;
 mod error;
 mod gateway;
-mod history;
 mod maintenance;
 mod observability;
 mod runtime;

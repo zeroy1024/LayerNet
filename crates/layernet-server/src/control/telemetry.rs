@@ -143,7 +143,7 @@ impl Control {
             return self.current(node, sample.revision).await;
         }
         worker.sample = None;
-        let _pending = self.history.writing(net, sample.minute);
+        let _pending = self.traffic_history.writing(net, sample.minute);
         match self.db.store_sample(node, &sample).await {
             Ok(false) => false,
             Ok(_) => {

@@ -1,6 +1,6 @@
 //! Traffic history. Read windows own one consistent snapshot on the reader pool.
 use super::{Database, DbError, DbResult, Dialect};
-use crate::history::{Node, Overview, Total, Traffic};
+use crate::runtime::aggregation::{Node, Overview, Total, Traffic};
 use sqlx::AnyConnection;
 use tokio_stream::StreamExt;
 

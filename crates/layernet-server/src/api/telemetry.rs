@@ -3,7 +3,6 @@ use crate::{
     control::{Control, now},
     database::Sample,
     error::ApiResult,
-    history::overview,
 };
 use axum::{
     Json,
@@ -43,7 +42,7 @@ pub(super) async fn samples(
         if filter.node_id.is_some() {
             return Err("总览与单节点采样不能同时请求".into());
         }
-        return Ok(Json(overview(&c, &net, end).await?).into_response());
+        return Ok(Json(c.traffic_history.overview(&c.db, &net, end).await?).into_response());
     }
     ensure_network(&c, &net).await?;
     if let Some(id) = &filter.node_id {

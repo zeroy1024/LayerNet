@@ -43,7 +43,7 @@ pub struct Control {
     pub(crate) monitor: crate::observability::Monitor,
     pub(crate) gateway: crate::gateway::GatewayManager,
     pub(crate) db: Database,
-    pub(crate) history: crate::history::Cache,
+    pub(crate) traffic_history: runtime::traffic_history::Cache,
 
     // Only live connections may attest a persisted revision after restart.
     pub(crate) sessions: Arc<SessionRegistry>,
@@ -56,7 +56,7 @@ impl Control {
         Self {
             backups: Default::default(),
             monitor: Default::default(),
-            history: Default::default(),
+            traffic_history: Default::default(),
             gateway: crate::gateway::GatewayManager::new(management_addr),
             db: storage,
             sessions: Default::default(),
