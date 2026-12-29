@@ -245,6 +245,27 @@ impl Policy {
         let own = node.and_then(|id| self.overrides.get(id));
         let mut settings = self.defaults.effective(own);
         let advanced = &mut settings.advanced;
+        if let Some(ids) = advanced
+            .excluded_route_ids
+            .as_ref()
+            .filter(|v| !v.is_empty())
+        {
+            let mut pending: HashSet<_> = ids.iter().collect();
+            if ids.len() > 128 || pending.len() != ids.len() {
+                return Err("排除的子网路由最多 128 项且不能重复");
+            }
+            for route in &self.routes {
+                if pending.remove(&route.id)
+                    && node == Some(&route.node_id)
+                    && own.is_some_and(|o| o.advanced.excluded_route_ids.is_some())
+                {
+                    return Err("不能显式排除本节点发布的子网路由");
+                }
+            }
+            if !pending.is_empty() {
+                return Err("接收策略排除了本网络中不存在的子网路由");
+            }
+        }
         let Some(ids) = advanced.route_ids.take().filter(|ids| !ids.is_empty()) else {
             return Ok(settings);
         };
@@ -404,6 +425,11 @@ pub fn affected(old: &Policy, new: &Policy, node_id: &str) -> bool {
             .is_some_and(|v| !v.is_empty())
     } else {
         new.vpn_routes().next().is_some()
+            || new_settings
+                .advanced
+                .excluded_route_ids
+                .as_ref()
+                .is_some_and(|ids| !ids.is_empty())
     };
     old_settings != new_settings
         || old.network_options != new.network_options

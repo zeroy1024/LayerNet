@@ -53,7 +53,7 @@ export function nodeInfo(nodes:NetworkNode[],policy:Policy):Map<string,NodeInfo>
     if (node.mtu_override!==null) custom.unshift('MTU')
     const adv = overrides.advanced ?? {}
     const forwardingCustom:string[] = []
-    if (adv.enable_manual_routes!==undefined || adv.routes!==undefined || adv.route_ids!==undefined) forwardingCustom.push('路由接收')
+    if (adv.enable_manual_routes!==undefined || adv.routes!==undefined || adv.route_ids!==undefined || adv.excluded_route_ids!==undefined) forwardingCustom.push('路由接收')
     if (adv.enable_exit_node!==undefined || adv.exit_nodes!==undefined) forwardingCustom.push('出口节点')
     if (adv.socks5_port!==undefined) forwardingCustom.push('SOCKS5 代理')
     const owned = routes.filter(r=>r.node_id===node.id)

@@ -755,6 +755,33 @@ mod tests {
     }
 
     #[test]
+    fn route_exclusions_preview_and_validate_before_deployment() {
+        let current = with_route();
+        let gateway = &current.nodes[0].id;
+        let automatic = &current.nodes[2].id;
+        let mut next = current.clone();
+        let id = current.policy.routes[0].id.clone();
+        next.policy.defaults.advanced.excluded_route_ids = Some(vec![id.clone()]);
+        let preview = next.preview(&current).unwrap();
+        assert_eq!(preview.affected, std::slice::from_ref(automatic));
+        assert_eq!(preview.impacts[automatic], Impact::Patch);
+        let saved: Blueprint = serde_json::from_str(&encode(&next).unwrap()).unwrap();
+        assert_eq!(saved, next);
+        next.policy
+            .overrides
+            .entry(gateway.clone())
+            .or_default()
+            .advanced
+            .excluded_route_ids = Some(vec![id.clone()]);
+        assert!(next.validate().is_err());
+        next.policy.overrides.remove(gateway);
+        next.policy.defaults.advanced.excluded_route_ids = Some(vec![id.clone(), id]);
+        assert!(next.validate().is_err());
+        next.policy.defaults.advanced.excluded_route_ids = Some(vec![Uuid::new_v4().to_string()]);
+        assert!(next.validate().is_err());
+    }
+
+    #[test]
     fn route_references_validate_before_import_or_deployment() {
         let mut draft = with_route();
         let id = draft.policy.routes[0].id.clone();

@@ -3265,6 +3265,13 @@
             "uniqueItems": true,
             "description": "当前网络的子网路由 ID。启用指定接收时下发有效通告网段，随映射更新，停用时保留引用。网络默认自动排除发布者，节点不可显式选择自身发布的路由。删除路由须同时清理引用。与 routes 共用 128 项上限。"
           },
+          "excluded_route_ids": {
+            "type": ["array", "null"],
+            "items": {"type": "string", "format": "uuid"},
+            "maxItems": 128,
+            "uniqueItems": true,
+            "description": "自动接收时排除的本网络子网路由 ID。存在启用的排除项时，由控制面生成其余托管路由，并保留 VPN 回程路由。指定接收时忽略此列表。"
+          },
           "exit_nodes": {
             "type": [
               "array",

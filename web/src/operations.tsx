@@ -68,7 +68,7 @@ function lines(s:Snapshot){
   const advanced=(scope:string,label:string,obj:Partial<Settings>)=>{
     for(const [key,value] of Object.entries(obj.advanced??{})){
       add('advanced:'+scope+':'+key,label+' · '+advancedName(key),advancedText(key,
-        key==='route_ids' && Array.isArray(value)?value.map(id=>routeNames.get(id)??'路由已移除'):value))
+        (key==='route_ids'||key==='excluded_route_ids') && Array.isArray(value)?value.map(id=>routeNames.get(id)??'路由已移除'):value))
     }
   }
   add('name','网络名称',s.name)
@@ -373,7 +373,7 @@ async function parseDraft(raw:unknown):Promise<Snapshot>{
     listener_urls:opt(listeners),mapped_listeners:opt(listeners),relay_network_whitelist:opt(z.array(z.string().min(1).max(128)).max(128)),
     data_compress_algo:opt(z.enum(['none','zstd','lzo'])),encryption_algorithm:opt(z.enum(['aes-gcm','aes-256-gcm','chacha20'])),
     instance_recv_bps_limit:opt(z.string().max(20)),socks5_port:opt(z.int().min(0).max(65535)),
-    enable_manual_routes:opt(enabled),route_ids:opt(z.array(id).max(128)),routes:opt(z.array(z.cidrv4()).max(128)),exit_nodes:opt(z.array(z.ipv4()).max(128)),
+    enable_manual_routes:opt(enabled),route_ids:opt(z.array(id).max(128)),excluded_route_ids:opt(z.array(id).max(128)),routes:opt(z.array(z.cidrv4()).max(128)),exit_nodes:opt(z.array(z.ipv4()).max(128)),
   } satisfies Record<keyof Advanced,unknown>)
     .transform(obj=>Object.fromEntries(Object.entries(obj).filter(([,v])=>v!==undefined)) as Advanced)
     .refine(value=>!Object.keys(advancedErrors({advanced:value})).length)
@@ -469,10 +469,10 @@ async function parseDraft(raw:unknown):Promise<Snapshot>{
   const nodes=draft.nodes
   const prefixes=new Map(draft.policy.routes.map(route=>[route.id,route]))
   for (const [owner, settings] of [['',draft.policy.defaults] as const,...Object.entries(draft.policy.overrides)]) {
-    const {route_ids:ids=[],routes=[]}=settings.advanced??{}
-    if (ids.length+routes.length>128 || new Set(ids).size!==ids.length)
+    const {route_ids:ids=[],excluded_route_ids:excluded=[],routes=[]}=settings.advanced??{}
+    if (ids.length+routes.length>128 || new Set(ids).size!==ids.length || new Set(excluded).size!==excluded.length)
       throw Error('路由接收最多 128 项，不能重复选择。')
-    if (ids.some(id=>!prefixes.has(id) || prefixes.get(id)?.node_id===owner))
+    if ([...ids,...excluded].some(id=>!prefixes.has(id) || prefixes.get(id)?.node_id===owner))
       throw Error('路由接收中存在未知路由或节点自身发布的路由。')
   }
   const intent=draft.policy.network_options

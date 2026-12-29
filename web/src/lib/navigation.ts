@@ -28,9 +28,7 @@ export const navigation:Group[] = [
   ]},
   {label:'路由',icon:Route,divider:true,pages:[
     {view:'routes',title:'子网路由'},
-    {view:'routes',section:'receive',title:'路由接收'},
     {view:'routes',section:'exit',title:'出口网关'},
-    {view:'routes',section:'consumers',title:'使用出口'},
   ]},
   {label:'服务',icon:ArrowRightLeft,pages:[
     {view:'services',title:'端口转发'}, {view:'services',section:'socks5',title:'SOCKS5 代理'},
@@ -72,7 +70,7 @@ export const pageKey = (p:Page) => p.section ? p.view+'-'+p.section : p.view
 
 export function locationFor(view:View,section?:string) {
   const group = destinations.find(g=>g.pages.some(p=>p.view===view))!
-  if (view==='routes' && section==='manual') section='receive'
+  if (view==='routes' && section==='consumers') section='exit'
   if (view==='network') {
     if (!section || section==='defaults' || section==='allocation') section='general'
     if (section==='derp') section='mesh'

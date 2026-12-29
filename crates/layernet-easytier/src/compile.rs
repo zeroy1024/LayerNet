@@ -127,21 +127,28 @@ fn vpn_subnet(cidr: &str) -> Outcome<(Ipv4Addr, u8)> {
     Ok((ip, network.network_length as u8))
 }
 
-// An attached peer advertises its individual address to ET, not a route
-// to the host's TUN. Manual routes replace automatic proxy routes in ET
-// 2.7.2, so preserve the node's own route selection in the generated target.
-fn apply_vpn_routes(d: &InstancePlan<'_>, config: &mut NetworkConfig) -> Outcome<()> {
+// ET manual routes replace automatic proxy routes. Only synthesize a list
+// while VPN return routes or active exclusions require it. Keep that derived
+// list out of the saved policy so future announcements can still be added.
+fn apply_managed_routes(
+    d: &InstancePlan<'_>,
+    config: &mut NetworkConfig,
+    excluded: &[String],
+) -> Outcome<()> {
     let p = d.policy;
     let mut routes = p.vpn_routes().peekable();
-    if routes.peek().is_none() {
-        return Ok(());
-    }
-    if config.enable_manual_routes != Some(true) {
-        for route in p
-            .routes
+    let automatic = config.enable_manual_routes != Some(true);
+    let remote = || {
+        p.routes
             .iter()
             .filter(|r| r.enabled && r.node_id != d.node_id)
-        {
+    };
+    let excluded: HashSet<_> = excluded.iter().collect();
+    if routes.peek().is_none() && !(automatic && remote().any(|r| excluded.contains(&r.id))) {
+        return Ok(());
+    }
+    if automatic {
+        for route in remote().filter(|r| !excluded.contains(&r.id)) {
             config
                 .routes
                 .push(advanced::ipv4_network(route.advertised())?.to_string());
@@ -212,7 +219,15 @@ fn compile_instance(d: &InstancePlan<'_>) -> Outcome<NetworkConfig> {
         format!("udp://0.0.0.0:{port}"),
     ];
     settings.advanced.apply(&mut config, Some(d.ip))?;
-    apply_vpn_routes(d, &mut config)?;
+    apply_managed_routes(
+        d,
+        &mut config,
+        settings
+            .advanced
+            .excluded_route_ids
+            .as_deref()
+            .unwrap_or_default(),
+    )?;
     crate::managed::apply(d, &mut config)?;
     let mut forward_routes = Vec::new();
     // Exit traffic can target any IPv4 address. Keep all matching ACL rules
@@ -1145,6 +1160,55 @@ mod tests {
         p.routes[0].node_id = "local".into();
         assert_eq!(compile(&p).routes, ["10.90.0.0/16"]);
         assert_eq!(p.defaults.advanced.route_ids.unwrap(), ["remote"]);
+    }
+
+    #[test]
+    fn subnet_exclusions_follow_new_announcements_and_preserve_vpn_routes() {
+        let mut p = vpn_policy();
+        p.vpn_networks[0].enabled = false;
+        p.routes.push(Route {
+            id: "skip".into(),
+            enabled: true,
+            node_id: "remote".into(),
+            cidr: "10.81.0.0/16".into(),
+            ..Default::default()
+        });
+        p.defaults.advanced.excluded_route_ids = Some(vec!["skip".into()]);
+        let before = compile_instance(&plan(&p)).unwrap();
+        assert_eq!(before.enable_manual_routes, Some(true));
+        assert!(before.routes.is_empty());
+        let baseline = p.clone();
+        p.routes.push(Route {
+            id: "new".into(),
+            enabled: true,
+            node_id: "remote".into(),
+            cidr: "10.82.0.0/16".into(),
+            mapped_cidr: Some("10.83.0.0/16".into()),
+            ..Default::default()
+        });
+        assert!(affected(&baseline, &p, "local"));
+        let current = compile_instance(&plan(&p)).unwrap();
+        assert_eq!(current.routes, ["10.83.0.0/16"]);
+        round_trip(&current);
+        p.routes[0].enabled = false;
+        assert_ne!(
+            compile_instance(&plan(&p)).unwrap().enable_manual_routes,
+            Some(true)
+        );
+        p.routes[0].enabled = true;
+        p.vpn_networks[0].enabled = true;
+        let with_vpn = compile_instance(&plan(&p)).unwrap();
+        assert_eq!(with_vpn.routes, ["10.83.0.0/16", "10.80.0.0/16"]);
+        p.defaults.advanced.enable_manual_routes = Some(true);
+        p.defaults.advanced.route_ids = Some(vec!["skip".into()]);
+        assert_eq!(
+            compile_instance(&plan(&p)).unwrap().routes,
+            ["10.81.0.0/16", "10.80.0.0/16"]
+        );
+        for ids in [vec!["missing".into()], vec!["skip".into(), "skip".into()]] {
+            p.defaults.advanced.excluded_route_ids = Some(ids);
+            assert!(p.resolved_settings(None).is_err());
+        }
     }
 
     #[test]

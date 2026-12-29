@@ -9,7 +9,7 @@ export type Section = keyof typeof fields
 
 export function forwardingSource(section:Section, own:Advanced = {}) {
   const keys = fields[section]
-  const count = keys.filter(key=>own[key]!==undefined || (key==='routes' && own.route_ids!==undefined)).length
+  const count = keys.filter(key=>own[key]!==undefined || (key==='routes' && (own.route_ids!==undefined || own.excluded_route_ids!==undefined))).length
   return !count ? '继承' : count===keys.length ? '单独设置' : '部分覆盖'
 }
 

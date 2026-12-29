@@ -13,7 +13,7 @@ export const flagText = (enabled:boolean) => enabled ? '开启' : '关闭'
 
 const central = {
   enable_exit_node:'允许作为出口节点', exit_nodes:'出口节点列表',
-  enable_manual_routes:'指定路由接收范围', route_ids:'接收的子网路由', routes:'额外接收网段', socks5_port:'SOCKS5 端口',
+  enable_manual_routes:'指定路由接收范围', route_ids:'接收的子网路由', excluded_route_ids:'排除的子网路由', routes:'额外接收网段', socks5_port:'SOCKS5 端口',
 } as const
 
 type Key = Exclude<keyof Advanced,keyof typeof central>

@@ -60,10 +60,12 @@ export function NodeResources({network,node,info,policy,openResource,openPortal,
     const own = policy.overrides[node.id]?.advanced
     const settings = effectiveSettings(policy,node.id).advanced
     const selected = (settings?.route_ids?.length ?? 0) + (settings?.routes?.length ?? 0)
+    const excluded=settings?.excluded_route_ids?.length ?? 0
     const exits = forwardingValues('exit',settings,node.ip).addresses ?? []
     return ([
       {view:'routes', section:'receive', label:'路由接收', icon:Route,
-        active:settings?.enable_manual_routes && selected>0, summary:'指定接收 · '+selected+' 项',
+        active:settings?.enable_manual_routes ? selected>0 : excluded>0,
+        summary:settings?.enable_manual_routes ? '指定接收 · '+selected+' 项' : '自动接收 · 排除 '+excluded+' 项',
         source:forwardingSource('manual',own)},
       {view:'routes', section:'exit', label:'出口网关', icon:Globe,
         active:settings?.enable_exit_node, summary:'提供出口', source:own?.enable_exit_node===undefined?'继承':'单独设置'},

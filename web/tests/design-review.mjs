@@ -16,9 +16,7 @@ const views = [
   ['nodes', /网络内节点|网络节点/, '接入节点', '节点名称'],
   ['connections', /网络连接|网络拓扑/],
   ['routes', /子网路由|路由管理/, '新增路由', '路由名称'],
-  ['routes&section=receive', /路由接收|按节点/],
   ['routes&section=exit', /出口网关|提供出口/],
-  ['routes&section=consumers', /使用出口/],
   ['services', /端口转发|服务管理/, '发布服务', '服务名称'],
   ['firewall', /访问规则|防火墙/, '添加规则', '规则名称'],
   ['vpn', /VPN 网络/, '新建 VPN 网络', 'VPN 网络名称'],
@@ -385,6 +383,15 @@ async function review(page, origin, width, height, touch) {
         await layout(page)
         // Creation now writes immediately. This preview must remain read-only.
         assert.ok(await button(main,'创建备份').isEnabled())
+      }
+      if (view==='routes' || view==='routes&section=exit') {
+        assert.equal(await main.locator('table[aria-label="路由接收"], table[aria-label="使用出口"]').count(),0)
+        await activate(button(main,'策略设置'),touch)
+        const sheet=page.getByRole('dialog',{name:/策略设置/})
+        await sheet.waitFor()
+        await layout(page,true)
+        await activate(button(sheet,'取消'),touch)
+        await sheet.waitFor({state:'hidden'})
       }
       if (view==='activity') {
         await activate(button(main,/异常告警/),touch)

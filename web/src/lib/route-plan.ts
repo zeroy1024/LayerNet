@@ -19,15 +19,17 @@ export function updateRoute(policy:Policy,route:Route,remove=false) {
     : exists ? policy.routes.map(r=>r.id===route.id?route:r) : [...policy.routes,route]
   const next={...policy,routes}
   const without=(ids:string[])=>ids.filter(id=>id!==route.id)
-  const defaults=policy.defaults.advanced
-  if (remove && defaults?.route_ids?.includes(route.id)) {
-    next.defaults={...policy.defaults,advanced:{...defaults,route_ids:without(defaults.route_ids)}}
-  }
-  for (const [id,settings] of Object.entries(policy.overrides)) {
-    const advanced=settings.advanced
-    if ((!remove && id!==route.node_id) || !advanced?.route_ids?.includes(route.id)) continue
-    if (next.overrides===policy.overrides) next.overrides={...policy.overrides}
-    next.overrides[id]={...settings,advanced:{...advanced,route_ids:without(advanced.route_ids)}}
+  for (const key of ['route_ids','excluded_route_ids'] as const) {
+    const defaults=next.defaults.advanced
+    if (remove && defaults?.[key]?.includes(route.id)) {
+      next.defaults={...next.defaults,advanced:{...defaults,[key]:without(defaults[key])}}
+    }
+    for (const [id,settings] of Object.entries(next.overrides)) {
+      const advanced=settings.advanced
+      if ((!remove && id!==route.node_id) || !advanced?.[key]?.includes(route.id)) continue
+      if (next.overrides===policy.overrides) next.overrides={...policy.overrides}
+      next.overrides[id]={...settings,advanced:{...advanced,[key]:without(advanced[key])}}
+    }
   }
   return next
 }

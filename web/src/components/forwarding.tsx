@@ -3,8 +3,8 @@ import {TableAction} from '@/components/table-action'
 import {EnableSwitch} from './confirm-action'
 import { addressNumber as ipv4, privateAddress, routeCidrError, routeMappingError } from '@/lib/network-fields'
 import { entranceRules } from '@/lib/firewall'
-import { useState } from 'react'
-import { ArrowRight, ArrowRightLeft, ChevronRight, Plus, Route as RouteIcon, Search, X } from 'lucide-react'
+import {useState, type ReactNode} from 'react'
+import { ArrowRight, ArrowRightLeft, ChevronRight, Plus, Route as RouteIcon, Search, Settings2, X } from 'lucide-react'
 import { effectiveSettings, type Route, type Service } from '../policy'
 import { activeBinding, vpnBindings, vpnOverlapError } from '@/lib/vpn'
 import {
@@ -17,8 +17,10 @@ import { State } from './status'
 import { ForwardingOptions } from './forwarding-options'
 import { Actions, ChooseNode, Header, lookup, PortField, Publish, upsert, type Scope, type Change } from './publish'
 import {RouteDetail,RoutePreview} from './route-detail'
-import {RouteReceive} from './route-receive'
-import {ExitNodes} from './exit-nodes'
+import {AssignmentFields} from './route-assignment'
+import {routeAssignment,type Assignment} from '@/lib/route-assignment'
+import {ReceiveEditor} from './route-receive'
+import {ExitNodes,ExitPolicyEditor} from './exit-nodes'
 import {prefixOf,recipients,updateRoute} from '@/lib/route-plan'
 import '../resources.css'
 
@@ -52,24 +54,49 @@ function addressError(entry:Entry) {
   return ''
 }
 
-type Navigation = {openSection:(section:string)=>void; openPath:(from:string,to:string)=>void}
-type ListProps = Navigation & {scope:Scope;kind:'routes'|'services'}
+type ListProps = {scope:Scope;kind:'routes'|'services';openPath:(from:string,to:string)=>void}
 
-export function Forwarding({scope,kind,section,openSection,openPath}:ListProps & {section:string}) {
+export function Forwarding({scope,kind,section,openSection,openPath}:ListProps & {
+  section:string; openSection:(section:string)=>void
+}) {
   if (kind==='services') return section==='socks5'
     ? <ForwardingOptions scope={scope} section={section}/>
-    : <ForwardingList scope={scope} kind={kind} openSection={openSection} openPath={openPath}/>
-  if (section==='receive') return <RouteReceive scope={scope}/>
-  if (section==='exit') return <ExitNodes scope={scope} consumers={false}/>
-  if (section==='consumers') return <ExitNodes scope={scope} consumers openProviders={()=>openSection('exit')}/>
-  return <ForwardingList scope={scope} kind={kind} openSection={openSection} openPath={openPath}/>
+    : <ForwardingList scope={scope} kind={kind} openPath={openPath}/>
+
+  const exit=section==='exit' || section==='consumers'
+  const linked=section==='receive' || section==='consumers'
+  const settings=<PolicyActions scope={scope} exit={exit} linked={linked}
+    closeLink={()=>openSection(exit?'exit':'')}/>
+  return exit ? <ExitNodes scope={linked?{...scope,focus:undefined}:scope} settings={settings}/> :
+    <ForwardingList scope={scope} kind={kind} openPath={openPath} settings={settings}/>
 }
 
-function ForwardingList({scope,kind,openPath,openSection}:ListProps) {
+function PolicyActions({scope,exit,linked,closeLink}:{
+  scope:Scope;exit:boolean;linked:boolean;closeLink:()=>void
+}) {
+  const [target,setTarget]=useState(linked ? scope.focus ?? 'defaults' : undefined)
+  const node=scope.network.nodes.find(n=>n.id===target)
+  const Editor=exit ? ExitPolicyEditor : ReceiveEditor
+  const close=()=>{setTarget(undefined);if (linked) closeLink()}
+  return <>
+    <Button variant="secondary" onClick={()=>setTarget('defaults')}><Settings2/>策略设置</Button>
+    {target && (target==='defaults' || node ?
+      <Editor scope={scope} node={node} onTarget={setTarget} onClose={close}/> :
+      <p role="alert" className="notice">找不到指定节点。<Button variant="link" onClick={close}>返回</Button></p>)}
+  </>
+}
+
+function ForwardingList({scope,kind,openPath,settings}:ListProps & {settings?:ReactNode}) {
   const [selected,setSelected]=useState<string>()
   const detail=scope.policy.routes.find(r=>r.id===selected)
   const {network, policy, enroll} = scope
   const [entry, setEntry] = useState<Entry>()
+  const [assignment,setAssignment]=useState<Assignment>()
+  const allocation=entry && 'cidr' in entry ?
+    routeAssignment(updateRoute(policy,{...entry,name:entry.name.trim()}),entry,network.nodes,assignment) : undefined
+  const draft=entry && 'target_ip' in entry ? save({
+    ...entry,name:entry.name.trim(),bind_ip:entry.bind_ip.trim(),target_ip:entry.target_ip.trim(),
+  }) : allocation?.draft
   const [action, setAction] = useState<Change & {route?:Route}>()
   const original = entry && policy[kind].find(item=>item.id===entry.id)
   const [search, setSearch] = useState('')
@@ -172,6 +199,7 @@ function ForwardingList({scope,kind,openPath,openSection}:ListProps) {
   }
 
   function edit(item:Entry) {
+    setAssignment(undefined)
     setEntry(item)
   }
 
@@ -242,6 +270,7 @@ function ForwardingList({scope,kind,openPath,openSection}:ListProps) {
         {search && <InputGroupAddon align="inline-end"><InputGroupButton
           size="icon-sm" aria-label="清除搜索" onClick={()=>setSearch('')}><X/></InputGroupButton></InputGroupAddon>}
       </InputGroup>}
+      {settings}
       <Button disabled={!network.nodes.length} variant="default" onClick={create}>
         <Plus />{routing ? '新增路由' : '发布服务'}
       </Button>
@@ -264,6 +293,7 @@ function ForwardingList({scope,kind,openPath,openSection}:ListProps) {
             const node = owners.get(item.node_id)
             const target = 'target_ip' in item ? targetInfo(item.target_ip) : undefined
             const blocked = serviceConflict(item)
+            const count='cidr' in item ? recipients(network.nodes,policy,item).length : 0
             const owner = <TableCell data-label={routing ? '网关节点' : '监听节点'}>
               <span className="policy-object">{node?.name ?? '节点已移除'}</span><small className="micro mono">{node?.ip}</small>
             </TableCell>
@@ -278,8 +308,8 @@ function ForwardingList({scope,kind,openPath,openSection}:ListProps) {
                 </TableCell>
                 {owner}
                 <TableCell data-label="预计接收">
-                  <Button variant="link" onClick={()=>setSelected(item.id)}
-                    aria-label={item.name+' 的预计接收节点'}>{recipients(network.nodes,policy,item).length} 台<ChevronRight/></Button>
+                  {count ? <Button variant="link" onClick={()=>setSelected(item.id)}
+                    aria-label={item.name+' 的预计接收节点'}>{count} 台<ChevronRight/></Button> : '0 台'}
                 </TableCell>
               </> : <>
                 {owner}
@@ -315,23 +345,26 @@ function ForwardingList({scope,kind,openPath,openSection}:ListProps) {
     </div>}
 
     {detail && <RouteDetail scope={scope} route={detail} dismiss={()=>setSelected(undefined)}
-      edit={()=>{setSelected(undefined);edit(detail)}} manage={()=>openSection('receive')} openPath={openPath}/>}
+      edit={()=>{setSelected(undefined);edit(detail)}} openPath={openPath}/>}
     {action && <Publish scope={scope} {...action} onClose={()=>setAction(undefined)}
       reviewDetails={action.route && <RoutePreview scope={scope} route={action.route} draft={action.draft} remove={action.danger}/>}/>}
-    {entry && <Publish scope={scope} title={(original ? '编辑' : '新增')+label}
-      direct={(!original?.enabled && !entry.enabled) ||
-        !!original && JSON.stringify({...entry,name:original.name})===JSON.stringify(original)}
+    {entry && draft && <Publish scope={scope} title={(original ? '编辑' : '新增')+label}
+      direct={!assignment && ((!original?.enabled && !entry.enabled) ||
+        !!original && JSON.stringify({...entry,name:original.name})===JSON.stringify(original))}
       stop={original?.enabled && !entry.enabled}
-      reviewDetails={'cidr' in entry && <RoutePreview scope={scope} route={entry} draft={save(entry)}/>}
-      disabled={!gateway || !!error || !!mappingError || !!bindError || (!!service && !bindValue) || (entry.enabled && !!conflict)}
+      reviewDetails={'cidr' in entry && <RoutePreview scope={scope} route={entry} draft={draft}/>}
+      disabled={!gateway || !!allocation?.error || !!error || !!mappingError || !!bindError || (!!service && !bindValue) || (entry.enabled && !!conflict)}
       subject={entry.name.trim()} facts={facts(entry,original)} description={impact(entry)}
-      draft={save('target_ip' in entry ? {...entry,name:entry.name.trim(),bind_ip:entry.bind_ip.trim(),target_ip:entry.target_ip.trim()} : {...entry,name:entry.name.trim()})} onClose={()=>setEntry(undefined)}>
+      draft={draft} onClose={()=>setEntry(undefined)}>
       <Field><FieldLabel><span>{label+'名称'}</span>
         <Input required value={entry.name} maxLength={48} pattern=".*\S.*" placeholder={routing ? '例如 设计工坊' : '例如 Web 管理'}
           onChange={e=>setEntry({...entry,name:e.target.value})} /></FieldLabel></Field>
       {'protocol' in entry && <h3>服务入口</h3>}
       <ChooseNode value={entry.node_id} network={network} label={routing ? '网关节点' : '监听节点'}
-        change={id=>setEntry('bind_ip' in entry ? {...entry,node_id:id,bind_ip:virtualRange(ipv4(entry.bind_ip))?loopback:entry.bind_ip} : {...entry,node_id:id})} />
+        change={id=>{
+          setEntry('bind_ip' in entry ? {...entry,node_id:id,bind_ip:virtualRange(ipv4(entry.bind_ip))?loopback:entry.bind_ip} : {...entry,node_id:id})
+          if (assignment?.mode==='selected') setAssignment({...assignment,ids:assignment.ids.filter(key=>key!==id)})
+        }} />
       {'cidr' in entry ? <>
         <Field data-invalid={!!error}>
           <HelpLabel htmlFor="route-cidr" label="目标网段" descriptionId="route-help" help="填写网关可访问的实际私有 IPv4 网段。"/>
@@ -396,8 +429,9 @@ function ForwardingList({scope,kind,openPath,openSection}:ListProps) {
           {dynamic && <p>客户端 DHCP 下，仅支持转发到虚拟网段以外的私有 IPv4 地址。</p>}
         </div>}
       </>}
+      {allocation && <AssignmentFields kind="route" {...allocation} change={setAssignment}/>}
       <Label><Checkbox checked={entry.enabled} onCheckedChange={enabled=>setEntry({...entry,enabled})}/>启用</Label>
-      {'cidr' in entry && !error && !mappingError && <RoutePreview scope={scope} route={entry} draft={save(entry)}/>}
+      {'cidr' in entry && !allocation?.error && !error && !mappingError && <RoutePreview scope={scope} route={entry} draft={draft}/>}
     </Publish>}
   </>
 }

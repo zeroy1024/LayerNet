@@ -4,6 +4,7 @@ import {serverNowSec} from '../api'
 import {useTelemetry} from '@/lib/runtime'
 import type {Route, Policy} from '../policy'
 import {useOverlay} from '@/lib/use-overlay'
+import {defaultReceives} from '@/lib/route-assignment'
 import {advertisement, prefixOf, recipients, references} from '@/lib/route-plan'
 import {
   Button, HelpTip,
@@ -21,10 +22,20 @@ export function RoutePreview({scope,route,draft,remove=false}:{
   const replacing=prev && (remove || (prev.enabled && !route.enabled) || prefixOf(prev)!==prefixOf(route))
   const impacted=prev && (replacing || route.node_id!==prev.node_id) ? references(policy,prev) : null
   const next=remove?[]:recipients(network.nodes,draft,route)
+  const paused=!remove && !route.enabled ? recipients(network.nodes,draft,{...route,enabled:true}) : []
+  const byDefault=defaultReceives(draft,route)
+  const defaultChanged=!remove && defaultReceives(policy,prev??route)!==byDefault
+  const excluded=(p:Policy,n:string)=>{
+    const local=p.overrides[n]?.advanced, defaults=p.defaults.advanced
+    return !(local?.enable_manual_routes ?? defaults?.enable_manual_routes) &&
+      (local?.excluded_route_ids ?? defaults?.excluded_route_ids)?.includes(route.id)
+  }
+  const newlyExcluded=!remove && route.enabled && network.nodes.some(n=>n.id!==route.node_id &&
+    excluded(draft,n.id) && (!prev?.enabled || !excluded(policy,n.id)))
   const selected=new Set(next)
   const lost=prev ? recipients(network.nodes,policy,prev).filter(n=>!selected.has(n)) : []
-  const cleared=remove ? [policy.defaults,...Object.values(policy.overrides)].filter(s=>s.advanced?.route_ids?.includes(route.id)).length
-    : Number(!!policy.overrides[route.node_id]?.advanced?.route_ids?.includes(route.id))
+  const cleared=(remove ? [policy.defaults,...Object.values(policy.overrides)] : [policy.overrides[route.node_id]])
+    .filter(s=>s?.advanced?.route_ids?.includes(route.id) || s?.advanced?.excluded_route_ids?.includes(route.id)).length
   return <section className="route-preview">
     {!remove && route.enabled && (next.length ? <div>
       <h3>预计 {next.length} 台节点接收此通告</h3>
@@ -34,8 +45,10 @@ export function RoutePreview({scope,route,draft,remove=false}:{
       <h3>预计 {lost.length} 台节点停止接收此通告</h3>
       <p className="hint">{lost.map(n=>n.name).join('、')}</p>
     </div>}
-    {!remove && !route.enabled && <p className="hint">停用后保留指定接收关系。</p>}
-    {!!cleared && <p className="notice">将同步移除 {cleared} 处对该路由的指定接收，保留其他选择及独立填写的网段。</p>}
+    {!remove && !route.enabled && <p className="hint">启用后预计 {paused.length} 台节点接收{paused.length?' · '+paused.map(n=>n.name).join('、'):''}</p>}
+    {defaultChanged && <p className="notice">继承网络默认策略的新节点将{byDefault?'接收':'不接收'}此路由。</p>}
+    {newlyExcluded && <p className="notice">排除此路由的自动接收节点将只跟随控制面管理的通告，未纳管节点的动态通告不会自动加入。</p>}
+    {!!cleared && <p className="notice">将同步移除 {cleared} 处对该路由的指定接收或排除设置，保留其他选择及独立填写的网段。</p>}
     {prev && prefixOf(prev)!==prefixOf(route) && !remove && <p className="hint">勾选此路由的节点会跟随变更，手填网段保持原值。</p>}
     {impacted && !!impacted.rules.length && <p className="notice">涉及 {impacted.rules.length} 条按地址匹配的防火墙规则，请核对原地址范围。</p>}
     {impacted && !!(impacted.devices.length+impacted.networks.length) &&
@@ -45,10 +58,10 @@ export function RoutePreview({scope,route,draft,remove=false}:{
 
 type DetailProps = {
   scope:Scope; route:Route; edit:()=>void; dismiss:()=>void
-  openPath:(from:string,to:string)=>void; manage:()=>void
+  openPath:(from:string,to:string)=>void
 }
 
-export function RouteDetail({scope,route,edit,dismiss,openPath,manage}:DetailProps) {
+export function RouteDetail({scope,route,edit,dismiss,openPath}:DetailProps) {
   const {policy,network}=scope
   const gateway=network.nodes.find(n=>n.id===route.node_id)
   const receivers=recipients(network.nodes,policy,route)
@@ -79,11 +92,9 @@ export function RouteDetail({scope,route,edit,dismiss,openPath,manage}:DetailPro
           {failure && <p className="notice">{failure}</p>}
         </section>
         <section>
-          <div className="split-line">
-            <div className="help-caption"><h3>预计接收 <small>{receivers.length} 台</small></h3>
-              <HelpTip label="预计接收">通告状态来自接收端实时路由表。确认业务连通性时，还需核对宿主机路由。</HelpTip>
-            </div>
-            <Button variant="link" onClick={manage}>按节点管理<ArrowUpRight/></Button></div>
+          <div className="help-caption"><h3>预计接收 <small>{receivers.length} 台</small></h3>
+            <HelpTip label="预计接收">通告状态来自接收端实时路由表。确认业务连通性时，还需核对宿主机路由。</HelpTip>
+          </div>
           {!route.enabled ? <p className="hint">路由已停用，重新启用后恢复指定接收。</p> :
             !receivers.length && <p className="hint">当前策略下没有其他托管节点接收此路由。</p>}
           {!!receivers.length && gateway?.online && telemetry.isError && <p className="notice" role="status">暂时无法读取 ET 路由表，将自动重试。</p>}

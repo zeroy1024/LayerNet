@@ -35,6 +35,7 @@ export type Advanced = {
   relay_network_whitelist?:string[]
   enable_manual_routes?:boolean
   route_ids?:string[]
+  excluded_route_ids?:string[]
   routes?:string[]
   socks5_port?:number
   exit_nodes?:string[]

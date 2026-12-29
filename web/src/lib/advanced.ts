@@ -13,9 +13,10 @@ export function effectiveSettings(policy:Policy,id:string):Settings {
       if (own.route_ids===undefined) delete advanced.route_ids
       if (own.routes===undefined) delete advanced.routes
     }
-    if (advanced.route_ids?.length) {
+    if (advanced.route_ids?.length || advanced.excluded_route_ids?.length) {
       const local=new Set(policy.routes.filter(r=>r.node_id===id).map(r=>r.id))
-      advanced.route_ids=advanced.route_ids.filter(key=>!local.has(key))
+      if (advanced.route_ids) advanced.route_ids=advanced.route_ids.filter(key=>!local.has(key))
+      if (advanced.excluded_route_ids) advanced.excluded_route_ids=advanced.excluded_route_ids.filter(key=>!local.has(key))
     }
     effective.advanced=advanced
   }

@@ -66,13 +66,13 @@ type PolicyView = 'routes' | 'services' | 'firewall' | 'vpn' | 'network'
 
 const pageViewport = () => document.getElementById('page-viewport')
 
-function PolicyPage({network, coordinator, view, configure, onSuccess, enroll, overviewError, retryOverview,
+function PolicyPage({network, coordinator, view, configure, onSuccess, enroll, overviewError, overviewFetching, retryOverview,
   section, openSection, openPath, focus, clearFocus, portal, openPortal, showDetail, vpnNetwork, openVpnNetwork, openGateways}:{
   openPath:(from:string,to:string)=>void
   section:string; openSection:(section:string)=>void; focus?:string; clearFocus:()=>void
   portal?:string; openPortal:(id:string)=>void; showDetail:(id:string,section?:string)=>void; openGateways:(focus?:string)=>void
   vpnNetwork?:string; openVpnNetwork:(id?:string,focus?:string)=>void
-  overviewError?:string; retryOverview:()=>void
+  overviewError?:string; overviewFetching:boolean; retryOverview:()=>void
   network:Network; view:PolicyView; configure:(id?:string)=>void
   coordinator?:Overview['coordinator']
   onSuccess:(text:string)=>void; enroll:()=>void
@@ -91,9 +91,14 @@ function PolicyPage({network, coordinator, view, configure, onSuccess, enroll, o
   // keepPreviousData stops providing a placeholder on error. Preserve the
   // current editor, scoped by the network + view key, even during a failed refresh.
   const [lastPolicy, setLastPolicy] = useState<Policy>()
+  // A linked drawer captures its draft on mount. After a publish the cached
+  // policy can still belong to the previous network revision. Wait only on
+  // entry, never unmount an open draft on a later background refresh.
+  const openingPolicy = view==='routes' && (section==='receive' || section==='consumers') && !lastPolicy &&
+    (overviewFetching || !!overviewError || policy.isFetching || !policy.isSuccess || policy.isPlaceholderData)
   useEffect(() => {
-    if (policy.isSuccess && !policy.isPlaceholderData) setLastPolicy(policy.data)
-  }, [policy.data, policy.isSuccess, policy.isPlaceholderData])
+    if (!openingPolicy && policy.isSuccess && !policy.isPlaceholderData) setLastPolicy(policy.data)
+  }, [policy.data, policy.isSuccess, policy.isPlaceholderData, openingPolicy])
   const data = policy.data ?? lastPolicy
   const retryPolicy = () => { void policy.refetch() }
   const unavailable = overviewError ?? (policy.error ? message(policy.error) :
@@ -108,6 +113,7 @@ function PolicyPage({network, coordinator, view, configure, onSuccess, enroll, o
     else pageViewport()?.scrollTo(0,0)
   },[focus,unavailable])
   if (!data) return feedback
+  if (openingPolicy) return feedback ?? <p className="loading-line" role="status"><Spinner aria-hidden/>正在读取网络配置…</p>
   const member = focus && network.nodes.find(n=>n.id===focus)
   const related = member && !((view==='routes'||view==='services'||view==='firewall')&&section) && view!=='network' && view!=='vpn' ? nodeInfo(network.nodes,data).get(member.id) : undefined
   const matches = related && (view==='firewall' ? related.firewallIds : view==='routes' ? related.routeIds : related.serviceIds)
@@ -183,7 +189,8 @@ function Workspace() {
   }
   const view = !network && !missing && !standalone(search.view) ? 'networks' : search.view
   const {group,page} = locationFor(view,search.vpn_network ? undefined : search.portal ? 'gateways' : search.section)
-  const section = page.section ?? ''
+  const section = view==='routes' && (search.section==='receive'||search.section==='manual') ? 'receive'
+    : view==='routes' && search.section==='consumers' ? 'consumers' : page.section ?? ''
   const coordinator = overview.data?.coordinator
   const go = (next:View, id = network?.id ?? '', panel?:string, focus?:string, peer?:string) =>
     void router.navigate({to:'/',search:{view:next,network:id,section:panel,focus,peer}})
@@ -369,8 +376,10 @@ function Workspace() {
               {network && view==='overview' && <NetworkOverview key={network.id} network={network}
                 go={go} openPath={openPath} enroll={()=>setModal({kind:'enroll',network})}/>}
               {network && (view==='routes'||view==='services'||view==='firewall'||view==='vpn'||view==='network') &&
-                <PolicyPage key={network.id+view+(view==='routes'?pageKey(page):section)+(search.focus??'')} overviewError={overviewError} retryOverview={retryOverview} view={view} network={network} onSuccess={changed}
-                  section={section} openSection={panel=>go(view,network.id,panel||undefined)} openPath={openPath} coordinator={coordinator} focus={search.focus} clearFocus={()=>go(view)} portal={search.portal} openPortal={openPortal} showDetail={showDetail}
+                <PolicyPage key={network.id+view+section+(search.focus??'')} overviewError={overviewError} overviewFetching={overview.isFetching} retryOverview={retryOverview} view={view} network={network} onSuccess={changed}
+                  section={section} openSection={panel=>view==='routes'
+                    ? void router.navigate({to:'/',replace:true,search:{view,network:network.id,section:panel||undefined}})
+                    : go(view,network.id,panel||undefined)} openPath={openPath} coordinator={coordinator} focus={search.focus} clearFocus={()=>go(view)} portal={search.portal} openPortal={openPortal} showDetail={showDetail}
                   vpnNetwork={search.vpn_network} openVpnNetwork={openVpnNetwork} openGateways={openGateways}
                   configure={id=>configure(network.id,id)} enroll={()=>setModal({kind:'enroll',network})}/>}
               {network && view==='connections' && <Connections network={network} inspect={showDetail} configure={id=>configure(network.id,id)}

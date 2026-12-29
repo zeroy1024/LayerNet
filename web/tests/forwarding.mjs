@@ -74,6 +74,72 @@ test('提供出口与使用出口独立，使用列表清除目标后保持顺�
 })
 
 import {updateRoute, recipients, references, advertisement} from '../src/lib/route-plan.ts'
+import {routeAssignment,exitAssignment} from '../src/lib/route-assignment.ts'
+
+const receivers=[{id:'gw',ip:'10.1.1.1'},{id:'a',ip:'10.1.1.2'},{id:'b',ip:'10.1.1.3'}]
+const branch={id:'r',node_id:'gw',cidr:'10.80.0.0/24',enabled:true}
+const base={routes:[branch],defaults:{},overrides:{}}
+
+test('按路由指定节点、停启与新增路由不冻结自动策略，删除或换网关会清理排除项',()=>{
+  const [gateway,a,b]=receivers
+  const result=routeAssignment(base,branch,receivers,{mode:'selected',ids:['a']})
+  assert.equal(result.error,'')
+  assert.deepEqual(result.draft.defaults.advanced.excluded_route_ids,['r'])
+  assert.deepEqual(recipients(receivers,result.draft,branch),[a])
+  assert.deepEqual(result.draft.overrides.a.advanced.excluded_route_ids,[])
+  assert.equal(receives(result.draft,b,{...branch,id:'later'}),true)
+  assert.equal(receives(result.draft,{id:'new'},branch),false)
+  const paused={...branch,enabled:false}
+  assert.deepEqual(routeAssignment(result.draft,paused,receivers).selected,[a])
+  assert.deepEqual(recipients(receivers,result.draft,paused),[])
+  const all=routeAssignment(result.draft,branch,receivers,{mode:'all',ids:[]})
+  assert.deepEqual(recipients(receivers,all.draft,branch),[a,b])
+  const explicit=setAdvanced(base,b.id,receivePatch('except',['r'],[]))
+  assert.equal(receiveMode(explicit.overrides.b.advanced),'except')
+  assert.equal(receives(explicit,b,branch),false)
+  assert.equal(receives(explicit,gateway,branch),false)
+  assert.deepEqual(updateRoute(explicit,{...branch,node_id:b.id}).overrides.b.advanced.excluded_route_ids,[])
+  assert.deepEqual(updateRoute(result.draft,branch,true).defaults.advanced.excluded_route_ids,[])
+  assert.deepEqual(setAdvanced(explicit,b.id,receivePatch('inherit',[],[])),base)
+  assert.deepEqual(base.overrides,{})
+})
+
+test('路由分配保留额外网段、其他路由和无关设置，拒绝静默移除固定 CIDR 或超限',()=>{
+  const manual={enable_manual_routes:true,route_ids:['other'],routes:['10.5.0.0/16'],socks5_port:1080}
+  const input=setAdvanced(base,'a',manual)
+  const nodes=[...receivers,{id:'removed',revoked:true},{id:'read',observing:true},{id:'off'}]
+  const result=routeAssignment(setAdvanced(input,'off',{no_tun:true}),branch,nodes,{mode:'all',ids:[]})
+  assert.deepEqual(result.candidates,receivers.slice(1))
+  assert.deepEqual(result.draft.overrides.a.advanced,{...manual,route_ids:['other','r']})
+  assert.deepEqual(routeAssignment(result.draft,branch,nodes,{mode:'none',ids:[]}).draft.overrides.a.advanced,manual)
+  const literal=setAdvanced(input,'a',{routes:[branch.cidr]})
+  assert.match(routeAssignment(literal,branch,receivers,{mode:'none',ids:[]}).error,/手动填写/)
+  const max=setAdvanced(input,'a',{route_ids:Array.from({length:127},(_,i)=>String(i))})
+  assert.match(routeAssignment(max,branch,receivers,{mode:'all',ids:[]}).error,/128/)
+})
+
+test('从网关分配使用节点时保留其他出口顺序、独立首选、默认继承和显式不使用',()=>{
+  const [gateway,a,b]=receivers
+  const original=[a.ip,b.ip]
+  const input=setAdvanced(base,undefined,{exit_nodes:original})
+  const all=exitAssignment(input,gateway,receivers,{selection:{mode:'all',ids:[]}})
+  assert.deepEqual(all.draft.defaults.advanced.exit_nodes,[...original,gateway.ip])
+  assert.deepEqual(all.draft.overrides,{})
+  assert.deepEqual(exitOrder(all.draft,gateway),original)
+  const first=exitAssignment(all.draft,gateway,receivers,{positions:{a:0}})
+  assert.deepEqual(exitOrder(first.draft,a),[gateway.ip,b.ip])
+  assert.deepEqual(exitOrder(first.draft,b),[a.ip,gateway.ip])
+  assert.deepEqual(exitOrder(first.draft),[...original,gateway.ip])
+  const removed=exitAssignment(first.draft,gateway,receivers,{selection:{mode:'selected',ids:['b']}})
+  assert.deepEqual(exitOrder(removed.draft,a),[b.ip])
+  assert.deepEqual(exitOrder(removed.draft,b),[a.ip,gateway.ip])
+  assert.deepEqual(exitOrder(removed.draft),original)
+  assert.deepEqual(exitOrder(input),original)
+  const only=setAdvanced(base,a.id,{exit_nodes:[gateway.ip]})
+  const none=exitAssignment(only,gateway,receivers,{selection:{mode:'none',ids:[]}})
+  assert.deepEqual(none.draft.overrides.a.advanced.exit_nodes,[])
+  assert.match(exitAssignment(base,gateway,receivers,{selection:{mode:'selected',ids:[]}}).error,/请选择/)
+})
 
 const subnet={id:'home',node_id:'gateway',cidr:'192.168.1.0/24',mapped_cidr:'10.90.1.0/24',enabled:true}
 test('更换网关和删除只清理需要清理的路由 ID，保留显式空列表和旧网段',()=>{

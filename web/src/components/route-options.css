@@ -1,3 +1,9 @@
+.assignment-heading [data-slot=field-label] { width: auto; }
+.assignment-heading button[data-variant=link] { padding-inline: 0; min-height: var(--caption-height); height: auto; }
+.assignment-select .tag-select-values { flex-wrap: nowrap; min-width: 0; }
+.assignment-select [data-slot=badge]:has(button) { min-width: 0; flex-shrink: 1; }
+.policy-target-options [data-slot=combobox-item] { gap: var(--s3); }
+.route-exit-row [data-slot=select-trigger] { width: auto; min-width: 7rem; flex: none; margin-left: auto; }
 .route-selection {
   min-width: 0;
   max-height: min(42dvh, 26rem);

@@ -108,6 +108,7 @@ advanced_fields! {
         mapped_listeners: Vec<String>,
         enable_manual_routes: bool,
         route_ids: Vec<String>,
+        excluded_route_ids: Vec<String>,
         routes: Vec<String>,
         exit_nodes: Vec<String>,
         socks5_port: u16,
