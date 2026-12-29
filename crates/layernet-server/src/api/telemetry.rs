@@ -1,8 +1,6 @@
 use crate::{
-    application::networks::ensure_network,
-    control::{Control, now},
-    database::Sample,
-    error::ApiResult,
+    application::networks::ensure_network, control::Control, database::Sample, error::ApiResult,
+    now,
 };
 use axum::{
     Json,

@@ -6,14 +6,24 @@ mod derp;
 mod firewall;
 pub mod gateway;
 mod gateway_connector;
+mod link;
 mod managed;
 mod management;
-pub use management::run;
-
-pub use compatibility::ET_VERSION;
 pub mod policy;
 mod reconcile;
+mod telemetry;
+mod transport;
+
+pub use compatibility::ET_VERSION;
+pub use layernet_core::engine::{Desired, Observed};
+pub use link::Link;
+pub use management::run;
 pub use reconcile::rpc_totals;
+
+use async_trait::async_trait;
+use std::{sync::Arc, time::Duration};
+use tokio::sync::broadcast;
+use uuid::Uuid;
 
 const NO_INSTANCE: &str = "仅观察 · 未发现原实例，确认后将按暂存配置创建";
 const DIFFERENT_CONFIG: &str = "仅观察 · 原实例与目标配置有差异，尚未写入";
@@ -22,16 +32,6 @@ const DIFFERENT_CONFIG: &str = "仅观察 · 原实例与目标配置有差异�
 pub fn migration_reviewed(message: &str) -> bool {
     matches!(message, NO_INSTANCE | DIFFERENT_CONFIG)
 }
-mod link;
-mod telemetry;
-mod transport;
-pub use link::Link;
-
-use async_trait::async_trait;
-pub use layernet_core::engine::{Desired, Observed};
-use std::{sync::Arc, time::Duration};
-use tokio::sync::broadcast;
-use uuid::Uuid;
 
 #[async_trait]
 pub trait Handler: Send + Sync {

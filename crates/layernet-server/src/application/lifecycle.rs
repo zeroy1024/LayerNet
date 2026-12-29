@@ -1,6 +1,7 @@
 use super::{STALE, networks::insert_node};
 use crate::{
-    control::{Control, random_key, token_hash},
+    auth::{random_key, token_hash},
+    control::Control,
     domain::Member,
     error::{ApiError, ApiResult},
 };

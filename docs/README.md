@@ -17,6 +17,7 @@
 
 ## 开发与集成
 
+- [架构、发布流程、引擎边界与验证入口](architecture.md)
 - [GitHub Actions、发行包与 GHCR 镜像](release.md)
 - [开发环境和分层验证](../deploy/dev/README.md) · [多节点、NAT 与 VPN 验收](../deploy/lab/README.md) · [脚本目录](../scripts/README.md)
 - [HTTP 接口与配置语义](contract.md) · [OpenAPI 3.1](openapi.json) · [DERP Map 示例](derp-map.example.json)
@@ -28,8 +29,8 @@
 | 目录 | 职责 |
 |---|---|
 | [.github](../.github/) | Actions 工作流、构建环境与 Dependabot |
-| [crates/layernet-core](../crates/layernet-core/) | 网络地址和基础配置校验 |
-| [crates/layernet-easytier](../crates/layernet-easytier/) | EasyTier 协议、策略转换和 Gateway |
+| [crates/layernet-core](../crates/layernet-core/) | 网络策略、配置继承、资源引用、地址与引擎输入输出模型 |
+| [crates/layernet-easytier](../crates/layernet-easytier/) | EasyTier 协议适配、编译、回读、遥测和 Gateway |
 | [crates/layernet-server](../crates/layernet-server/) | HTTP API、管理会话、配置发布、监控和维护 |
 | [web](../web/) | React 控制台、静态资源与浏览器测试 |
 | [migrations](../migrations/) | SQLite 迁移，PostgreSQL 使用独立的 [postgres](../migrations/postgres/) 子目录 |

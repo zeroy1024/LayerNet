@@ -1,9 +1,6 @@
 //! Single-administrator control. Only the public UI and login endpoints are
 //! reachable without a session.
-use crate::{
-    api::Body,
-    control::{Control, random_key, token_hash},
-};
+use crate::{api::Body, control::Control};
 use axum::{
     Json,
     extract::{Request, State},
@@ -14,6 +11,7 @@ use axum::{
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::{
     collections::{HashMap, VecDeque},
     env, fs,
@@ -23,8 +21,17 @@ use std::{
 };
 use subtle::ConstantTimeEq;
 use tokio::sync::{Mutex, broadcast};
+use uuid::Uuid;
 
 const LEGACY_CIPHER_ERR: &str = "为旧版加密格式，当前版本已移除主密钥加密，请使用新库重新初始化";
+
+pub(crate) fn token_hash(token: &str) -> Vec<u8> {
+    Sha256::digest(token.as_bytes()).to_vec()
+}
+
+pub(crate) fn random_key() -> String {
+    format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple())
+}
 
 pub(crate) fn random_bytes<const N: usize>() -> anyhow::Result<[u8; N]> {
     let mut bytes = [0u8; N];
@@ -88,7 +95,7 @@ struct Logins {
 
 impl Logins {
     fn record(&mut self, message: &'static str) {
-        self.events.push_front((crate::control::now(), message));
+        self.events.push_front((crate::now(), message));
         self.events.truncate(100);
     }
 }

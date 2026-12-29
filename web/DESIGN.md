@@ -1,5 +1,7 @@
 # LayerNet 前端设计系统
 
+页面入口和事件订阅位于 [app](src/app/)，各业务页面位于 [features](src/features/)，公共请求与引擎相关字段位于 [api](src/api/)。接口与配置的分工见[架构说明](../docs/architecture.md)。
+
 业务页从 [`@/components/ui`](src/components/ui.tsx) 引入控件。组件源文件来自 shadcn/ui 的 `base-mira` 注册表，每个文件首行保留来源。分段选择、通知、加载状态和悬浮提示分别使用同一注册表的 ToggleGroup、Toast、Spinner 和 Tooltip。图标从 `lucide-react` 引入，站点图标沿用 Layers。
 
 组件升级时以 [components.json](components.json) 为准，核对上游变更与本地的 Lucide 图标、中文辅助文本、尺寸和 `data-slot`。业务页组合已有控件，通用样式在 [controls.css](src/components/ui/controls.css) 维护。

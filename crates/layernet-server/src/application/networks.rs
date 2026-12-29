@@ -1,6 +1,7 @@
 use super::STALE;
 use crate::{
-    control::{Control, Network, random_key, token_hash},
+    auth::{random_key, token_hash},
+    control::{Control, Network},
     database::{ImportConflict, Transaction},
     domain::{Blueprint, Member, Preview},
     error::{ApiError, ApiResult},

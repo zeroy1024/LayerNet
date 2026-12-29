@@ -3,8 +3,8 @@
 use super::{
     Control, Session, desired,
     session::{CachedDesired, Disconnect},
-    token_hash,
 };
+use crate::auth::token_hash;
 use layernet_core::engine::Desired;
 use std::collections::HashMap;
 use uuid::Uuid;

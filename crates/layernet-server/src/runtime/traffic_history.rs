@@ -114,14 +114,14 @@ pub(crate) mod tests {
     pub async fn verify_window(c: &Control) {
         let net = "edges";
         sqlx::query("INSERT INTO networks(id,name,cidr,mtu,network_secret) VALUES('edges','Edges','10.81.0.0/24',1380,$1)")
-            .bind(crate::control::random_key()).execute(c.db.test_pool()).await.unwrap();
+            .bind(crate::auth::random_key()).execute(c.db.test_pool()).await.unwrap();
         for id in ["x", "y"] {
             sqlx::query(
                 "INSERT INTO nodes(id,network_id,name,ip,token_digest) VALUES($1,'edges',$1,$2,$3)",
             )
             .bind(id)
             .bind(if id == "x" { "10.81.0.1" } else { "10.81.0.2" })
-            .bind(crate::control::token_hash(id))
+            .bind(crate::auth::token_hash(id))
             .execute(c.db.test_pool())
             .await
             .unwrap();

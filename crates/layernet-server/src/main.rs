@@ -25,6 +25,13 @@ use tokio::net::TcpListener;
 
 use control::Control;
 
+fn now() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs() as i64
+}
+
 fn optional_env(name: &str) -> Result<Option<String>> {
     env::var_os(name)
         .map(|s| {

@@ -12,30 +12,15 @@ mod telemetry;
 #[cfg(test)]
 pub(crate) mod tests;
 
+use crate::now;
 use crate::{auth::Auth, database::Database, runtime};
 pub use inventory::{Network, Node};
 use notification::Notifications;
 pub(crate) use session::Session;
 use session::SessionRegistry;
-use sha2::{Digest, Sha256};
 use std::{net::SocketAddr, sync::Arc};
 use tokio::sync::Mutex;
 use uuid::Uuid;
-
-pub fn now() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs() as i64
-}
-
-pub fn token_hash(token: &str) -> Vec<u8> {
-    Sha256::digest(token.as_bytes()).to_vec()
-}
-
-pub fn random_key() -> String {
-    format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple())
-}
 
 #[derive(Clone)]
 pub struct Control {

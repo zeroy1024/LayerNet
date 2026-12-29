@@ -120,7 +120,7 @@ pub(super) fn validate<'a>(
         && p.network_options
             .credentials
             .values()
-            .any(|g| g.expiry_unix <= crate::control::now())
+            .any(|g| g.expiry_unix <= crate::now())
     {
         warnings.push("有托管凭证已过期，对应节点可能无法建立新连接".into());
     }

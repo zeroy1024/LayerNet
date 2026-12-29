@@ -428,7 +428,7 @@ async fn record(c: &Control, ok: bool, automatic: bool) {
     if ok {
         c.backups.retry.store(0, Relaxed);
     } else if automatic {
-        c.backups.retry.store(crate::control::now() + 1800, Relaxed);
+        c.backups.retry.store(crate::now() + 1800, Relaxed);
     }
     c.auth
         .record(match (automatic, ok) {
@@ -451,7 +451,7 @@ async fn scheduled_backup(c: &Control) -> ApiResult<bool> {
         },
         Relaxed,
     );
-    let now = crate::control::now();
+    let now = crate::now();
     if !policy.enabled {
         return Ok(false);
     }
@@ -467,7 +467,7 @@ async fn scheduled_backup(c: &Control) -> ApiResult<bool> {
 pub async fn schedule(c: Control) {
     loop {
         let guard = c.backups.gate.lock().await;
-        if crate::control::now() >= c.backups.retry.load(Relaxed) {
+        if crate::now() >= c.backups.retry.load(Relaxed) {
             match scheduled_backup(&c).await {
                 Ok(false) => {}
                 Ok(true) => record(&c, true, true).await,

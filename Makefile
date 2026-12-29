@@ -27,6 +27,7 @@ help:
 	  'make status / logs / login     状态、开发日志、本机管理员凭据' \
 	  'make stop / reset        停止保留数据 / 显式清空开发环境' \
 	  'make review-ui           在临时八节点容器中审查界面' \
+	  'make test-architecture   检查 Rust 工作区的引擎依赖边界' \
 	  'make check               TypeScript 与 Rust 静态检查' \
 	  'make ci                  GitHub 同款基础检查，不启动 ET 或组网环境' \
 	  'make package             构建并验证当前 Linux 架构的发布包，不上传' \

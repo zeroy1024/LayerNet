@@ -154,7 +154,10 @@ pub(crate) fn snapshot(network: Network, rows: Vec<Reading>, now: i64) -> Value 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::control::{random_key, tests::fixture, token_hash};
+    use crate::{
+        auth::{random_key, token_hash},
+        control::tests::fixture,
+    };
     use layernet_easytier::Handler;
     use uuid::Uuid;
 

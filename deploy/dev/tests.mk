@@ -4,7 +4,7 @@ TEST := docker compose -p $(PROJECT)-test --progress quiet -f deploy/dev/test.ya
 TOOLS := $(TEST) tools
 BROWSER := $(TEST) browser
 NETWORK_CASES := test-direct test-routes test-vpn test-advanced test-secure test-nat test-gateway test-derp
-.PHONY: check unit-web unit-server test-web test-server test-api test-client test-browser test-all test-lint \
+.PHONY: check test-architecture unit-web unit-server test-web test-server test-api test-client test-browser test-all test-lint \
   test-deps test-dist test-debug test-release test-lab-image test-network test-forwarding test-firewall $(NETWORK_CASES)
 
 test-deps: image-tools
@@ -25,7 +25,10 @@ test-web: test-deps
 	@$(TOOLS) node --test $(addprefix web/tests/,$(addsuffix .mjs,advanced-settings connectivity derp gateway firewall forwarding network-fields node-removal session traffic vpn))
 	@$(TOOLS) node web/tests/ui-contract.mjs
 
-test-server: image-tools
+test-architecture: image-tools
+	@$(TOOLS) python3 -B -m scripts.tests.test_architecture
+
+test-server: test-architecture
 	@$(TOOLS) cargo test --workspace --locked
 
 test-lint: image-check

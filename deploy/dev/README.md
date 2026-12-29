@@ -45,6 +45,7 @@
 | `make unit-web CASE=traffic` | 单个 web/tests/traffic.mjs 文件 |
 | `make unit-server CASE=测试名` | 匹配名称的 Rust 用例，检查实际命中数 |
 | `make check` | TypeScript 与 Cargo 静态检查 |
+| `make test-architecture` | 从 Cargo 元数据检查[引擎依赖边界](../../docs/architecture.md)，已包含在 Rust 工作区单测入口 |
 | `make test-web` / `make test-server` | Web 逻辑和组件约定，或 Rust 工作区单测 |
 | `make test-api` | 合约、控制面、配置、采样、迁移和导入自测 |
 | `make test-postgres` | 使用隔离的 PostgreSQL 18.7 临时库，验证 TLS、配置事务、真实 ET 回读、流量和独立恢复 |

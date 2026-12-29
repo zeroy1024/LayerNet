@@ -1,6 +1,6 @@
 //! Offline-only staging. The administrative HTTP API never accepts old secrets.
 use crate::{
-    control::random_key,
+    auth::random_key,
     domain::{self, Blueprint, validation},
 };
 use anyhow::{Context, Result, ensure};
@@ -91,7 +91,7 @@ pub async fn stage() -> Result<()> {
         tx.insert_member(
             &net,
             n,
-            &crate::control::token_hash(&random_key()),
+            &crate::auth::token_hash(&random_key()),
             Some(&input.instance_ids[&n.id]),
         )
         .await?;

@@ -1,10 +1,7 @@
 //! Process-local counters and bounded windows. No I/O while holding the meter lock.
 mod alerts;
 mod process;
-use crate::{
-    control::{Control, now},
-    error::ApiResult,
-};
+use crate::{control::Control, error::ApiResult, now};
 use axum::{Router, extract::State, http::StatusCode, routing::get};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};

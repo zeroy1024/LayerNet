@@ -1,6 +1,6 @@
 //! Invoked only by make bench-storage, against disposable loopback databases.
-use crate::control::{Control, now};
-use crate::control::{random_key, token_hash};
+use crate::auth::{random_key, token_hash};
+use crate::{control::Control, now};
 use layernet_core::engine::Observed;
 use layernet_easytier::Handler;
 use serde_json::json;

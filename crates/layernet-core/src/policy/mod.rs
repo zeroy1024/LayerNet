@@ -1,11 +1,11 @@
 //! Stored policy, inheritance and resource ownership, independent of ET's RPC types.
 mod advanced;
 mod dependencies;
-pub use dependencies::affected;
 mod network;
 mod resources;
 
 pub use advanced::Advanced;
+pub use dependencies::affected;
 pub use network::*;
 pub use resources::*;
 
