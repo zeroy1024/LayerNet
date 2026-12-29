@@ -80,11 +80,12 @@ function TooltipContent({
 
 // Pointer hover and keyboard focus are managed by Base UI. A completed touch
 // also opens the same popup, without turning a scroll gesture into a click.
-function HelpTip({ label, children, descriptionId, icon: Icon = Info }: {
+function HelpTip({ label, children, descriptionId, icon: Icon = Info, variant = "icon" }: {
   label: string
   children: string
   descriptionId?: string
   icon?: LucideIcon
+  variant?: "icon" | "tag"
 }) {
   const id = useId()
   const [source, setSource] = useState<"touch" | "auto" | null>(null)
@@ -98,10 +99,10 @@ function HelpTip({ label, children, descriptionId, icon: Icon = Info }: {
       }
       setSource(open ? "auto" : null)
     }}>
-      <HintTrigger id={id} className="help-tip" role="img" aria-label={label + "说明"}
+      <HintTrigger id={id} className={variant === "tag" ? "tag" : "help-tip"} role="img" aria-label={label + "说明"}
         onPointerEnter={event => { if (event.pointerType === "mouse" && source === "touch") setSource("auto") }}
         onPointerUp={event => { if (event.pointerType === "touch") setSource("touch") }}>
-        <Icon aria-hidden="true" />
+        {variant === "tag" ? label : <Icon aria-hidden="true" />}
       </HintTrigger>
       <TooltipContent>{children}</TooltipContent>
     </Tooltip>

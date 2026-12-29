@@ -6,7 +6,7 @@ import { ArrowRightLeft, ChevronRight, CircleAlert, Check, Copy, Eye, EyeOff, Gl
 import { api, clientCommand, message, request, type Enrollment, type Network, type NetworkNode } from '../api'
 import {
   addressCapacity, addressError, addressUsage, nameError, cidrError, mtuLimits, mtuError,
-  networkPool, occupiedAddresses,
+  networkHints, networkPool, occupiedAddresses,
 } from '@/lib/network-fields'
 import { policyApi } from '../policy'
 import { nodeDependencies, type NodeDependency, type RemovalTarget } from '@/lib/node-removal'
@@ -58,14 +58,14 @@ export function CreateNetwork({onClose, onSuccess}: CreationProps) {
           aria-describedby={error ? id+'-error' : undefined}>
           <ScrollPanel className="body-fields">
             <Field data-invalid={!!errors.name}><FieldLabel><span>网络名称</span>
-              <Input required maxLength={48} placeholder="例如 LocalLab" disabled={isSubmitting}
+              <Input required maxLength={48} placeholder={networkHints.name} disabled={isSubmitting}
                 aria-invalid={!!errors.name} aria-describedby={errors.name ? id+'-name' : undefined}
                 {...register('name',{validate:value=>nameError(value)||true})}/>
             </FieldLabel><FieldError id={id+'-name'}>{errors.name?.message}</FieldError></Field>
             <Field data-invalid={!!errors.cidr}>
               <HelpLabel htmlFor={id+'-cidr-input'} label="IPv4 地址范围" descriptionId={id+'-range'}
                 help="使用前缀为 /16 至 /30 的私有网段，节点和直属 VPN 设备共用地址池。"/>
-              <Input id={id+'-cidr-input'} required spellCheck={false} disabled={isSubmitting} aria-invalid={!!errors.cidr}
+              <Input id={id+'-cidr-input'} placeholder={networkHints.cidr} required spellCheck={false} disabled={isSubmitting} aria-invalid={!!errors.cidr}
                 aria-describedby={id+'-range'+(pool?' '+id+'-capacity':'')+(errors.cidr ? ' '+id+'-cidr' : '')}
                 {...register('cidr',{validate:value=>cidrError(value)||true})}/>
               {pool && <FieldDescription id={id+'-capacity'} role="status">
@@ -267,14 +267,14 @@ export function CreateNode({network, rotate, onClose, onSuccess, unavailable, re
             <Field data-invalid={!!errors.name}>
               <HelpLabel htmlFor={id+'-name-input'} label="节点名称" descriptionId={id+'-hostname'}
                 help="1 至 32 个英文字母、数字或短横线，首尾须为字母或数字。"/>
-              <Input id={id+'-name-input'} placeholder="例如 local-01" disabled={pending} required maxLength={32} spellCheck={false}
+              <Input id={id+'-name-input'} placeholder={networkHints.node} disabled={pending} required maxLength={32} spellCheck={false}
                 aria-invalid={!!errors.name} aria-describedby={id+'-hostname'+(errors.name ? ' '+id+'-name' : '')}
                 {...register('name',{validate:value=>nameError(value,base.network)||true})}/>
               <FieldError id={id+'-name'}>{errors.name?.message}</FieldError>
             </Field>
             <Field data-invalid={!!errors.ip}><FieldLabel><span>{(dynamic?'预留 IPv4':'虚拟 IPv4')+(automatic?'（可选）':'')}</span>
               <Input disabled={pending || !ready} required={ready && !automatic} spellCheck={false}
-                placeholder={!ready ? '' : automatic ? dynamic?'留空自动预留':'留空自动分配' : dynamic?'填写预留地址':'填写节点地址'}
+                placeholder={!ready ? undefined : automatic ? dynamic?'留空自动预留':'留空自动分配' : networkHints.address(base.network.cidr)}
                 aria-invalid={!!errors.ip} aria-describedby={id+'-range'+(errors.ip ? ' '+id+'-ip' : '')}
                 {...register('ip',{validate:value=>!ready || (automatic && !value.trim()) ||
                   addressError(value,base.network,policy.data) || true})}/>

@@ -64,6 +64,9 @@ async function routes(context, network, {overview, telemetry, samples}) {
     [base+'/telemetry', telemetry], [base+'/samples', samples],
     [base+'/samples?overview=true', {points,nodes:[...nodes].map(([node_id,row])=>({node_id,...row}))}],
   ])
+  for (const node of network.nodes) {
+    responses.set(base+'/samples?node_id='+encodeURIComponent(node.id),{samples:samples.samples.filter(s=>s.node_id===node.id)})
+  }
   await context.routeWebSocket('**/*', socket=>socket.close())
   await context.route('**/*', async route=>{
     const req = route.request()
@@ -144,7 +147,7 @@ async function capture(context, snapshot) {
   await section.locator('.ln-endpoint[data-online=true]').nth(7).waitFor()
   await section.locator('.react-flow__edge-path').nth(count+relay-1).waitFor({state:'attached'})
   assert.equal(await section.locator('.react-flow__edge.is-relay').count(),relay)
-  assert.equal(await page.getByRole('combobox',{name:'流量节点'}).count(),0)
+  assert.equal(await section.locator('.ln-traffic').count(),0)
   assert.equal(await page.getByRole('table',{name:'链路矩阵'}).count(),0)
   await page.evaluate(()=>document.fonts.ready)
   const endpoints = section.locator('.ln-endpoint')
@@ -153,6 +156,7 @@ async function capture(context, snapshot) {
   const point = canvas.getByRole('button',{name:'聚焦节点 '+selected.name,exact:true})
   assert.equal(await point.getAttribute('aria-pressed'),'false')
   await point.click()
+  await section.locator('.ln-inspector .ln-traffic').waitFor()
   await inspectLinks(page,canvas,selected,adjacent)
   const rects = await endpoints.evaluateAll(items=>items.map(el=>el.getBoundingClientRect().toJSON()))
   for(const [index,a] of rects.entries())for(const b of rects.slice(index+1)){
@@ -164,7 +168,7 @@ async function capture(context, snapshot) {
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))
     assert.ok(!failed && !await page.locator('pre,[role=alert],[role=dialog],.toast').count())
     assert.ok(!/tcp:\/\/|private[_ ]?key|token|[a-f0-9]{64}|[a-z0-9+/]{43}=/i.test(await section.innerText()))
-    // Exclude the management address and the independent traffic panel.
+    // Exclude the management address.
     const {x,y,width,height} = await section.boundingBox()
     await page.screenshot({path:join(output,name), animations:'disabled',
       clip:{x:x-20,y:y-18,width:width+40,height:height+36}})

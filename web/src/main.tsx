@@ -2,11 +2,14 @@ import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
-import { CircleAlert, Layers, Moon, Sun, KeyRound } from 'lucide-react'
+import { CircleAlert, KeyRound, Layers, LogIn, Moon, Sun } from 'lucide-react'
 import { invalidations } from './lib/runtime'
 import { App } from './App'
 import { request, message } from './api'
-import { Alert, AlertDescription, Button, Field, FieldError, FieldLabel, Input, ScrollArea, Toaster, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui'
+import {
+  Alert, AlertDescription, Button, Field, FieldError, FieldLabel, InputGroup, InputGroupAddon, InputGroupInput,
+  ScrollArea, Toaster, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger,
+} from '@/components/ui'
 import { useTheme } from './lib/theme'
 import './style.css'
 
@@ -112,13 +115,16 @@ function Gate(){
       <div><h2>登录控制面</h2><p className="hint" id="login-hint">使用管理员凭据登录 {window.location.host}</p></div>
       <Field data-invalid={!!errors.token}>
         <FieldLabel htmlFor="admin-token">管理员凭据</FieldLabel>
-        <Input id="admin-token" type="password" autoComplete="current-password" spellCheck={false} autoCapitalize="none" autoFocus required
-          readOnly={isSubmitting} aria-invalid={!!errors.token}
-          aria-describedby={errors.token ? 'login-hint login-error' : 'login-hint'}
-          {...register('token',{required:'请输入管理员凭据'})}/>
+        <InputGroup className="login-token">
+          <InputGroupAddon align="inline-start" aria-hidden><KeyRound/></InputGroupAddon>
+          <InputGroupInput id="admin-token" type="password" autoComplete="current-password" spellCheck={false} autoCapitalize="none" autoFocus required
+            readOnly={isSubmitting} aria-invalid={!!errors.token}
+            aria-describedby={errors.token ? 'login-hint login-error' : 'login-hint'}
+            {...register('token',{required:'请输入管理员凭据'})}/>
+        </InputGroup>
         <FieldError id="login-error" errors={[errors.token]}/>
       </Field>
-      <Button type="submit" disabled={isSubmitting}><KeyRound/>{isSubmitting?'正在验证…':'登录'}</Button>
+      <Button type="submit" disabled={isSubmitting}><LogIn/>{isSubmitting?'正在验证…':'登录'}</Button>
     </form>
   </div>
 }

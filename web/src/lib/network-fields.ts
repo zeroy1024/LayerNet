@@ -1,7 +1,17 @@
 import type { Network } from '../api'
 import type { Policy } from '../policy'
 
-export const mtuLimits = {type: 'number', min: 576, max: 9000, step: 1, required: true} as const
+const integerField = (min:number,max:number) =>
+  ({type:'number', min, max, step:1, required:true, placeholder:min+'–'+max} as const)
+
+export const mtuLimits = integerField(576,9000)
+export const portLimits = integerField(1,65535)
+export const networkHints = {
+  name:'例如 LocalLab',
+  node:'例如 local-01',
+  cidr:'例如 10.42.0.0/24',
+  address:(cidr:string)=>cidr+' 内的空闲 IP',
+}
 export const mtuError = 'MTU 须为 576 至 9000 之间的整数。'
 
 export function nameError(value: string, network?: Network, excluding?: string) {

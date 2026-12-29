@@ -10,7 +10,7 @@ import {
   ScrollPanel,
 } from '@/components/ui'
 import { State, OverviewNotice, type OverviewStatus } from './status'
-import { addressError, addressNumber, cidrError, nameError, mtuLimits, mtuError, networkPool, occupiedAddresses } from '@/lib/network-fields'
+import { addressError, addressNumber, cidrError, nameError, mtuLimits, mtuError, networkHints, networkPool, occupiedAddresses, portLimits } from '@/lib/network-fields'
 import { vpnOverlapError } from '@/lib/vpn'
 import {AffectedNodes, ReviewChanges, ReviewWarnings} from './review'
 import { Readback } from './node-readback'
@@ -297,7 +297,8 @@ export function EditConfig({network,node,onClose,onSuccess,unavailable,retryOver
               <Field data-invalid={checked && !!invalidName}>
                 <HelpLabel htmlFor={id+'-name-input'} label={node?'节点名称':'网络名称'} descriptionId={id+'-name'}
                   help={node?'同步到客户端主机名。使用 1 至 32 个英文字母、数字或短横线，首尾须为字母或数字。':'最多 48 个字符。'}/>
-                <Input id={id+'-name-input'} ref={nameRef} name="name" value={name} onChange={event => setName(event.target.value)}
+                <Input id={id+'-name-input'} ref={nameRef} name="name" placeholder={node?networkHints.node:networkHints.name}
+                  value={name} onChange={event => setName(event.target.value)}
                   maxLength={node ? 32 : 48} disabled={locked} required spellCheck={false}
                   aria-invalid={checked && !!invalidName} aria-describedby={id+'-name'+(checked && invalidName ? ' '+id+'-name-error' : '')}/>
                 {checked && <FieldError id={id+'-name-error'}>{invalidName}</FieldError>}
@@ -305,7 +306,8 @@ export function EditConfig({network,node,onClose,onSuccess,unavailable,retryOver
               {node && <Field data-invalid={(checked && !!invalidIp) || !!bound}>
                 <HelpLabel htmlFor={id+'-ip-input'} label={ipLabel} descriptionId={id+'-ip'}
                   help={'选择 '+network.cidr+' 内未被占用的地址。'+(base.network.client_dhcp?'实际地址由 EasyTier 选择，恢复控制面分配后使用预留地址。':'')}/>
-                <Input id={id+'-ip-input'} name="ip" required value={ip} disabled={locked} onChange={e=>setIp(e.target.value)}
+                <Input id={id+'-ip-input'} name="ip" required value={ip} placeholder={networkHints.address(base.network.cidr)}
+                  disabled={locked} onChange={e=>setIp(e.target.value)}
                   aria-invalid={(checked && !!invalidIp) || !!bound}
                   aria-describedby={id+'-ip'+((checked && invalidIp) || bound ? ' '+id+'-ip-error' : '')}/>
                 {!base.network.client_dhcp && newAddress && <p className="notice" role="status">修改地址会重建网络实例，连接可能短暂中断。</p>}
@@ -314,7 +316,8 @@ export function EditConfig({network,node,onClose,onSuccess,unavailable,retryOver
               {!node && <Field data-invalid={checked && !!invalidRange}>
                 <HelpLabel htmlFor={id+'-cidr'} label="IPv4 地址范围" descriptionId={id+'-range'}
                   help="使用前缀为 /16 至 /30 的私有网段。调整范围时须保留已分配地址，不能与独立 VPN 地址池重叠。"/>
-                <Input id={id+'-cidr'} name="cidr" required spellCheck={false} value={cidr} disabled={locked} onChange={e=>setCidr(e.target.value)}
+                <Input id={id+'-cidr'} name="cidr" required spellCheck={false} value={cidr} placeholder={networkHints.cidr}
+                    disabled={locked} onChange={e=>setCidr(e.target.value)}
                     aria-invalid={checked && !!invalidRange} aria-describedby={id+'-range'+(checked && invalidRange?' '+id+'-range-error':'')}/>
                 <FieldError id={id+'-range-error'}>{checked && invalidRange}</FieldError>
               </Field>}
@@ -354,7 +357,7 @@ export function EditConfig({network,node,onClose,onSuccess,unavailable,retryOver
                 <Field data-invalid={listenError}>
                   <HelpLabel htmlFor={id+'-port'} label="组网监听端口" descriptionId={id+'-listen'}
                     help="同时监听 TCP 和 UDP。单独设置监听地址的节点不使用此端口。"/>
-                  <Input id={id+'-port'} name="listen" type="number" min={1} max={65535} step={1} required value={listen??initialPort}
+                  <Input id={id+'-port'} name="listen" {...portLimits} value={listen??initialPort}
                       disabled={locked || !ready} onChange={e=>setListen(e.target.value)}
                       aria-invalid={listenError} aria-describedby={id+'-listen'+(values.advanced?.listener_urls!==undefined?' '+id+'-custom':'')+(listenError?' '+id+'-listen-error':'')}/>
                   {values.advanced?.listener_urls!==undefined && <FieldDescription id={id+'-custom'}>

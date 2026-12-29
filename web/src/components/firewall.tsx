@@ -134,8 +134,8 @@ function RuleChanges({before,after}:{before:Rule[];after:Rule[]}) {
   return <ReviewChanges changes={changes}/>
 }
 
-function HostAddressField({label, text, change, lookup}: {
-  label: string; text: string; change: (value: string) => void; lookup: Lookup
+function HostAddressField({label, example, text, change, lookup}: {
+  label: string; example: string; text: string; change: (value: string) => void; lookup: Lookup
 }) {
   const id = useId()
   const value = text.trim()
@@ -144,7 +144,7 @@ function HostAddressField({label, text, change, lookup}: {
   return <Field data-invalid={!!error}>
     <FieldLabel htmlFor={id}>{label}</FieldLabel>
     <Input id={id} required autoCapitalize="none" spellCheck={false}
-      placeholder="输入 IPv4 地址"
+      placeholder={'例如 '+example}
       value={text} onChange={e => change(e.target.value)} aria-invalid={!!error}
       aria-describedby={(error || hint) ? id + '-note' : undefined}/>
     {error ? <FieldError id={id + '-note'}>{error}</FieldError> :
@@ -186,7 +186,7 @@ function RuleEndpointField({label, objectIds, text, objects, lookup, changeObjec
       </Badge>)}
     </div>}
     <Input id={id} required={!objectIds.length} autoCapitalize="none" spellCheck={false}
-      placeholder={objectIds.length ? '可选：继续手输 IP、范围或 CIDR' : 'IPv4、IP 范围、CIDR 或 *'}
+      placeholder={objectIds.length ? '可补充 IP 或网段' : 'IP、范围、CIDR 或 *'}
       value={text} onChange={e => changeText(e.target.value)} aria-invalid={!!error}
       aria-describedby={[id + '-help', (error || hints.length > 0) && id + '-note'].filter(Boolean).join(' ')}/>
     {availableObjects.length > 0 && !isWildcard && <div className="acl-quick-row">
@@ -195,7 +195,7 @@ function RuleEndpointField({label, objectIds, text, objects, lookup, changeObjec
         onValueChange={item => { if (item) changeObjects([...objectIds, item.id]) }}>
         <ComboboxTrigger render={<Button variant="outline" size="sm"/>}><Plus/>引用地址对象</ComboboxTrigger>
         <ComboboxContent>
-          <ComboboxInput showTrigger={false} aria-label={'搜索' + label + '对象'} placeholder="输入地址对象名称"/>
+          <ComboboxInput showTrigger={false} aria-label={'搜索' + label + '对象'} placeholder="搜索对象名称"/>
           <ComboboxEmpty>没有匹配的地址对象</ComboboxEmpty>
           <ComboboxList>{(item: AddressObject) => <ComboboxItem key={item.id} value={item}>
             <span className="min-w-0 wrap-anywhere">{item.name}
@@ -219,7 +219,7 @@ function RulePorts({label, value, change, error}: {
   return <Field data-invalid={!!error}>
     <HelpLabel htmlFor={id} label={label} descriptionId={id + '-help'}
       help="多个端口用逗号分隔，支持范围（如 8000-8100）。留空匹配任意端口。"/>
-    <Input id={id} placeholder="任意" value={value} aria-invalid={!!error}
+    <Input id={id} placeholder="留空不限" value={value} aria-invalid={!!error}
       aria-describedby={id + '-help' + (error ? ' ' + id + '-error' : '')} onChange={e => change(e.target.value)}/>
     {error && <FieldError id={id + '-error'}>{error}</FieldError>}
   </Field>
@@ -271,12 +271,12 @@ function FlowTester({scope, lookup, objects, create}: {
             </Select>
           </Field>
           <div className="acl-endpoint">
-            <HostAddressField label="源 IP" text={flow.source} change={source => update({source})} lookup={lookup}/>
+            <HostAddressField label="源 IP" example="10.42.0.2" text={flow.source} change={source => update({source})} lookup={lookup}/>
             {flow.protocol !== 'icmp' && <PortField label="源端口" value={flow.source_port}
               change={source_port => update({source_port})}/>}
           </div>
           <div className="acl-endpoint">
-            <HostAddressField label="目标 IP" text={flow.destination} change={destination => update({destination})} lookup={lookup}/>
+            <HostAddressField label="目标 IP" example="10.42.0.3" text={flow.destination} change={destination => update({destination})} lookup={lookup}/>
             {flow.protocol !== 'icmp' && <PortField label="目标端口" value={flow.port} change={port => update({port})}/>}
           </div>
         </FieldSet>
@@ -535,7 +535,7 @@ export function Firewall({scope, section, openSection}: {scope: Scope; section: 
             button.scrollIntoView({block: 'center'})
             return button
           }}>
-            <ComboboxInput showTrigger={false} aria-label="搜索规则" placeholder="规则名、对象、地址、协议或端口"/>
+            <ComboboxInput showTrigger={false} aria-label="搜索规则" placeholder="搜索规则、地址、协议或端口"/>
             <ComboboxEmpty>未找到匹配规则</ComboboxEmpty>
             <ComboboxList>{(r: Rule) => <ComboboxItem key={r.id} value={r}>
               <span className="min-w-0 wrap-anywhere">{activeRules.indexOf(r) + 1}. {r.name}
@@ -603,7 +603,8 @@ export function Firewall({scope, section, openSection}: {scope: Scope; section: 
       disabled={editingDisabled || proposedIndex < 0 || invalid}
       onClose={() => setEditor(undefined)} draft={save(proposed)}>
       <Field><FieldLabel><span>规则名称</span>
-        <Input value={editor.name} required pattern=".*\S.*" maxLength={48} onChange={e => setEditor({...editor, name: e.target.value})}/></FieldLabel></Field>
+        <Input value={editor.name} required pattern=".*\S.*" maxLength={48} placeholder="例如 允许访问内网服务"
+          onChange={e => setEditor({...editor, name: e.target.value})}/></FieldLabel></Field>
       {!!others.length && <Field>
         <FieldLabel htmlFor="rule-position">匹配顺序</FieldLabel>
         <Combobox<string> items={[...positions.keys()]} value={before ?? 'last'} autoHighlight
@@ -613,7 +614,7 @@ export function Firewall({scope, section, openSection}: {scope: Scope; section: 
             <span className="min-w-0 truncate"><ComboboxValue/></span>
           </ComboboxTrigger>
           <ComboboxContent>
-            <ComboboxInput showTrigger={false} aria-label="查找匹配位置" placeholder="输入序号或规则名"/>
+            <ComboboxInput showTrigger={false} aria-label="查找匹配位置" placeholder="搜索序号或规则名"/>
             <ComboboxEmpty>未找到匹配位置</ComboboxEmpty>
             <ComboboxList>{(id: string) => <ComboboxItem key={id} value={id}>
               {positions.get(id)}

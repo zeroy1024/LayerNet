@@ -1,6 +1,6 @@
 import {useState} from 'react'
 import type {Portal, VpnClient, VpnNetwork} from '../policy'
-import {addressError} from '@/lib/network-fields'
+import {addressError,networkHints} from '@/lib/network-fields'
 import {deviceRoutes, portalLimit, portalLoads, splitRoutes, vpnAddressError, vpnBindings, vpnNetworkLabel, vpnRoutesError} from '@/lib/vpn'
 import {
   Checkbox, Field, FieldError, FieldLabel, HelpLabel, Input, Label, Textarea,
@@ -143,13 +143,14 @@ export function DeviceDialog({scope,action,close}:{scope:Scope;action:DeviceActi
     <Field data-invalid={!!ipError}>
       <HelpLabel htmlFor="vpn-ip" label="虚拟 IPv4" descriptionId="vpn-ip-help"
         help={'选择 '+(group?.cidr??network.cidr)+' 中尚未分配的地址。'}/>
-      <Input id="vpn-ip" required value={client.ip} aria-invalid={!!ipError} aria-describedby={ipError?'vpn-ip-help vpn-ip-error':'vpn-ip-help'}
+      <Input id="vpn-ip" required value={client.ip} placeholder={networkHints.address(group?.cidr??network.cidr)}
+        aria-invalid={!!ipError} aria-describedby={ipError?'vpn-ip-help vpn-ip-error':'vpn-ip-help'}
         onChange={e=>setClient({...client,ip:e.target.value.trim()})}/>
       {ipError && <FieldError id="vpn-ip-error">{ipError}</FieldError>}</Field>
     <Field data-invalid={!!routesError}>
       <HelpLabel htmlFor="vpn-routes" label="设备路由（AllowedIPs）" descriptionId="vpn-routes-help"
         help={allowedIpsHelp+(group?'留空继承 VPN 网络默认路由。':'留空由 EasyTier 自动生成。')}/>
-      <Textarea id="vpn-routes" placeholder={group?'留空继承 VPN 网络默认路由':network.cidr} value={routesText}
+      <Textarea id="vpn-routes" placeholder={group?'留空继承 VPN 网络默认路由':'留空由 EasyTier 自动生成'} value={routesText}
         aria-invalid={!!routesError} aria-describedby={routesError?'vpn-routes-help vpn-routes-error':'vpn-routes-help'}
         onChange={e=>{
           setRoutesText(e.target.value)

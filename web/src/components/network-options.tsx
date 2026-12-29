@@ -124,6 +124,29 @@ type DnsEdit =
   | {kind:'domain';value:string}
   | {kind:'zone';zone:Zone;index:number;remove?:boolean}
 
+const recordHints:Record<DnsRecord['kind'],string>={
+  A:'例如 10.42.0.5',
+  AAAA:'例如 2001:db8::5',
+  CNAME:'例如 nas.home.test.',
+  ANAME:'例如 nas.home.test.',
+  NS:'例如 ns1.home.test.',
+  PTR:'例如 host.home.test.',
+  MX:'例如 10 mail.home.test.',
+  TXT:'例如 "hello world"',
+  SRV:'例如 10 5 443 api.home.test.',
+  SOA:'主服务器、负责人和时间参数',
+  HINFO:'例如 "x86_64" "Linux"',
+  NAPTR:'顺序 优先级 标志 服务 正则 替换名',
+  CERT:'类型 密钥标记 算法 证书数据',
+  SSHFP:'算法 指纹类型 指纹',
+  TLSA:'用途 选择器 匹配类型 关联数据',
+  CSYNC:'例如 1 3 A AAAA',
+  SVCB:'例如 1 api.home.test. port=443',
+  HTTPS:'例如 1 api.home.test. alpn=h2',
+  OPENPGPKEY:'Base64 编码的公钥',
+  CAA:'例如 0 issue "example.org"',
+}
+
 const ttl=(input:string)=>input===''?undefined:Number(input)
 
 export function NetworkDns({scope,configure}:{scope:Scope;configure?:(id?:string)=>void}) {
@@ -236,13 +259,13 @@ export function NetworkDns({scope,configure}:{scope:Scope;configure?:(id?:string
       {edit.kind==='magic'?undefined:edit.kind==='domain'?<Field><FieldLabel><span>默认域名</span>
         <Input maxLength={253} placeholder="留空使用客户端默认值" value={edit.value} onChange={e=>setEdit({...edit,value:e.target.value})}/>
       </FieldLabel></Field>:zone && !zone.remove?<section className="grid gap-4">
-        <Field><FieldLabel><span>区域域名</span><Input required maxLength={253} placeholder="home.test" value={zone.zone.origin} onChange={e=>update({origin:e.target.value.trim()})}/></FieldLabel></Field>
-        <Field><FieldLabel><span>默认 TTL（秒）</span><Input type="number" min={0} max={4294967295} placeholder="可选" value={zone.zone.ttl??''} onChange={e=>update({ttl:ttl(e.target.value)})}/></FieldLabel></Field>
+        <Field><FieldLabel><span>区域域名</span><Input required maxLength={253} placeholder="例如 home.test" value={zone.zone.origin} onChange={e=>update({origin:e.target.value.trim()})}/></FieldLabel></Field>
+        <Field><FieldLabel><span>默认 TTL（秒）</span><Input type="number" min={0} max={4294967295} placeholder="留空跟随客户端" value={zone.zone.ttl??''} onChange={e=>update({ttl:ttl(e.target.value)})}/></FieldLabel></Field>
         <div className="split-line"><h3>解析记录</h3><Button variant="link" type="button" onClick={()=>update({records:[...zone.zone.records,{kind:'A',name:'',value:''}]})}><Plus/>添加记录</Button></div>
         {zone.zone.records.map((r,i)=><div className="grid gap-3 border-t pt-3" key={i}>
           <div className="split-line"><strong>记录 {i+1}</strong><Button type="button" variant="destructive" size="icon" aria-label={'删除记录 '+(i+1)} onClick={()=>update({records:zone.zone.records.filter((_,j)=>j!==i)})}><Trash2/></Button></div>
           <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
-            <Field><FieldLabel><span>名称</span><Input required placeholder="nas 或 @" value={r.name} onChange={e=>changeRecord(i,{name:e.target.value.trim()})}/></FieldLabel></Field>
+            <Field><FieldLabel><span>名称</span><Input required placeholder={r.kind==='SOA'?'@':'例如 nas 或 @'} value={r.name} onChange={e=>changeRecord(i,{name:e.target.value.trim()})}/></FieldLabel></Field>
             <Field><FieldLabel htmlFor={'record-kind-'+i}>记录类型</FieldLabel>
               <Select items={dnsKinds.map(k=>({label:k,value:k}))} value={r.kind} onValueChange={kind=>{if(kind)changeRecord(i,{kind})}}>
                 <SelectTrigger id={'record-kind-'+i} className="w-full"><SelectValue/></SelectTrigger>
@@ -250,7 +273,7 @@ export function NetworkDns({scope,configure}:{scope:Scope;configure?:(id?:string
               </Select>
             </Field>
           </div>
-          <Field><FieldLabel><span>记录值</span><Input required maxLength={4096} placeholder={r.kind==='A'?'10.42.0.5':'填写 '+r.kind+' 记录值'} value={r.value} onChange={e=>changeRecord(i,{value:e.target.value})}/></FieldLabel></Field>
+          <Field><FieldLabel><span>记录值</span><Input required maxLength={4096} placeholder={recordHints[r.kind]} value={r.value} onChange={e=>changeRecord(i,{value:e.target.value})}/></FieldLabel></Field>
           <Field><FieldLabel><span>TTL（秒）</span><Input type="number" min={0} max={4294967295} placeholder="继承区域 TTL" value={r.ttl??''} onChange={e=>changeRecord(i,{ttl:ttl(e.target.value)})}/></FieldLabel></Field>
         </div>)}
       </section>:undefined}

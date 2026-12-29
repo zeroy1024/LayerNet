@@ -207,7 +207,7 @@ export function VpnNetworks({scope,open,openGateways}:{scope:Scope;open:OpenVpnN
       note={groups.length>0 && query?'匹配 '+rows.length+' / '+groups.length:''}>
       {!!groups.length && <InputGroup className="resource-search">
         <InputGroupAddon align="inline-start"><Search aria-hidden/></InputGroupAddon>
-        <InputGroupInput aria-label="搜索 VPN 网络" placeholder="网络、网段、节点或设备" value={search} onChange={e=>setSearch(e.target.value)}/>
+        <InputGroupInput aria-label="搜索 VPN 网络" placeholder="网络、网段、网关或设备" value={search} onChange={e=>setSearch(e.target.value)}/>
         {search && <InputGroupAddon align="inline-end"><InputGroupButton size="icon-sm" aria-label="清空网络搜索" onClick={()=>setSearch('')}><X/></InputGroupButton></InputGroupAddon>}
       </InputGroup>}
       <Button disabled={!!scope.unavailable || !!network.client_dhcp || groups.length>=vpnNetworkLimit}

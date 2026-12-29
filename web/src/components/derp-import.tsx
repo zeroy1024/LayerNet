@@ -100,7 +100,7 @@ export function DerpImport({network,saved,draft,change}:{
     {!candidates.length ? <p className="notice">没有可新增的中继地址，原有地址和开关保持不变。</p> : <>
       <InputGroup>
         <InputGroupAddon align="inline-start"><Search/></InputGroupAddon>
-        <InputGroupInput aria-label="筛选地图" placeholder="搜索地区或地址" value={query}
+        <InputGroupInput aria-label="筛选地图" placeholder="地址或地区" value={query}
           onChange={event=>{setPage(0);setQuery(event.target.value)}}/>
       </InputGroup>
       <div className="split-line">

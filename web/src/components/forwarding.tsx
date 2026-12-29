@@ -17,6 +17,7 @@ import { State } from './status'
 import { ForwardingOptions } from './forwarding-options'
 import { Actions, ChooseNode, Header, lookup, PortField, Publish, upsert, type Scope, type Change } from './publish'
 import {RouteDetail,RoutePreview} from './route-detail'
+import {VpnReturnRow} from './vpn-return-route'
 import {AssignmentFields} from './route-assignment'
 import {routeAssignment,type Assignment} from '@/lib/route-assignment'
 import {ReceiveEditor} from './route-receive'
@@ -54,21 +55,25 @@ function addressError(entry:Entry) {
   return ''
 }
 
-type ListProps = {scope:Scope;kind:'routes'|'services';openPath:(from:string,to:string)=>void}
+type ListProps = {
+  scope:Scope;kind:'routes'|'services';openPath:(from:string,to:string)=>void
+  openVpnNetwork:(id:string)=>void
+}
 
-export function Forwarding({scope,kind,section,openSection,openPath}:ListProps & {
+export function Forwarding({section,openSection,...list}:ListProps & {
   section:string; openSection:(section:string)=>void
 }) {
+  const {scope,kind}=list
   if (kind==='services') return section==='socks5'
     ? <ForwardingOptions scope={scope} section={section}/>
-    : <ForwardingList scope={scope} kind={kind} openPath={openPath}/>
+    : <ForwardingList {...list}/>
 
   const exit=section==='exit' || section==='consumers'
   const linked=section==='receive' || section==='consumers'
   const settings=<PolicyActions scope={scope} exit={exit} linked={linked}
     closeLink={()=>openSection(exit?'exit':'')}/>
   return exit ? <ExitNodes scope={linked?{...scope,focus:undefined}:scope} settings={settings}/> :
-    <ForwardingList scope={scope} kind={kind} openPath={openPath} settings={settings}/>
+    <ForwardingList {...list} settings={settings}/>
 }
 
 function PolicyActions({scope,exit,linked,closeLink}:{
@@ -86,7 +91,7 @@ function PolicyActions({scope,exit,linked,closeLink}:{
   </>
 }
 
-function ForwardingList({scope,kind,openPath,settings}:ListProps & {settings?:ReactNode}) {
+function ForwardingList({scope,kind,openPath,openVpnNetwork,settings}:ListProps & {settings?:ReactNode}) {
   const [selected,setSelected]=useState<string>()
   const detail=scope.policy.routes.find(r=>r.id===selected)
   const {network, policy, enroll} = scope
@@ -106,10 +111,24 @@ function ForwardingList({scope,kind,openPath,settings}:ListProps & {settings?:Re
   const scoped = all.filter(r=>!scope.matches || scope.matches.includes(r.id))
   const enabled = scoped.filter(item=>item.enabled)
   const owners = new Map(network.nodes.map(n=>[n.id,n]))
+  // Node-scoped links refer to that node's published routes only. VPN return
+  // routes are derived from enabled address pools, never edited as proxies.
+  const pools=routing && !scope.matches ? policy.vpn_networks?.filter(v=>v.enabled) ?? [] : []
+  const portals=new Map(policy.vpn.map(p=>[p.id,p]))
+  const generated=pools.map(pool=>({
+    pool,
+    gateways:pool.portal_ids.flatMap(id=>{
+      const portal=portals.get(id)
+      return portal ? [{portal,node:owners.get(portal.node_id)}] : []
+    }),
+  }))
+  const total=scoped.length+generated.length
   const pending = enabled.filter(item=>owners.get(item.node_id)?.state!=='applied').length
   const summary = [
-    '已启用 '+enabled.length,
-    (routing?'网关节点 ':'监听节点 ')+new Set(enabled.map(item=>item.node_id)).size,
+    ...(generated.length ? ['手动配置 '+scoped.length,'系统生成 '+generated.length] : [
+      '已启用 '+enabled.length,
+      (routing?'网关节点 ':'监听节点 ')+new Set(enabled.map(item=>item.node_id)).size,
+    ]),
     pending && pending+' 项待核对同步',
   ].filter(Boolean).join(' · ')
   const query = search.trim().toLowerCase()
@@ -171,6 +190,14 @@ function ForwardingList({scope,kind,openPath,settings}:ListProps & {settings?:Re
     return ''
   }
 
+  const words=query.split(/\s+/)
+  const systemRows=generated.filter(({pool,gateways})=>{
+    if (!query) return true
+    if (queryIp!==undefined) return subnet(pool.cidr)(queryIp) || gateways.some(g=>g.node?.ip===query)
+    const text=[pool.name,pool.cidr,'VPN 回程路由 系统生成 已启用',
+      ...gateways.flatMap(({portal,node})=>[portal.name,node?.name,node?.ip])].join(' ').toLowerCase()
+    return words.every(word=>text.includes(word))
+  })
   const rows = scoped.filter(item => {
     if (!query) return true
     const node = owners.get(item.node_id)
@@ -180,8 +207,9 @@ function ForwardingList({scope,kind,openPath,settings}:ListProps & {settings?:Re
       'cidr' in item ? '' : bindScope(item.bind_ip,node?.reserved_ip ?? node?.ip),
       'cidr' in item ? '' : targetInfo(item.target_ip)]
     const text = terms.join(' ').toLowerCase()
-    return query.split(/\s+/).every(word=>text.includes(word))
+    return words.every(word=>text.includes(word))
   })
+  const matched=rows.length+systemRows.length
 
   function impact(next:Entry, remove = false) {
     if (!('cidr' in next)) return ''
@@ -261,12 +289,12 @@ function ForwardingList({scope,kind,openPath,settings}:ListProps & {settings?:Re
   }
 
   return <>
-    <Header title={routing ? '子网路由' : '端口转发'} count={scoped.length}
-      note={query ? '匹配 '+rows.length+' / '+scoped.length : scoped.length ? summary : undefined}>
-      {scoped.length > 0 && <InputGroup className="resource-search">
+    <Header title={routing ? '子网路由' : '端口转发'} count={total}
+      note={query ? '匹配 '+matched+' / '+total : total ? summary : undefined}>
+      {total > 0 && <InputGroup className="resource-search">
         <InputGroupAddon align="inline-start"><Search size="var(--icon-sm)" aria-hidden="true"/></InputGroupAddon>
         <InputGroupInput aria-label={'搜索'+label} value={search} onChange={e=>setSearch(e.target.value)}
-          placeholder={routing ? '搜索网关、网段或目标 IP' : '搜索节点、协议、地址或端口'} />
+          placeholder={routing ? '路由、网关、网段或目标 IP' : '服务、节点、协议、地址或端口'} />
         {search && <InputGroupAddon align="inline-end"><InputGroupButton
           size="icon-sm" aria-label="清除搜索" onClick={()=>setSearch('')}><X/></InputGroupButton></InputGroupAddon>}
       </InputGroup>}
@@ -275,7 +303,7 @@ function ForwardingList({scope,kind,openPath,settings}:ListProps & {settings?:Re
         <Plus />{routing ? '新增路由' : '发布服务'}
       </Button>
     </Header>
-    {scoped.length === 0 ? <Empty><EmptyHeader><EmptyMedia variant="icon">{routing ? <RouteIcon/> : <ArrowRightLeft/>}</EmptyMedia><EmptyTitle>{scope.matches ? '此节点没有关联'+label : '尚未配置' + label}</EmptyTitle></EmptyHeader>
+    {total === 0 ? <Empty><EmptyHeader><EmptyMedia variant="icon">{routing ? <RouteIcon/> : <ArrowRightLeft/>}</EmptyMedia><EmptyTitle>{scope.matches ? '此节点没有关联'+label : '尚未配置' + label}</EmptyTitle></EmptyHeader>
       {!network.nodes.length ? <>
         <p>请先接入一个节点。</p><Button variant="secondary" onClick={enroll}><Plus/>接入节点</Button>
       </> : null}
@@ -283,7 +311,7 @@ function ForwardingList({scope,kind,openPath,settings}:ListProps & {settings?:Re
       <Table aria-label={label} className="policy-list">
         <TableHeader><TableRow>
           <TableHead>{label}名称</TableHead>
-          {routing ? <TableHead>通告网段</TableHead> : <TableHead>监听节点</TableHead>}
+          {routing ? <TableHead>路由网段</TableHead> : <TableHead>监听节点</TableHead>}
           {routing ? <><TableHead>网关节点</TableHead><TableHead>预计接收</TableHead></> :
             <><TableHead>监听地址</TableHead><TableHead>转发目标</TableHead></>}
           <TableHead>{routing?'网关同步':'节点同步'}</TableHead><TableHead>状态</TableHead><TableHead>操作</TableHead>
@@ -303,7 +331,7 @@ function ForwardingList({scope,kind,openPath,settings}:ListProps & {settings?:Re
                   {'protocol' in item && <small className="micro"><span className="pill mono">{protocols[item.protocol]}</span></small>}</span>
               </Button></TableCell>
               {'cidr' in item ? <>
-                <TableCell data-label="通告网段"><span className="mono">{prefixOf(item)}</span>
+                <TableCell data-label="路由网段"><span className="mono">{prefixOf(item)}</span>
                   {item.mapped_cidr && <small className="micro mono">实际 {item.cidr}</small>}
                 </TableCell>
                 {owner}
@@ -337,7 +365,9 @@ function ForwardingList({scope,kind,openPath,settings}:ListProps & {settings?:Re
               </TableCell>
             </TableRow>
           })}
-          {!rows.length && <TableRow><TableCell colSpan={7}><p className="py-6 text-center muted">
+          {systemRows.map(({pool,gateways})=><VpnReturnRow key={'vpn:'+pool.id} pool={pool}
+            gateways={gateways} openVpnNetwork={openVpnNetwork}/>)}
+          {!matched && <TableRow><TableCell colSpan={7}><p className="py-6 text-center muted">
             <span role="status">未找到匹配项</span> {search && <TableAction action="clearSearch" onClick={()=>setSearch('')}/>}
           </p></TableCell></TableRow>}
         </TableBody>
@@ -370,7 +400,7 @@ function ForwardingList({scope,kind,openPath,settings}:ListProps & {settings?:Re
           <HelpLabel htmlFor="route-cidr" label="目标网段" descriptionId="route-help" help="填写网关可访问的实际私有 IPv4 网段。"/>
           <Input id="route-cidr" value={entry.cidr} onChange={e=>setEntry({...entry,cidr:e.target.value.trim()})}
             aria-invalid={!!error} aria-describedby={error?'route-help route-error':'route-help'}
-            required placeholder="192.168.30.0/24" />
+            required placeholder="例如 192.168.30.0/24" />
           {error && <FieldError id="route-error">{error}</FieldError>}
         </Field>
         <Label><Checkbox checked={entry.mapped_cidr!=null}
@@ -395,7 +425,7 @@ function ForwardingList({scope,kind,openPath,settings}:ListProps & {settings?:Re
             <HelpLabel htmlFor="service-bind" label="监听地址" descriptionId="bind-help"
                 help={'支持 127.0.0.1、0.0.0.0、'+(virtualIp ?? '节点虚拟 IP')+' 或指定 IPv4。'}/>
             <Input id="service-bind" required autoCapitalize="none" spellCheck={false}
-              value={entry.bind_ip} placeholder={loopback} aria-invalid={!!bindError}
+              value={entry.bind_ip} placeholder={'例如 '+loopback} aria-invalid={!!bindError}
               aria-describedby={['bind-help',bindError?'bind-error':bindStatus && 'bind-status',
                 bindNotice && 'bind-notice'].filter(Boolean).join(' ')}
               onChange={e=>setEntry({...entry,bind_ip:e.target.value.trim()})} />
@@ -416,7 +446,7 @@ function ForwardingList({scope,kind,openPath,settings}:ListProps & {settings?:Re
         <div className="two-cols">
           <Field data-invalid={!!error}><HelpLabel htmlFor="service-ip" label="目标 IPv4" help="目标按 IP 保存。节点更换地址后，需同步修改转发目标。" descriptionId="target-address-help"/>
             <Input id="service-ip" required autoCapitalize="none" spellCheck={false}
-              value={entry.target_ip} placeholder="输入私有 IPv4 地址" aria-invalid={!!error}
+              value={entry.target_ip} placeholder="例如 192.168.1.10" aria-invalid={!!error}
               aria-describedby={error ? 'target-error' : 'target-address-help'+(entry.target_ip || dynamic?' target-help':'')}
               onChange={e=>setEntry({...entry,target_ip:e.target.value.trim()})} />
             {error && <FieldError id="target-error">{error}</FieldError>}

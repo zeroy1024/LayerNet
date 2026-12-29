@@ -79,10 +79,9 @@ export function ReceiveEditor({scope,node,onTarget,onClose}:PolicyEditorProps) {
   const next = node ? effectiveSettings(draft,node.id).advanced : draft.defaults.advanced
   const before = (initialMode==='inherit' ? '继承网络默认 · ':'')+summary(policy,current)
   const after = (mode==='inherit' ? '继承网络默认 · ':'')+summary(draft,next)
-  const paused = mode==='selected' && active.length+missing.length<ids.length
+  const paused = mode==='selected' && active.length + missing.length < ids.length
   const removed = (mode!=='selected' && !!(own?.routes?.length || own?.route_ids?.length)) ||
     (!excluding && !!own?.excluded_route_ids?.length)
-  const vpn = policy.vpn_networks?.filter(n=>n.enabled) ?? []
 
   return <Publish scope={scope} title="子网路由 · 策略设置" subject={node?nodeLabel(node):'网络默认'} draft={draft} description=""
     facts={[['当前接收',before],['变更后',after]]}
@@ -109,7 +108,7 @@ export function ReceiveEditor({scope,node,onTarget,onClose}:PolicyEditorProps) {
         <FieldLegend>{excluding?'选择排除的子网路由':'选择接收的子网路由'} · {ids.length}</FieldLegend>
         {routes.length>8 && <InputGroup>
           <InputGroupAddon align="inline-start"><Search/></InputGroupAddon>
-          <InputGroupInput aria-label="筛选子网路由" type="search" placeholder="搜索路由名称或网段"
+          <InputGroupInput aria-label="筛选子网路由" type="search" placeholder="路由名称或网段"
             value={search} onChange={e=>setSearch(e.target.value)}/>
         </InputGroup>}
         <ScrollArea className="route-selection">
@@ -135,7 +134,7 @@ export function ReceiveEditor({scope,node,onTarget,onClose}:PolicyEditorProps) {
           <Field className="pt-3" data-invalid={!!invalid || !!duplicate || extras.length!==new Set(extras).size}>
             <HelpLabel htmlFor={id+'-extra'} label="额外网段" descriptionId={id+'-extra-note'}
               help="每行一个 IPv4 网段。手填网段不随子网映射或启停变化。"/>
-            <Textarea id={id+'-extra'} value={text} onChange={e=>setText(e.target.value)} placeholder="172.28.64.0/24"
+            <Textarea id={id+'-extra'} value={text} onChange={e=>setText(e.target.value)} placeholder="例如 172.28.64.0/24"
               aria-describedby={id+'-extra-note'+(error?' '+id+'-error':'')}/>
           </Field>
         </CollapsibleContent>
@@ -143,7 +142,6 @@ export function ReceiveEditor({scope,node,onTarget,onClose}:PolicyEditorProps) {
       {error && <FieldError id={id+'-error'}>{error}</FieldError>}
     </> : null}
     {removed && changed && <p className="notice">将清除先前单独设置的接收列表、排除项或额外网段。</p>}
-    {!!vpn.length && <p className="hint">系统维护的 VPN 回程路由 · {vpn.map(n=>n.name+' '+n.cidr).join('、')}</p>}
     {current?.no_tun && <p className="notice">此节点未启用 TUN，系统不会安装子网路由。</p>}
   </Publish>
 }

@@ -53,14 +53,14 @@ function PortalFields({scope,value,change}:{scope:Scope;value:Portal;change:(por
   const endpoint=endpointError(value.endpoint)
   return <>
     <Field><FieldLabel><span>网关名称</span>
-      <Input value={value.name} required pattern=".*\S.*" maxLength={48}
+      <Input value={value.name} placeholder="例如 办公室网关" required pattern=".*\S.*" maxLength={48}
         onChange={event=>change({...value,name:event.target.value})}/>
     </FieldLabel></Field>
     <PortField label="UDP 监听端口" value={value.listen_port} change={listen_port=>change({...value,listen_port})}/>
     <Field data-invalid={!!endpoint}>
       <HelpLabel htmlFor={id} label="外部接入地址（可选）" descriptionId={id+'-help'}
         help="下载设备配置时需要可达的域名或 IP 与端口。"/>
-      <Input id={id} maxLength={260} value={value.endpoint??''} placeholder="vpn.example.org:51820"
+      <Input id={id} maxLength={260} value={value.endpoint??''} placeholder="例如 vpn.example.org:51820"
           aria-invalid={!!endpoint} aria-describedby={id+'-help'+(endpoint?' '+id+'-error':'')}
           onChange={event=>change({...value,endpoint:event.target.value.trim() || undefined})}/>
       {endpoint && <FieldError id={id+'-error'}>{endpoint}</FieldError>}

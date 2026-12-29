@@ -24,7 +24,6 @@ export const navigation:Group[] = [
     {view:'connections',section:'topology',title:'网络拓扑'},
     {view:'connections',section:'matrix',title:'链路矩阵'},
     {view:'connections',section:'path',title:'路径分析'},
-    {view:'connections',section:'traffic',title:'节点流量'},
   ]},
   {label:'路由',icon:Route,divider:true,pages:[
     {view:'routes',title:'子网路由'},

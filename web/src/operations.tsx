@@ -13,6 +13,7 @@ import type {Advanced,Policy,Preview,Settings} from './policy'
 import {advancedErrors,advancedName,advancedText,options} from './components/config-options'
 import {addressListError, allowsPorts, entryError, objectIdOf, portsError, protocolsError, resolveObjects, ruleProtocols, transport} from './lib/firewall'
 import {dnsKinds} from './lib/network-options'
+import {networkHints} from './lib/network-fields'
 import {portalLimit, vpnBindings, vpnDeviceLimit, vpnNetworkLimit} from './lib/vpn'
 import {derpLimit,normalizeDerpUrl,regionError} from './lib/derp'
 import {
@@ -294,7 +295,7 @@ function Activity({network,refresh,section,eventFilter='events',onEventFilter,sh
       </ToggleGroup>}
       {(search || count>0) && <InputGroup className="resource-search">
         <InputGroupAddon align="inline-start"><Search aria-hidden/></InputGroupAddon>
-        <InputGroupInput aria-label={'搜索'+title} placeholder={versions?'搜索版本或变更':'搜索节点、IP 或详情'}
+        <InputGroupInput aria-label={'搜索'+title} placeholder={versions?'版本或变更':'节点、IP 或详情'}
           value={search} onChange={e=>setSearch(e.target.value)}/>
         {search && <InputGroupAddon align="inline-end"><InputGroupButton size="icon-sm" aria-label="清除搜索" onClick={()=>setSearch('')}><X/></InputGroupButton></InputGroupAddon>}
       </InputGroup>}
@@ -594,7 +595,7 @@ function ImportPage({importSession}:Pick<Props,'importSession'>){
       <div className="ln-edit">
         <Field>
           <FieldLabel><span>新网络名称</span>
-            <Input value={draft.name} disabled={busy} required aria-invalid={invalidName}
+            <Input value={draft.name} placeholder={networkHints.name} disabled={busy} required aria-invalid={invalidName}
               aria-describedby={invalidName?'import-name-error':undefined}
               onChange={e=>{setError('');setDraft({...draft,name:e.target.value})}}/>
           </FieldLabel>

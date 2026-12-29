@@ -249,10 +249,7 @@ export function NodeDetail({coordinator,network,node,showDetail,open,openResourc
           <div className="help-caption"><h3>连接与流量</h3>
             {showGateway && !limited && <HelpTip label="连接与流量">Gateway 用于交换打洞信令。实际直连和中继状态以拓扑为准。</HelpTip>}
           </div>
-          {!waiting && <div className="flex flex-wrap gap-2">
-            <Button variant="link" onClick={()=>openResource('connections',network.id,node.id)}>查看拓扑</Button>
-            <Button variant="link" onClick={()=>openResource('connections',network.id,node.id,'traffic')}>查看流量</Button>
-          </div>}
+          {!waiting && <Button variant="link" onClick={()=>openResource('connections',network.id,node.id,'topology')}>查看拓扑与流量</Button>}
         </div>
         {stats && report ? <dl>
           {showGateway && <div><dt>Gateway</dt>
@@ -265,7 +262,7 @@ export function NodeDetail({coordinator,network,node,showDetail,open,openResourc
           <div><dt>累计发送</dt><dd className="status blue"><ArrowUp/>{bytes(stats.tx_bytes)}</dd></div>
           <div><dt>累计接收</dt><dd className="status green"><ArrowDown/>{bytes(stats.rx_bytes)}</dd></div>
         </dl> : <p className="hint mt-3">{node.revoked ? '重新授权并接入后可查看实时流量。' : waiting ? '等待客户端接入。管理地址遗失时可轮换凭据。'
-          : !node.online ? '节点已离线，可在节点流量中查看历史采样。'
+          : !node.online ? '节点已离线，仍可查看历史流量。'
           : '暂未获取到节点的连接和流量数据。'}</p>}
         {showGateway && policy && !limited && punchDisabled(policy,node.id) &&
           <p className="hint">此节点的 UDP 和 TCP 打洞均已关闭。</p>}

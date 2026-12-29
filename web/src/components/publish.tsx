@@ -14,6 +14,7 @@ import {
 import {AffectedNodes, ReviewFields, ReviewWarnings, type ReviewFact} from './review'
 import {ConfirmAction} from './confirm-action'
 import {useDraftOverlay} from './draft-guard'
+import {portLimits} from '@/lib/network-fields'
 import {preventRepeat, useReviewStep} from '@/lib/use-review-step'
 
 export interface Scope {
@@ -119,7 +120,7 @@ export function PortField({label, value, change}: {label:string; value:number; c
   const id = useId()
   const [invalid, setInvalid] = useState(false)
   return <Field data-invalid={invalid}><FieldLabel><span>{label}</span>
-    <Input type="number" required min={1} max={65535} step={1}
+    <Input {...portLimits}
       aria-invalid={invalid} aria-describedby={invalid ? id : undefined} onInvalid={()=>setInvalid(true)}
       value={value || ''} onChange={e=>{
         if (invalid) setInvalid(!e.target.validity.valid)

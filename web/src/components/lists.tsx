@@ -202,7 +202,7 @@ export interface NodesProps {
   rotate: (node:NetworkNode) => void
   revoke?: (node:NetworkNode) => void
   onSuccess: (text:string) => void
-  openResource: (view:'routes'|'services'|'firewall'|'vpn'|'connections', networkId:string, nodeId:string, section?:'traffic'|'receive'|'exit'|'consumers'|'socks5')=>void
+  openResource: (view:'routes'|'services'|'firewall'|'vpn'|'connections', networkId:string, nodeId:string, section?:'topology'|'receive'|'exit'|'consumers'|'socks5')=>void
 }
 
 const statuses = {

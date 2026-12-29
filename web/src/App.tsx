@@ -66,6 +66,11 @@ type PolicyView = 'routes' | 'services' | 'firewall' | 'vpn' | 'network'
 
 const pageViewport = () => document.getElementById('page-viewport')
 
+// Switching the focused node should keep Back pointed at the page we came from.
+function replaceTopologyFocus(network:string,focus?:string) {
+  void router.navigate({to:'/',replace:true,search:{view:'connections',network,section:'topology',focus:focus||undefined}})
+}
+
 function PolicyPage({network, coordinator, view, configure, onSuccess, enroll, overviewError, overviewFetching, retryOverview,
   section, openSection, openPath, focus, clearFocus, portal, openPortal, showDetail, vpnNetwork, openVpnNetwork, openGateways}:{
   openPath:(from:string,to:string)=>void
@@ -130,7 +135,8 @@ function PolicyPage({network, coordinator, view, configure, onSuccess, enroll, o
       </div>}
       {telemetry.error && showStats && <Alert variant="destructive"><CircleAlert/><AlertDescription>无法读取运行统计。{message(telemetry.error)}</AlertDescription></Alert>}
       {view === 'network' && <SettingsPage showDetail={showDetail} scope={scope} coordinator={coordinator} configure={configure} section={section} openSection={openSection}/>}
-      {(view === 'routes' || view === 'services') && <Forwarding scope={scope} kind={view} section={section} openSection={openSection} openPath={openPath}/>}
+      {(view === 'routes' || view === 'services') && <Forwarding scope={scope} kind={view} section={section}
+        openSection={openSection} openPath={openPath} openVpnNetwork={openVpnNetwork}/>}
       {view === 'firewall' && <Firewall scope={scope} section={section} openSection={openSection}/>}
       {view === 'vpn' && <Vpn key={vpnNetwork ? 'network-'+vpnNetwork : portal ?? section} scope={scope}
         selected={portal} section={section} openNode={id=>showDetail(id,'vpn')} openPortal={openPortal} openGateways={openGateways} networkId={vpnNetwork} openNetwork={openVpnNetwork}/>}
@@ -191,6 +197,12 @@ function Workspace() {
   const {group,page} = locationFor(view,search.vpn_network ? undefined : search.portal ? 'gateways' : search.section)
   const section = view==='routes' && (search.section==='receive'||search.section==='manual') ? 'receive'
     : view==='routes' && search.section==='consumers' ? 'consumers' : page.section ?? ''
+  // Legacy traffic links without a focus used to show the first online node.
+  const legacyNetwork=view==='connections' && search.section==='traffic' ? network : undefined
+  const connectionFocus=search.focus ?? legacyNetwork?.nodes.find(n=>n.online)?.id ?? legacyNetwork?.nodes[0]?.id
+  useEffect(()=>{
+    if (legacyNetwork) replaceTopologyFocus(legacyNetwork.id,connectionFocus)
+  },[legacyNetwork,connectionFocus])
   const coordinator = overview.data?.coordinator
   const go = (next:View, id = network?.id ?? '', panel?:string, focus?:string, peer?:string) =>
     void router.navigate({to:'/',search:{view:next,network:id,section:panel,focus,peer}})
@@ -384,7 +396,8 @@ function Workspace() {
                   configure={id=>configure(network.id,id)} enroll={()=>setModal({kind:'enroll',network})}/>}
               {network && view==='connections' && <Connections network={network} inspect={showDetail} configure={id=>configure(network.id,id)}
                 openResource={(kind,id)=>kind==='vpn'?openVpnNetwork(id):go('routes',network.id,undefined,id)}
-                initialNode={search.focus} initialPeer={search.peer} section={section} openPath={openPath} selectTraffic={id=>go('connections',network.id,'traffic',id)}/>}
+                initialNode={connectionFocus} initialPeer={search.peer} section={section} openPath={openPath}
+                selectNode={id=>replaceTopologyFocus(network.id,id)}/>}
               {((view==='activity' && network)||view==='import'||view==='system') &&
                 <Operations key={view==='activity' ? view + network?.id : view} view={view} network={network}
                   section={section}

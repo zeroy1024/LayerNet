@@ -4,6 +4,15 @@
 .policy-list button.row-label { text-align: left; height: auto; }
 .policy-list button.row-label > span { min-width: 0; }
 .policy-list .policy-warning { color: var(--orange); }
+.vpn-route-name { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s1) var(--s2); }
+.vpn-route-name .tag { flex: none; cursor: help; }
+.vpn-route-name .tag:focus-visible { outline: 2px solid var(--ring); outline-offset: var(--s1); }
+@media (min-width: 961px) and (max-width: 1200px) {
+  .vpn-route-name .resource-name { max-width: 8rem; }
+}
+@media (max-width: 960px) {
+  .vpn-route-name .resource-name { white-space: nowrap; }
+}
 .vpn-trail {
   display: flex; align-items: center; flex-wrap: wrap; gap: var(--s2) var(--s4);
   margin-bottom: var(--s3); color: var(--sub);

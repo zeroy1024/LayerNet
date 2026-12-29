@@ -80,7 +80,7 @@ export function DerpPage({scope,openSecurity}:{scope:Scope;openSecurity?:()=>voi
     </SettingsGroup>
     {!!endpoints.length && <SettingsGroup title="中继地址"
       count={query.trim()?rows.length+' / '+endpoints.length+' 个':selected+' 个启用 · 共 '+endpoints.length+' 个'}
-      actions={<SettingsSearch label="搜索中继地址" placeholder="搜索地址或地区" value={query} onChange={setQuery}/>}>
+      actions={<SettingsSearch label="搜索中继地址" placeholder="地址或地区" value={query} onChange={setQuery}/>}>
       {full && <p className="notice">已达到 {derpLimit} 个地址上限。移除已有地址后可继续添加。</p>}
       {rows.length?<div className="table-wrap">
         <Table aria-label="DERP 中继地址">

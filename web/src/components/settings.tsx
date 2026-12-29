@@ -1,5 +1,5 @@
 import {TableAction} from '@/components/table-action'
-import { addressNumber, addressUsage, mtuError, mtuLimits, nameError, networkPool, occupiedAddresses } from '@/lib/network-fields'
+import { addressNumber, addressUsage, mtuError, mtuLimits, nameError, networkHints, networkPool, occupiedAddresses, portLimits } from '@/lib/network-fields'
 import { api, message, type Configuration, type Coordinator, type Network, type NetworkNode } from '../api'
 import { gatewaySummary } from '@/lib/gateway'
 import { nodeInfo } from '@/lib/node-info'
@@ -106,7 +106,7 @@ function AllocationSection({scope}:{scope:Scope}){
     </SettingsGroup>}
     <SettingsGroup title="地址占用"
       count={<>{needle?filtered.length+' / '+assignments.length:assignments.length} 个{occupied.size>usage.used && !needle?' · 池外 '+(occupied.size-usage.used)+' 个':''}</>}
-      actions={!!assignments.length && <SettingsSearch label="搜索地址占用" placeholder="搜索名称或虚拟 IP" value={search} onChange={setSearch}/>}>
+      actions={!!assignments.length && <SettingsSearch label="搜索地址占用" placeholder="名称或虚拟 IP" value={search} onChange={setSearch}/>}>
       {filtered.length ? <div className="table-wrap">
         <Table aria-label="地址占用">
           <TableHeader><TableRow><TableHead>{dynamic?'预留 IPv4':'虚拟 IP'}</TableHead><TableHead>使用者</TableHead><TableHead>{dynamic?'实际 IPv4':'类型 / 网关'}</TableHead><TableHead>地址位置</TableHead></TableRow></TableHeader>
@@ -138,11 +138,13 @@ function AllocationSection({scope}:{scope:Scope}){
       </div>
       <Label className="flex items-center gap-2"><Checkbox checked={edit.automatic} onCheckedChange={automatic=>change({...edit,automatic})}/>自动分配新节点地址</Label>
       <Field data-invalid={!!startError}><FieldLabel><span>起始地址</span>
-        <Input required value={edit.start} aria-invalid={!!startError} aria-describedby={startError?'pool-start-error':'pool-policy pool-help'}
+        <Input required value={edit.start} placeholder={'最小 '+limits.start}
+          aria-invalid={!!startError} aria-describedby={startError?'pool-start-error':'pool-policy pool-help'}
           onChange={e=>change({...edit,start:e.target.value.trim()})}/></FieldLabel>
         {startError && <FieldError id="pool-start-error">{startError}</FieldError>}</Field>
       <Field data-invalid={!!endError}><FieldLabel><span>结束地址</span>
-        <Input required value={edit.end} aria-invalid={!!endError} aria-describedby={endError?'pool-end-error':'pool-policy pool-help'}
+        <Input required value={edit.end} placeholder={'最大 '+limits.end}
+          aria-invalid={!!endError} aria-describedby={endError?'pool-end-error':'pool-policy pool-help'}
           onChange={e=>change({...edit,end:e.target.value.trim()})}/></FieldLabel>
         {endError && <FieldError id="pool-end-error">{endError}</FieldError>}
         <FieldDescription id="pool-help">可用范围 {limits.start} – {limits.end}</FieldDescription></Field>
@@ -333,7 +335,7 @@ function NetworkGeneral({scope, configure}: {scope:Scope; configure:(id?:string)
       <SettingsGroup title="基础信息">
         <Field className="settings-row" data-invalid={checked && !!invalidName}>
           <FieldLabel htmlFor={id+'-name'}>网络名称</FieldLabel>
-          <Input id={id+'-name'} name="name" value={name} maxLength={48} required spellCheck={false} disabled={locked}
+          <Input id={id+'-name'} name="name" value={name} placeholder={networkHints.name} maxLength={48} required spellCheck={false} disabled={locked}
             aria-invalid={checked && !!invalidName}
             aria-describedby={checked && invalidName ? id+'-name-error' : undefined}
             onChange={e=>patch({name:e.target.value})}/>
@@ -342,7 +344,7 @@ function NetworkGeneral({scope, configure}: {scope:Scope; configure:(id?:string)
         <Field className="settings-row" data-invalid={checked && !!invalidRange}>
           <HelpLabel htmlFor={id+'-cidr'} label="IPv4 地址范围" descriptionId={id+'-range'}
             help="使用前缀为 /16 至 /30 的私有网段。调整范围时须保留已分配地址，不能与独立 VPN 地址池重叠。"/>
-          <Input id={id+'-cidr'} name="cidr" value={cidr} required spellCheck={false} disabled={locked}
+          <Input id={id+'-cidr'} name="cidr" value={cidr} placeholder={networkHints.cidr} required spellCheck={false} disabled={locked}
             aria-invalid={checked && !!invalidRange}
             aria-describedby={id+'-range'+(checked && invalidRange ? ' '+id+'-range-error' : '')}
             onChange={e=>patch({cidr:e.target.value})}/>
@@ -351,7 +353,7 @@ function NetworkGeneral({scope, configure}: {scope:Scope; configure:(id?:string)
         <Field className="settings-row" data-invalid={checked && invalidMtu}>
           <HelpLabel htmlFor={id+'-mtu-input'} label="默认 MTU（字节）" descriptionId={id+'-mtu'}
             help={'范围 '+mtuLimits.min+' 至 '+mtuLimits.max+' 字节。新节点和继承默认值的节点使用此设置。'}/>
-          <Input id={id+'-mtu-input'} name="mtu" value={mtuText} {...mtuLimits} required disabled={locked}
+          <Input id={id+'-mtu-input'} name="mtu" value={mtuText} {...mtuLimits} disabled={locked}
             aria-invalid={checked && invalidMtu}
             aria-describedby={id+'-mtu'+(mtuOverrides.length?' '+id+'-overrides':'')+(checked && invalidMtu ? ' '+id+'-mtu-error' : '')}
             onChange={e=>patch({mtu:e.target.value})}/>
@@ -471,7 +473,7 @@ function NetworkMesh({scope, coordinator, configure, openSection}: {
         <Field className="settings-row" data-invalid={listenError}>
           <HelpLabel htmlFor={id+'-port'} label="组网监听端口" descriptionId={id+'-protocols'}
             help="同时监听 TCP 和 UDP。单独设置监听地址的节点不使用此端口。"/>
-          <Input id={id+'-port'} name="listen" type="number" min={1} max={65535} step={1} required value={listenText}
+          <Input id={id+'-port'} name="listen" {...portLimits} value={listenText}
             disabled={locked} onChange={e=>patch({listen:e.target.value})}
             aria-invalid={listenError} aria-describedby={id+'-protocols'+(policy.defaults.advanced?.listener_urls!==undefined?' '+id+'-listen':'')+(listenError?' '+id+'-listen-error':'')}/>
           {policy.defaults.advanced?.listener_urls!==undefined && <FieldDescription id={id+'-listen'}>
@@ -543,7 +545,7 @@ function NetworkEngine({scope, configure}: {scope:Scope; configure:(id?:string)=
 
   return <>
     <Header title="引擎默认" count={advancedOptions.length} help="未自定义的参数沿用 EasyTier 客户端默认值。节点独立配置优先。">
-      <SettingsSearch label="搜索引擎参数" placeholder="搜索参数或分组" value={query} onChange={setQuery}/>
+      <SettingsSearch label="搜索引擎参数" placeholder="参数名称或分组" value={query} onChange={setQuery}/>
     </Header>
 
     {stale && <Alert variant="destructive" className="mb-4"><CircleAlert/><AlertDescription>

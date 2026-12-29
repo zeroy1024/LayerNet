@@ -228,7 +228,7 @@ export function FirewallObjects({scope, openSection}: {scope: Scope; openSection
       <Field data-invalid={nameDuplicate}>
         <FieldLabel><span>对象名称</span>
           <Input value={editor.name} required pattern=".*\S.*" maxLength={48}
-            placeholder="例如：HomeA 内网、常用个人设备"
+            placeholder="例如 办公室内网"
             aria-invalid={nameDuplicate}
             onChange={e => setEditor({...editor, name: e.target.value})}/>
         </FieldLabel>
@@ -277,7 +277,7 @@ export function FirewallObjects({scope, openSection}: {scope: Scope; openSection
           onValueChange={item => { if (item) setEditor({...editor, children: [...editor.children, item.id]}) }}>
           <ComboboxTrigger id={childrenId} render={<Button variant="outline"/>}><Plus/>添加嵌套子对象</ComboboxTrigger>
           <ComboboxContent>
-            <ComboboxInput showTrigger={false} aria-label="查找可嵌套的对象" placeholder="输入对象名称"/>
+            <ComboboxInput showTrigger={false} aria-label="查找可嵌套的对象" placeholder="搜索对象名称"/>
             <ComboboxEmpty>没有可嵌套的对象</ComboboxEmpty>
             <ComboboxList>{(item: AddressObject) => <ComboboxItem key={item.id} value={item}>
               <span className="min-w-0 wrap-anywhere">{item.name}

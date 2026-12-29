@@ -325,13 +325,13 @@ async function review(page, origin, width, height, touch) {
         await main.getByRole('table',{name:'全部网络'}).waitFor()
       }
       if (view === 'connections') {
-        for (const mode of ['链路矩阵','路径分析','节点流量','网络拓扑']) {
+        assert.equal(await page.getByRole('tab',{name:'节点流量'}).count(),0)
+        for (const mode of ['链路矩阵','路径分析','网络拓扑']) {
           step = width + 'px · ' + theme + ' · ' + mode
           await selectTab(mode)
-          assert.equal(await main.getByRole('combobox',{name:'流量节点'}).count(),Number(mode==='节点流量'))
           if (mode === '链路矩阵') await main.getByRole('table',{name:mode}).waitFor()
           if (mode === '路径分析') await main.getByRole('heading',{name:/的路由表/}).waitFor()
-          if (mode === '节点流量') assert.equal(await main.locator('.ln-canvas').count(),0)
+          if (mode === '网络拓扑') await main.getByRole('combobox',{name:'拓扑节点'}).waitFor()
         }
       }
       if (view==='network') {

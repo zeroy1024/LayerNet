@@ -149,7 +149,7 @@ export function NetworkOverview({network,go,enroll,openPath}:OverviewProps) {
         !activity.data.events.length ? <p className="hint">暂无网络事件</p> :
           <ActivityTimeline events={activity.data.events} nodes={nodes}/>}
       </section>
-      <OverviewTraffic network={network} gatewayIds={gatewayIds} telemetry={readings} onNode={node=>go('connections',id,'traffic',node)}/>
+      <OverviewTraffic network={network} gatewayIds={gatewayIds} telemetry={readings} onNode={node=>go('connections',id,'topology',node)}/>
     </div>
   </>
 }

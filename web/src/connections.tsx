@@ -36,7 +36,7 @@ type Peer = Stats['peers'][number]
 type Observation = Telemetry['nodes'][number]
 
 type Reading = Map<string,Observation>
-const views = ['topology','matrix','path','traffic'] as const
+const views = ['topology','matrix','path'] as const
 const metrics = ['延迟','丢包','协议'] as const
 type Metric = (typeof metrics)[number]
 const missing = '—'
@@ -73,7 +73,7 @@ function useLayer(name:string) {
 
 function Graph({network, telemetry, selected, select, compact, inspect, configure, openPath, resources, owners, openResource}:{
   resources:TopologyResource[]; owners:Set<string>; openResource:OpenResource
-  network:Network; telemetry:Telemetry; selected?:NetworkNode; select:(id:string)=>void; compact:boolean
+  network:Network; telemetry?:Telemetry; selected?:NetworkNode; select:(id:string)=>void; compact:boolean
   inspect:(id:string)=>void; configure:(id:string)=>void; openPath:OpenPath
 }) {
   const {nodes} = network
@@ -112,7 +112,10 @@ function Graph({network, telemetry, selected, select, compact, inspect, configur
   const inspector = useRef<HTMLElement>(null)
   useEffect(()=>{
     if (inspector.current) inspector.current.scrollTop=0
-    if (choice && window.matchMedia('(max-width: 960px)').matches) inspector.current?.scrollIntoView({block:'nearest'})
+    if ((!selected?.id && !choice) || !window.matchMedia('(max-width: 960px)').matches) return
+    // On narrow screens the inspector follows the map. Wait for the page scroll reset.
+    const frame=requestAnimationFrame(()=>inspector.current?.scrollIntoView({block:'start'}))
+    return ()=>cancelAnimationFrame(frame)
   },[selected?.id,choice])
   const [flow,setFlow] = useState<ReactFlowInstance<MapPoint|ResourcePoint>>()
   const [zoom,setZoom] = useState(1)
@@ -140,7 +143,7 @@ function Graph({network, telemetry, selected, select, compact, inspect, configur
   const {edges,direct,relay}=useMemo(()=>connectivity(nodes,telemetry),[nodes,telemetry])
   const {peers,dialog,flowProps,motionControl,motionLayer}=useTopology(nodes,edges,openPath,
     {focus:active?.id,dim:!!details,layout:compact || !delay.visible?undefined:[...layout,...leaves]})
-  const observation = telemetry.nodes.find(n=>n.online && n.id===selected?.id)
+  const observation = telemetry?.nodes.find(n=>n.online && n.id===selected?.id)
   const stats = observation?.stats
   const channels = stats?.peers.filter(directChannel)
   const derpRoutes = stats?.routes.filter(route=>route.via_derp).length ?? 0
@@ -196,22 +199,46 @@ function Graph({network, telemetry, selected, select, compact, inspect, configur
           {motionControl}
         </Panel>
       </ReactFlow>
-      <span className="ln-legend">{edges.length ? direct+' 对直连'+(relay?' · '+relay+' 对中继':'') : '尚无已上报的节点间链路'}</span>
+      {telemetry && <span className="ln-legend">{edges.length ? direct+' 对直连'+(relay?' · '+relay+' 对中继':'') : '尚无已上报的节点间链路'}</span>}
       {dialog}
     </div>
     <ScrollArea viewport={<aside className="ln-inspector" ref={inspector} aria-label="拓扑节点信息"/>}>
-      {compact && <Combobox {...nodeChoices(nodes,selected?.id)} onValueChange={item=>{if (item) focus(item.id)}}>
-        <ComboboxTrigger render={<Button variant="outline"/>} aria-label="拓扑节点" aria-description={selected && nodeLabel(selected)}>
-          <span className="min-w-0 truncate"><ComboboxValue placeholder="选择节点聚焦">{selected?.name}</ComboboxValue></span>
-        </ComboboxTrigger>
-        <ComboboxContent>
-          <ComboboxInput showTrigger={false} aria-label="搜索拓扑节点" placeholder="搜索名称或虚拟 IP"/>
-          <ComboboxEmpty>没有匹配的节点</ComboboxEmpty>
-          <ComboboxList>{(n:NetworkNode)=>
-            <ComboboxItem key={n.id} value={n}><span className="min-w-0 wrap-anywhere">{nodeLabel(n)}</span></ComboboxItem>}
-          </ComboboxList>
-        </ComboboxContent>
-      </Combobox>}
+      {!details && <header className="ln-node-summary" data-selected={!!selected}>
+        <div className="ln-node-identity">
+          {selected && <span className="avatar" data-gateway={gateway} aria-hidden>
+            {gateway ? <ArrowRightLeft/> : <Hexagon/>}
+          </span>}
+          <div className="min-w-0">
+            <div className="ln-node-title">
+              <h3 aria-label={selected?.name??'选择节点'}>
+                <Combobox {...nodeChoices(nodes,selected?.id)} onValueChange={item=>{if (item) focus(item.id)}}>
+                  <ComboboxTrigger render={<Button variant="outline"/>} aria-label="拓扑节点" aria-description={selected && nodeLabel(selected)}>
+                    <span className="min-w-0 wrap-anywhere whitespace-normal text-left"><ComboboxValue placeholder="搜索或选择节点">{selected?.name}</ComboboxValue></span>
+                  </ComboboxTrigger>
+                  <ComboboxContent className="ln-node-menu">
+                    <ComboboxInput showTrigger={false} aria-label="搜索拓扑节点" placeholder="搜索名称或虚拟 IP"/>
+                    <ComboboxEmpty>没有匹配的节点</ComboboxEmpty>
+                    <ComboboxList>{(n:NetworkNode)=>
+                      <ComboboxItem key={n.id} value={n}><span className="min-w-0 wrap-anywhere">{nodeLabel(n)}</span></ComboboxItem>}
+                    </ComboboxList>
+                  </ComboboxContent>
+                </Combobox>
+              </h3>
+              {role && <small>{role}</small>}
+            </div>
+            {selected && <span className="mono">{network.client_dhcp?'DHCP · ':selected.state==='waiting'?'预留地址 ':''}{selected.ip}</span>}
+          </div>
+          {selected && <ClearFocus onClick={()=>select('')}/>}
+        </div>
+        {selected && <div className="ln-node-controls">
+          <div className="ln-node-state">
+            {!selected.revoked && (selected.online || selected.observing) &&
+              <span className="status"><Circle className={selected.online?'dot green':'dot muted'} aria-hidden/>{selected.online?'在线':'未连接'}</span>}
+            <State node={selected}/>
+          </div>
+          <div className="focus-actions"><FocusLinks node={selected} inspect={inspect} edit={configure}/></div>
+        </div>}
+      </header>}
       {details ? <ResourceDetails branch={details} nodes={nodes} choose={choose} focus={focus}
         clear={()=>setChoice(undefined)} open={openResource}/> : !selected ? <>
         <div className="ln-peers">
@@ -224,29 +251,7 @@ function Graph({network, telemetry, selected, select, compact, inspect, configur
         </div>
         <ResourceList items={visible} choose={choose}/>
       </> : <>
-        <header className="ln-node-summary">
-          <div className="ln-node-identity">
-            <span className="avatar" data-gateway={gateway} aria-hidden>
-              {gateway ? <ArrowRightLeft/> : <Hexagon/>}
-            </span>
-            <div className="min-w-0">
-              <div className="ln-node-title">
-                <h3>{selected.name}</h3>
-                {role && <small>{role}</small>}
-              </div>
-              <span className="mono">{network.client_dhcp?'DHCP · ':selected.state==='waiting'?'预留地址 ':''}{selected.ip}</span>
-            </div>
-            <ClearFocus onClick={()=>select('')}/>
-          </div>
-          <div className="ln-node-controls">
-            <div className="ln-node-state">
-              {!selected.revoked && (selected.online || selected.observing) &&
-                <span className="status"><Circle className={selected.online?'dot green':'dot muted'} aria-hidden/>{selected.online?'在线':'未连接'}</span>}
-              <State node={selected}/>
-            </div>
-            <div className="focus-actions"><FocusLinks node={selected} inspect={inspect} edit={configure}/></div>
-          </div>
-        </header>
+        <NodeTraffic network={network} node={selected}/>
         <PeerLinks peers={peers} nodes={nodes}/>
         <ResourceList items={visible.filter(item=>item.gateways.includes(selected.id))} choose={choose}/>
         <section className="ln-node-report">
@@ -265,8 +270,8 @@ function Graph({network, telemetry, selected, select, compact, inspect, configur
             </dd></div>}
             <div><dt>路由表项</dt><dd>{stats?.routes.length ?? missing}</dd></div>
             <div><dt>累计收发</dt><dd className="ln-totals">
-              <span className="status green"><ArrowDown/><span className="sr-only">接收</span>{bytes(stats?.rx_bytes)}</span>
               <span className="status blue"><ArrowUp/><span className="sr-only">发送</span>{bytes(stats?.tx_bytes)}</span>
+              <span className="status green"><ArrowDown/><span className="sr-only">接收</span>{bytes(stats?.rx_bytes)}</span>
             </dd></div>
             <div><dt>最近采集</dt><dd>{observation?.updated_at ? new Date(observation.updated_at*1000).toLocaleTimeString() : missing}</dd></div>
           </dl>
@@ -486,9 +491,7 @@ function PathView({network, readings, source, target, inspect}:{
   </>
 }
 
-function Traffic({network,node,select,inspect}:{
-  network:Network; node:NetworkNode; select:(id:string)=>void; inspect:(id:string)=>void
-}) {
+function NodeTraffic({network,node}:{network:Network; node:NetworkNode}) {
   const samples = useSamples(network,node.id)
   const [minute,setMinute]=useState(()=>Math.floor(serverNowMs()/60_000))
   useEffect(()=>{
@@ -502,7 +505,7 @@ function Traffic({network,node,select,inspect}:{
   const start=points.findIndex(p=>total(p)!=null)
   const span=start<0 ? 0 : points.length-start
   const period=range || Object.keys(periods).find(k=>Number(k)>=span) || '1440'
-  const slice=points.slice(-Number(period))
+  const slice=useMemo(()=>points.slice(-Number(period)),[points,period])
   const sum:Duplex={rx:null,tx:null}
   let coverage=0
   for (const point of slice) {
@@ -510,41 +513,22 @@ function Traffic({network,node,select,inspect}:{
     add(sum,point)
     coverage++
   }
-  return <section className="ln-traffic">
-    <div className="feature-head">
-      <div>
-        <div className="help-caption"><h2>收发流量 <small>{node.ip}</small></h2>
-          <HelpTip label="收发流量">按分钟统计。缺少相邻采样或计数器归零的分钟留空，未计入总量。</HelpTip>
-        </div>
-        <p>{node.online?'在线':'离线'}{coverage>0?' · 采样覆盖 '+coverage+' / '+period+' 分钟':''}</p>
+  return <section className="ln-traffic" aria-label="节点流量">
+    <div className="ln-traffic-head">
+      <div className="help-caption"><h3>节点流量</h3>
+        <HelpTip label="节点流量">图中显示每分钟收发量。缺少相邻采样或计数器归零的分钟留空，未计入区间总量。</HelpTip>
       </div>
-      <div className="feature-actions">
-        <Combobox {...nodeChoices(network.nodes,node.id)} onValueChange={item=>{if (item) select(item.id)}}>
-          <ComboboxTrigger render={<Button variant="outline"/>} aria-label="流量节点" aria-description={nodeLabel(node)}>
-            <span className="min-w-0 truncate"><ComboboxValue>{node.name}</ComboboxValue></span>
-          </ComboboxTrigger>
-          <ComboboxContent>
-            <ComboboxInput showTrigger={false} aria-label="搜索流量节点" placeholder="搜索名称或虚拟 IP"/>
-            <ComboboxEmpty>没有匹配的节点</ComboboxEmpty>
-            <ComboboxList>{(n:NetworkNode)=>
-              <ComboboxItem key={n.id} value={n}><span className="min-w-0 wrap-anywhere">{nodeLabel(n)}</span></ComboboxItem>}
-            </ComboboxList>
-          </ComboboxContent>
-        </Combobox>
-        <Select items={periods} value={period} onValueChange={n=>{if(n)setRange(n)}}>
-          <SelectTrigger aria-label="节点流量时间范围"><SelectValue/></SelectTrigger>
-          <SelectContent align="end">
-            {Object.entries(periods).map(([value,label])=><SelectItem key={value} value={value}>{label}</SelectItem>)}
-          </SelectContent>
-        </Select>
-        <Button variant="link" onClick={()=>inspect(node.id)}>节点详情</Button>
-      </div>
+      <Select items={periods} value={period} onValueChange={n=>{if(n)setRange(n)}}>
+        <SelectTrigger aria-label="节点流量时间范围"><SelectValue/></SelectTrigger>
+        <SelectContent align="end">
+          {Object.entries(periods).map(([value,label])=><SelectItem key={value} value={value}>{label}</SelectItem>)}
+        </SelectContent>
+      </Select>
     </div>
-    <div className="traffic-measures">
-      <span>区间总量 <strong>{bytes(total(sum))}</strong></span>
-      <span className="blue"><ArrowUp/>发送 <strong>{bytes(sum.tx)}</strong></span>
-      <span className="green"><ArrowDown/>接收 <strong>{bytes(sum.rx)}</strong></span>
-    </div>
+    {coverage>0 && <div className="traffic-measures">
+      <span className="status blue"><ArrowUp/>发送 <strong>{bytes(sum.tx)}</strong></span>
+      <span className="status green"><ArrowDown/>接收 <strong>{bytes(sum.rx)}</strong></span>
+    </div>}
     {samples.error && <Alert variant="destructive"><CircleAlert/><AlertDescription>
       {message(samples.error)}{coverage>0 && ' 当前显示上次读取的流量。'}
       <Button variant="link" disabled={samples.isFetching} onClick={()=>void samples.refetch()}>重试</Button>
@@ -557,6 +541,10 @@ function Traffic({network,node,select,inspect}:{
         <span><Activity size="var(--icon-md)"/>{samples.isPaused?'等待网络恢复…':samples.isPending?'正在加载历史流量…':'该时段暂无连续两分钟的采样'}</span>
         {span>0 && <Button variant="link" onClick={()=>setRange('1440')}>查看近 24 小时</Button>}
       </div>}
+    {coverage>0 && <div className="ln-traffic-foot">
+      <span>区间总量 <strong>{bytes(total(sum))}</strong></span>
+      <span>覆盖 {coverage} / {period} 分钟</span>
+    </div>}
   </section>
 }
 
@@ -567,7 +555,7 @@ interface ConnectionProps {
   section:string
   openPath:OpenPath
   openResource:OpenResource
-  selectTraffic?:(id:string)=>void
+  selectNode:(id:string)=>void
   initialPeer?:string
   initialNode?:string
 }
@@ -576,10 +564,10 @@ export function Connections(props:ConnectionProps) {
   return <ConnectionView key={props.network.id} {...props}/>
 }
 
-function ConnectionView({network,section,openPath,openResource,selectTraffic,initialNode,initialPeer,inspect,configure}:ConnectionProps) {
+function ConnectionView({network,section,openPath,openResource,selectNode,initialNode,initialPeer,inspect,configure}:ConnectionProps) {
   const view = views.find(id=>id===section) ?? 'topology'
   const nodes = network.nodes
-  const telemetry = useTelemetry(network,nodes.length>0 && view!=='traffic')
+  const telemetry = useTelemetry(network,nodes.length>0)
   const policy=useQuery({
     queryKey:['policy',network.id,network.revision],queryFn:()=>policyApi.read(network),staleTime:Infinity,
     enabled:view==='topology' && !!nodes.length && (!network.resources || !!network.resources.routes.enabled || !!network.resources.vpn.enabled),
@@ -587,13 +575,6 @@ function ConnectionView({network,section,openPath,openResource,selectTraffic,ini
   const resources=useMemo(()=>policy.data?topologyResources(nodes,policy.data):[],[nodes,policy.data])
   const owners=useMemo(()=>new Set(resources.flatMap(r=>r.gateways)),[resources])
   const [metric,setMetric]=useViewChoice<Metric>('matrix',metrics,'延迟')
-  const [from,setFrom] = useState(initialNode??'')
-  const [traffic,setTraffic]=useState(initialNode??'')
-  useEffect(()=>{
-    if (!initialNode) return
-    setFrom(initialNode)
-    setTraffic(initialNode)
-  },[initialNode])
   const [compact,setCompact] = useState(()=>window.matchMedia('(max-width: 760px)').matches)
   useEffect(()=>{
     const media = window.matchMedia('(max-width: 760px)')
@@ -601,43 +582,44 @@ function ConnectionView({network,section,openPath,openResource,selectTraffic,ini
     media.addEventListener('change',update)
     return ()=>media.removeEventListener('change',update)
   },[])
-  const source = nodes.find(n=>n.id===(view==='path'?initialNode??from:from))??nodes.find(n=>n.online)??nodes[0]
+  const selected = nodes.find(n=>n.id===initialNode)
+  const source = selected??nodes.find(n=>n.online)??nodes[0]
   const target = nodes.find(n=>n.id===initialPeer && n.id!==source?.id)??nodes.find(n=>n.id!==source?.id)
   const readings = useMemo(()=>new Map((telemetry.data?.nodes??[]).filter(n=>n.online && n.stats).map(n=>[n.id,n])),[telemetry.data])
   function panel() {
-    if (view==='traffic' && initialNode && !nodes.some(n=>n.id===initialNode)) {
+    if (view==='topology' && initialNode && !selected) {
       return <Alert variant="destructive"><CircleAlert/><AlertDescription>
-        流量链接中的节点已移除或不属于此网络。
-        {source && selectTraffic && <Button variant="link" onClick={()=>selectTraffic(source.id)}>查看 {source.name} 的流量</Button>}
+        拓扑链接中的节点已移除或不属于此网络。
+        <Button variant="link" onClick={()=>selectNode('')}>返回网络拓扑</Button>
       </AlertDescription></Alert>
     }
     if (!source) return <Empty>
       <EmptyHeader><EmptyMedia variant="icon"><NetworkIcon/></EmptyMedia><EmptyTitle>尚无网络节点</EmptyTitle></EmptyHeader>
       <p>在节点页创建并接入客户端，查看连接和流量。</p>
     </Empty>
-    if (view==='traffic') return <Traffic network={network} node={nodes.find(n=>n.id===(initialNode??traffic))??source}
-      select={id=>{setTraffic(id);selectTraffic?.(id)}} inspect={inspect}/>
     if (view==='path' && ((initialNode && initialNode!==source.id) || (initialPeer && initialPeer!==target?.id))) {
       return <Alert variant="destructive"><CircleAlert/><AlertDescription>
         该路径包含已移除或不属于此网络的节点。
         <Button variant="link" onClick={()=>openPath(nodes[0].id,nodes[1]?.id??'')}>重新选择路径</Button>
       </AlertDescription></Alert>
     }
-    if (telemetry.isPending) return <p className="muted" role="status">{telemetry.isPaused?'等待网络恢复…':'正在读取节点连接状态…'}</p>
+    const loading=telemetry.isPaused?'等待网络恢复…':'正在读取节点连接状态…'
+    if (telemetry.isPending && view!=='topology') return <p className="muted" role="status">{loading}</p>
     return <>
       {telemetry.error && <Alert variant="destructive"><CircleAlert/><AlertDescription>
         {message(telemetry.error)}{telemetry.data && ' 当前显示上次上报的快照。'}
         <Button variant="link" disabled={telemetry.isFetching} onClick={()=>void telemetry.refetch()}>重试</Button>
       </AlertDescription></Alert>}
-      {telemetry.data && view==='topology' && <>
-        <p className="subtle">{nodes.filter(n=>n.online).length} / {nodes.length} 个节点在线 · {readings.size} 个节点已上报</p>
+      {view==='topology' && <>
+        <p className="subtle">{nodes.filter(n=>n.online).length} / {nodes.length} 个节点在线 · {telemetry.data ? readings.size+' 个节点已上报'
+          : telemetry.error?'连接状态不可用':loading}</p>
         {policy.error && <Alert variant="destructive"><CircleAlert/><AlertDescription>
           无法读取拓扑资源。{message(policy.error)}
           <Button variant="link" disabled={policy.isFetching} onClick={()=>void policy.refetch()}>重试</Button>
         </AlertDescription></Alert>}
         <Graph key={String(compact)+nodes.map(n=>n.id+(owners.has(n.id)?'*':'')).join(',')}
           network={network} compact={compact} resources={resources} owners={owners} openResource={openResource}
-          telemetry={telemetry.data} selected={nodes.find(n=>n.id===from)} select={setFrom} inspect={inspect} configure={configure} openPath={openPath}/>
+          telemetry={telemetry.data} selected={selected} select={selectNode} inspect={inspect} configure={configure} openPath={openPath}/>
       </>}
       {telemetry.data && view==='matrix' && <Matrix network={network} readings={readings}
         metric={metric} setMetric={setMetric} inspect={openPath}/>}
