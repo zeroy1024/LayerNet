@@ -115,7 +115,7 @@ impl Control {
         // Keep the lock order identical to authentication. An old in-flight
         // login cannot authorize a full member after its role changes.
         let _change = if save {
-            Some(self.lifecycle.write().await)
+            Some(self.sessions.change().await)
         } else {
             None
         };
@@ -213,7 +213,7 @@ impl Control {
         // still obtain the latest committed snapshot on their next login.
         if save && !preview.affected.is_empty() {
             self.monitor.publish(net, targets);
-            let _ = self.deployments.send(preview.affected.clone().into());
+            self.notifications.deploy(preview.affected.clone());
         }
         Ok(plan.preview)
     }

@@ -338,7 +338,7 @@ pub(crate) async fn metrics(State(c): State<Control>) -> ApiResult<String> {
 
 // Events are invalidations only. Each refetch is authenticated independently.
 async fn stream(State(c): State<Control>, headers: HeaderMap) -> Response {
-    let Ok(permit) = c.streams.clone().try_acquire_owned() else {
+    let Ok(permit) = c.notifications.streams.clone().try_acquire_owned() else {
         return (
             StatusCode::TOO_MANY_REQUESTS,
             Json(json!({"error":"实时连接数已达上限，请关闭多余页面后重试"})),
@@ -346,7 +346,7 @@ async fn stream(State(c): State<Control>, headers: HeaderMap) -> Response {
             .into_response();
     };
     let keys = auth::cookies(&headers);
-    let mut src = c.updates.subscribe();
+    let mut src = c.notifications.updates.subscribe();
     let mut revoked = c.auth.revocations();
     let (tx, rx) = tokio::sync::mpsc::channel::<Result<Event, Infallible>>(32);
     tokio::spawn(async move {

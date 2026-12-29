@@ -609,7 +609,7 @@ pub async fn run(c: Control, backup_limit: Option<i64>) {
             "gateway_start_errors_total":gateway.as_ref().map(|s|s.start_errors.load(std::sync::atomic::Ordering::Relaxed)),
             "gateway_admission_errors_total":gateway.as_ref().map(|s|s.admission_errors.load(std::sync::atomic::Ordering::Relaxed)),
             "health":health,"at":at,"uptime_seconds":start.elapsed().as_secs(),"cpu_percent":cpu,"rss_bytes":rss,"fds":fds,
-            "http_p95_ms":p95,"streams":64-c.streams.available_permits(),"probe_ms":probe_ms,"gateway_instances":gateway_instances,
+            "http_p95_ms":p95,"streams":c.notifications.active_streams(),"probe_ms":probe_ms,"gateway_instances":gateway_instances,
             "db_bytes":disk.bytes,"wal_bytes":disk.wal,"disk_available_bytes":disk.available,"disk_free_percent":disk.free_percent,
             "backup_at":disk.backup,"backup_limit":backup_limit,"totals":totals,"alerts":active,
         });

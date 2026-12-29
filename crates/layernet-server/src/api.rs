@@ -115,6 +115,7 @@ async fn api_guard(
     }
     if notify && res.status().is_success() {
         let _ = c
+            .notifications
             .updates
             .send(scope.map_or_else(|| "refresh".into(), |net| format!("config:{net}")));
     }
@@ -427,7 +428,7 @@ async fn lifecycle(
     action: Lifecycle<'_>,
 ) -> ApiResult<()> {
     // Serialize with authentication so an online session cannot slip past deletion.
-    let _change = c.lifecycle.write().await;
+    let _change = c.sessions.change().await;
     let mut live = c.sessions.lock().await;
     if !matches!(action, Lifecycle::Revoke) && live.values().any(|s| s.node == id) {
         return Err(ApiError::Conflict("请先停止该节点的管理连接"));
@@ -484,9 +485,8 @@ async fn lifecycle(
     // revocation can never leave an old handle admitted.
     if let Some(sid) = live.iter().find(|(_, s)| s.node == id).map(|(sid, _)| *sid)
         && let Some(active) = live.remove(&sid)
-        && let Some(socket) = active.socket
     {
-        socket.close();
+        active.close();
     }
     if let Some(gateway) = c.gateway_service() {
         gateway.revoke(net, id).await;
@@ -496,9 +496,7 @@ async fn lifecycle(
     }
     tx.commit().await?;
     drop(live);
-    if !refresh.is_empty() {
-        let _ = c.deployments.send(refresh.into());
-    }
+    c.notifications.deploy(refresh);
     Ok(())
 }
 
@@ -852,7 +850,7 @@ async fn activate(
     b: Body<Activation>,
 ) -> ApiResult<StatusCode> {
     let Json(approval) = b?;
-    let _change = c.lifecycle.write().await;
+    let _change = c.sessions.change().await;
     let sessions = c.sessions.lock().await;
     let mut tx = c.db.begin().await?;
     let target = tx.node_status(&net, &id).await?;
@@ -882,7 +880,7 @@ async fn activate(
     tx.record(&net, &format!("确认接管节点 {name}")).await?;
     tx.commit().await?;
     drop(sessions);
-    let _ = c.deployments.send(vec![id].into());
+    c.notifications.deploy(vec![id]);
     Ok(StatusCode::NO_CONTENT)
 }
 

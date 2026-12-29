@@ -93,7 +93,7 @@ impl Control {
     pub async fn save_entry(&self, settings: GatewaySettings) -> ApiResult<Value> {
         // Serialize changes with node authentication and revocation. No client
         // receives authorization on a new Gateway from a stale cached heartbeat.
-        let _guard = self.lifecycle.write().await;
+        let _guard = self.sessions.change().await;
         let revision = self.entry.borrow().settings.revision;
         if settings.revision != revision {
             return Err(STALE);

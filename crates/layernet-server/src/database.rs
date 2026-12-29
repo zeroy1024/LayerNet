@@ -14,6 +14,7 @@ pub(crate) use maintenance::Snapshot;
 pub(crate) use monitoring::Incident;
 pub(crate) use networks::ImportConflict;
 pub(crate) use samples::{Sample, StoredSample};
+pub(crate) use sessions::Target;
 
 use anyhow::{Context, Result, ensure};
 use sqlx::{AnyPool, any::AnyPoolOptions};
