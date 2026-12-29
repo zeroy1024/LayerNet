@@ -35,7 +35,7 @@ if [ -n "${3:-}" ]; then
     docker exec "$pg" cat /tmp/server.crt | docker run -i --rm --init --network "container:$pg" \
         --cap-drop ALL --security-opt no-new-privileges -v "$target:/work/target:ro" \
         --tmpfs /work/.local "$DEV_TOOLS" sh -ec \
-        'cat > /work/.local/server.crt; exec "$1" --ignored --nocapture --exact operations::storage_bench::storage_benchmark' sh "$3"
+        'cat > /work/.local/server.crt; exec "$1" --ignored --nocapture --exact storage_bench::storage_benchmark' sh "$3"
     exit
 fi
 run_case() {

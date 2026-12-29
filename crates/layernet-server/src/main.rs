@@ -1,4 +1,5 @@
 mod api;
+mod application;
 mod assets;
 mod auth;
 mod control;
@@ -10,10 +11,10 @@ mod gateway;
 mod history;
 mod maintenance;
 mod observability;
-mod operations;
-mod plan;
 mod runtime;
 mod staging;
+#[cfg(test)]
+mod storage_bench;
 
 use anyhow::{Context, Result, ensure};
 use std::{

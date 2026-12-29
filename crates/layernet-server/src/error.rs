@@ -36,7 +36,7 @@ impl From<crate::database::DbError> for ApiError {
         match err {
             DbError::Missing => Self::NotFound,
             DbError::Duplicate => Self::Conflict("名称或地址已存在"),
-            DbError::ConcurrentWrite => crate::plan::STALE,
+            DbError::ConcurrentWrite => crate::application::STALE,
             DbError::Storage | DbError::InvalidData => Self::Database,
         }
     }

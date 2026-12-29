@@ -1,4 +1,5 @@
 use super::*;
+use crate::error::ApiError;
 use layernet_core::engine::Observed;
 use layernet_easytier::{Handler, gateway::Gateway};
 use std::collections::HashMap;
@@ -348,8 +349,8 @@ async fn telemetry_is_current_only_until_failure_expiry_or_revision_change() {
             HashMap::from([("client".into(), "profile".into())]),
         )
     };
-    let read = || crate::operations::telemetry(State(c.clone()), Path("a".into()));
-    let metrics = || crate::operations::metrics(State(c.clone()));
+    let read = || crate::api::telemetry::telemetry(State(c.clone()), Path("a".into()));
+    let metrics = || crate::api::system::metrics(State(c.clone()));
     send(1, 10).await;
     assert_eq!(read().await.unwrap().0["nodes"][0]["stats"]["rx_bytes"], 10);
     assert!(

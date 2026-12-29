@@ -1,8 +1,8 @@
 //! One advertised endpoint for client enrollment and the optional ET Gateway.
 use crate::{
+    application::STALE,
     control::Control,
     error::{ApiError, ApiResult},
-    plan::STALE,
 };
 use layernet_easytier::gateway::{Gateway, valid_authority};
 use serde::{Deserialize, Serialize};

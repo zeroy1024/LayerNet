@@ -12,12 +12,7 @@ mod telemetry;
 #[cfg(test)]
 pub(crate) mod tests;
 
-use crate::{
-    auth::Auth,
-    database::Database,
-    error::{ApiError, ApiResult},
-    plan, runtime,
-};
+use crate::{auth::Auth, database::Database, runtime};
 pub use inventory::{Network, Node};
 use notification::Notifications;
 pub(crate) use session::Session;
@@ -98,34 +93,6 @@ impl Control {
         }
         let _ = self.notifications.updates.send(format!("node:{net}"));
     }
-    pub async fn retry_node(&self, net: &str, id: &str, revision: i64) -> ApiResult<()> {
-        let _change = self.sessions.change().await;
-        let mut sessions = self.sessions.lock().await;
-        let mut tx = self.db.begin().await?;
-        let target = tx.node_status(net, id).await?;
-        let version = target.node_revision;
-        if target.network_revision != revision {
-            return Err(plan::STALE);
-        }
-        let failed = sessions.values_mut().find(|s| {
-            s.node == id && s.net == net && s.error.as_ref().is_some_and(|(v, _)| *v == version)
-        });
-        let Some(active) = failed.filter(|_| !target.observing) else {
-            return Err(ApiError::Conflict(
-                "仅可重试已开启同步且当前版本下发失败的在线节点",
-            ));
-        };
-        // A deliberate retry gets its own version. An old report cannot confirm it.
-        tx.retry_node(net, id).await?;
-        tx.record(net, &format!("手动重新下发节点 {}", target.name))
-            .await?;
-        tx.commit().await?;
-        active.retry(version + 1);
-        drop(sessions);
-        self.notifications.deploy(vec![id.to_owned()]);
-        Ok(())
-    }
-
     pub async fn housekeeping(&self) {
         let mut timer = tokio::time::interval(std::time::Duration::from_secs(3600));
         loop {
