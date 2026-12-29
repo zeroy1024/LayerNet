@@ -25,7 +25,7 @@ export function PolicyTarget({scope,node,exit=false,dirty,change}:{
   const id=useId()
   const [pending,setPending]=useState<{node?:NetworkNode}>()
   const {network,policy}=scope
-  if (!network.nodes.length || (exit && network.client_dhcp)) return null
+  if (!network.nodes.length) return null
   const byId=new Map(network.nodes.map(n=>[n.id,n]))
   const label=(key:string)=>key==='defaults'?'网络默认':nodeLabel(byId.get(key)!)
   const value=node?.id??'defaults'

@@ -20,8 +20,6 @@ type Result<T> = std::result::Result<T, &'static str>;
 pub struct NetworkOptions {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub derp: Option<Derp>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub client_dhcp: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dns: Option<Dns>,
     // Omitted in old snapshots. Explicit false is a
@@ -122,8 +120,7 @@ impl NetworkOptions {
     }
 
     pub fn is_empty(&self) -> bool {
-        !self.client_dhcp
-            && self.derp.is_none()
+        self.derp.is_none()
             && self.dns.is_none()
             && !self.secure()
             && self.peer_keys.is_empty()

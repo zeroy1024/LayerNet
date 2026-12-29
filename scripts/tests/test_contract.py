@@ -267,10 +267,8 @@ class ContractTest(unittest.TestCase):
         self.assertIs(self.resolve(policy["network_options"]), schemas["NetworkOptions"])
         opts = schemas["NetworkOptions"]["properties"]
         for name in ("Network", "NetworkOptions"):
-            field = schemas[name]["properties"]["client_dhcp"]
-            self.assertEqual(field["type"], "boolean")
-            self.assertIs(field["default"], False)
-        self.assertIn("client_dhcp", schemas["Network"]["required"])
+            self.assertNotIn("client_dhcp", schemas[name]["properties"])
+        self.assertNotIn("client_dhcp", schemas["Network"]["required"])
         self.assertTrue({"ip", "observed_ip"} <= set(schemas["Node"]["required"]))
         self.assertIs(opts["secure_mode"]["default"], True)
         self.assertIs(opts["secure_mode"]["const"], True)

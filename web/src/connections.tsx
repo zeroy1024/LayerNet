@@ -226,7 +226,7 @@ function Graph({network, telemetry, selected, select, compact, inspect, configur
               </h3>
               {role && <small>{role}</small>}
             </div>
-            {selected && <span className="mono">{network.client_dhcp?'DHCP · ':selected.state==='waiting'?'预留地址 ':''}{selected.ip}</span>}
+            {selected && <span className="mono">{selected.state==='waiting'?'预留地址 ':''}{selected.ip}</span>}
           </div>
           {selected && <ClearFocus onClick={()=>select('')}/>}
         </div>

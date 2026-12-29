@@ -7,7 +7,6 @@ export type Grant = {expiry_unix:number;allow_relay:boolean;reusable:boolean}
 export type DerpEndpoint = {url:string;region?:string;enabled:boolean}
 export type Derp = {enabled:boolean;endpoints:DerpEndpoint[]}
 export type NetworkOptions = {
-  client_dhcp?:boolean
   dns?:Dns
   secure_mode?:boolean
   credentials?:Record<string,Grant>

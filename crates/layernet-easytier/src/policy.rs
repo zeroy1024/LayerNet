@@ -302,7 +302,7 @@ impl Policy {
     }
 
     /// Keep preview, import and ET configuration generation on the same rules.
-    /// The overlay subnet is reserved even when TUN is off or a lease changes.
+    /// The overlay subnet is reserved even when TUN is off.
     pub fn service_addresses(
         &self,
         s: &Service,
@@ -319,7 +319,7 @@ impl Policy {
         if !bind.is_unspecified() && !(1..=223).contains(&bind.octets()[0]) {
             return Err("服务监听地址必须是 0.0.0.0 或有效的单播 IPv4 地址");
         }
-        let (first, last) = crate::compile::dhcp_bounds(node_ip, prefix)?;
+        let (first, last) = crate::compile::ipv4_bounds(node_ip, prefix)?;
         let network = first..=last;
         if network.contains(&bind) && bind != node_ip {
             return Err("虚拟网段内只能监听本节点的虚拟 IP");
@@ -332,9 +332,6 @@ impl Policy {
             return Err("服务目标必须是私有 IPv4 地址");
         }
         if s.enabled {
-            if self.network_options.client_dhcp && (bind == node_ip || network.contains(&dst)) {
-                return Err("客户端 DHCP 下不能使用依赖固定虚拟 IP 的端口转发，请先停用相关服务");
-            }
             if bind == node_ip
                 && self
                     .defaults

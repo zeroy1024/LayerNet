@@ -175,7 +175,7 @@ export function NodeDetail({coordinator,network,node,showDetail,open,openResourc
           <div className="min-w-0">
             <h2 className="wrap-anywhere">{node.name}</h2>
             <div className="node-summary">
-              <span className="mono">{network.client_dhcp?'DHCP · ':waiting?'预留地址 ':''}{node.ip}</span>
+              <span className="mono">{waiting?'预留地址 ':''}{node.ip}</span>
               {info && <span>{info.role}</span>}
             </div>
           </div>

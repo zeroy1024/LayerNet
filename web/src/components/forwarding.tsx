@@ -139,11 +139,10 @@ function ForwardingList({scope,kind,openPath,openVpnNetwork,settings}:ListProps 
   const overlap=(cidr?:string)=>entry?.enabled && cidr ? vpnOverlapError(policy,cidr) : ''
   const error = entry && (addressError(entry) || ('cidr' in entry ? overlap(entry.cidr) : ''))
   const mappingError = entry && 'cidr' in entry && (routeMappingError(entry.cidr,entry.mapped_cidr) || overlap(entry.mapped_cidr))
-  const dynamic = !!network.client_dhcp
   const virtualRange = subnet(network.cidr)
-  const virtualIp = gateway?.reserved_ip ?? gateway?.ip
+  const virtualIp = gateway?.ip
   const service = entry && 'bind_ip' in entry ? entry : undefined
-  const allowsVirtual = (id:string)=>!dynamic && !effectiveSettings(policy,id).advanced?.no_tun
+  const allowsVirtual = (id:string)=>!effectiveSettings(policy,id).advanced?.no_tun
   function bindAddressError(value:string) {
     const trimmed = value.trim()
     if (!trimmed) return ''
@@ -156,10 +155,7 @@ function ForwardingList({scope,kind,openPath,openVpnNetwork,settings}:ListProps 
   function serviceConflict(item:Entry) {
     if (!('bind_ip' in item)) return ''
     const bind = item.bind_ip.trim()
-    const target = item.target_ip.trim()
     const virtual = virtualRange(ipv4(bind))
-    if (dynamic && (virtual || virtualRange(ipv4(target))))
-      return '客户端 DHCP 下，监听地址和目标地址都不能位于虚拟网段内。'
     if (virtual && !allowsVirtual(item.node_id)) return '绑定虚拟 IP 需要先启用监听节点的 TUN。'
     return ''
   }
@@ -182,7 +178,7 @@ function ForwardingList({scope,kind,openPath,openVpnNetwork,settings}:ListProps 
   function targetInfo(value:string) {
     const ip = ipv4(value)
     if (ip === undefined) return '请输入完整的 IPv4 地址'
-    const node = !dynamic && network.nodes.find(n=>n.ip === value)
+    const node = network.nodes.find(n=>n.ip === value)
     if (node) return '节点 · ' + node.name
     const route = routes.find(r=>r.route.enabled && r.contains(ip))?.route
     if (route) return `路由 · ${route.name} 经 ${lookup(network, route.node_id)}`
@@ -204,7 +200,7 @@ function ForwardingList({scope,kind,openPath,openVpnNetwork,settings}:ListProps 
     if ('cidr' in item && queryIp !== undefined)
       return subnet(item.cidr)(queryIp) || (item.mapped_cidr && subnet(item.mapped_cidr)(queryIp)) || node?.ip===query
     const terms = [item.name, node?.name, node?.ip, describe(item), item.enabled?'启用':'停用',
-      'cidr' in item ? '' : bindScope(item.bind_ip,node?.reserved_ip ?? node?.ip),
+      'cidr' in item ? '' : bindScope(item.bind_ip,node?.ip),
       'cidr' in item ? '' : targetInfo(item.target_ip)]
     const text = terms.join(' ').toLowerCase()
     return words.every(word=>text.includes(word))
@@ -342,7 +338,7 @@ function ForwardingList({scope,kind,openPath,openVpnNetwork,settings}:ListProps 
               </> : <>
                 {owner}
                 <TableCell data-label="监听地址"><span className="mono">{item.bind_ip}:{item.bind_port}</span>
-                  <small className="micro">{bindScope(item.bind_ip,node?.reserved_ip ?? node?.ip)}</small>
+                  <small className="micro">{bindScope(item.bind_ip,node?.ip)}</small>
                 </TableCell>
                 <TableCell data-label="转发目标">
                   <div className="forward-target"><ArrowRight aria-hidden/>
@@ -447,16 +443,15 @@ function ForwardingList({scope,kind,openPath,openVpnNetwork,settings}:ListProps 
           <Field data-invalid={!!error}><HelpLabel htmlFor="service-ip" label="目标 IPv4" help="目标按 IP 保存。节点更换地址后，需同步修改转发目标。" descriptionId="target-address-help"/>
             <Input id="service-ip" required autoCapitalize="none" spellCheck={false}
               value={entry.target_ip} placeholder="例如 192.168.1.10" aria-invalid={!!error}
-              aria-describedby={error ? 'target-error' : 'target-address-help'+(entry.target_ip || dynamic?' target-help':'')}
+              aria-describedby={error ? 'target-error' : 'target-address-help'+(entry.target_ip?' target-help':'')}
               onChange={e=>setEntry({...entry,target_ip:e.target.value.trim()})} />
             {error && <FieldError id="target-error">{error}</FieldError>}
           </Field>
           <PortField label="目标端口" value={entry.target_port} change={target_port=>setEntry({...entry,target_port})} />
         </div>
         {conflict && <p className="notice" role="alert">{conflict}请调整配置或保持停用。</p>}
-        {(entry.target_ip && !error || dynamic) && <div className="notice-row" id="target-help">
-          {entry.target_ip && !error && <p aria-live="polite"><strong>{targetInfo(entry.target_ip)||'未匹配节点或已启用的路由，请核对目标地址。'}</strong></p>}
-          {dynamic && <p>客户端 DHCP 下，仅支持转发到虚拟网段以外的私有 IPv4 地址。</p>}
+        {entry.target_ip && !error && <div className="notice-row" id="target-help">
+          <p aria-live="polite"><strong>{targetInfo(entry.target_ip)||'未匹配节点或已启用的路由，请核对目标地址。'}</strong></p>
         </div>}
       </>}
       {allocation && <AssignmentFields kind="route" {...allocation} change={setAssignment}/>}

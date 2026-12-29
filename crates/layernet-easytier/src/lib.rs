@@ -11,7 +11,6 @@ pub mod policy;
 mod reconcile;
 pub use reconcile::rpc_totals;
 
-pub const DHCP_PENDING: &str = "客户端 DHCP 正在分配 IPv4 地址";
 const NO_INSTANCE: &str = "仅观察 · 未发现原实例，确认后将按暂存配置创建";
 const DIFFERENT_CONFIG: &str = "仅观察 · 原实例与目标配置有差异，尚未写入";
 /// Only a completed read-only comparison or an explicitly empty instance

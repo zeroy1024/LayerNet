@@ -136,7 +136,7 @@ function EnrollmentResult({network, enrollment, onClose}: {
           <div className="summary">
             <NetworkIcon className="blue" size="var(--icon-md)" />
             <div className="min-w-0 flex-1"><strong>{node.name}</strong><div className="muted">
-              {network.name} · {network.client_dhcp?'预留 '+(node.reserved_ip??node.ip):node.ip}
+              {network.name} · {node.ip}
             </div></div>
             <State node={node} />
           </div>
@@ -200,8 +200,7 @@ export function CreateNode({network, rotate, onClose, onSuccess, unavailable, re
   const ready = !!policy.data && !policy.error && policy.fetchStatus==='idle' && !stale && !unavailable
   const pool = policy.data?.ipv4_pool ?? networkPool(base.network)
   const usage = ready && policy.data ? addressUsage(pool,occupiedAddresses(base.network,policy.data)) : undefined
-  const dynamic=base.network.client_dhcp
-  const automatic = ready && (dynamic || (pool.automatic && !!usage?.remaining))
+  const automatic = ready && pool.automatic && !!usage?.remaining
   const blocked = pending || !rootProps.open || stale || !!unavailable || (base.rotate ? !!rotate?.online : !ready)
 
   async function submit(send: () => Promise<Enrollment>) {
@@ -231,8 +230,8 @@ export function CreateNode({network, rotate, onClose, onSuccess, unavailable, re
           <AlertDialogDescription>客户端需使用新地址连接，旧地址将无法使用。</AlertDialogDescription>
         </AlertDialogHeader>
         <ReviewFields facts={[['节点名称',original.name],['所属网络',base.network.name],
-          [dynamic?'预留 IPv4':'虚拟 IP',original.ip]]}/>
-        <p className="hint">节点身份密钥将更新，重新接入时可能重建网络实例。保留现有节点 ID、{dynamic?'预留 IPv4':'虚拟 IP'} 和配置。</p>
+          ['虚拟 IP',original.ip]]}/>
+        <p className="hint">节点身份密钥将更新，重新接入时可能重建网络实例。保留现有节点 ID、虚拟 IP 和配置。</p>
         <GrantImpact network={base.network} node={original}/>
         {!pending && rotate?.online && <p role="status">节点已在线，请先断开管理连接。</p>}
         {notice}
@@ -272,19 +271,16 @@ export function CreateNode({network, rotate, onClose, onSuccess, unavailable, re
                 {...register('name',{validate:value=>nameError(value,base.network)||true})}/>
               <FieldError id={id+'-name'}>{errors.name?.message}</FieldError>
             </Field>
-            <Field data-invalid={!!errors.ip}><FieldLabel><span>{(dynamic?'预留 IPv4':'虚拟 IPv4')+(automatic?'（可选）':'')}</span>
+            <Field data-invalid={!!errors.ip}><FieldLabel><span>虚拟 IPv4{automatic?'（可选）':''}</span>
               <Input disabled={pending || !ready} required={ready && !automatic} spellCheck={false}
-                placeholder={!ready ? undefined : automatic ? dynamic?'留空自动预留':'留空自动分配' : networkHints.address(base.network.cidr)}
+                placeholder={!ready ? undefined : automatic ? '留空自动分配' : networkHints.address(base.network.cidr)}
                 aria-invalid={!!errors.ip} aria-describedby={id+'-range'+(errors.ip ? ' '+id+'-ip' : '')}
                 {...register('ip',{validate:value=>!ready || (automatic && !value.trim()) ||
                   addressError(value,base.network,policy.data) || true})}/>
             </FieldLabel>
               <FieldDescription id={id+'-range'} role="status">
-                {dynamic && ready && '实际动态地址由 EasyTier 选择，恢复控制面分配后使用预留地址。'}
                 {ready
-                ? dynamic
-                  ? '留空自动从 '+network.cidr+' 预留空闲地址。'
-                  : automatic ? '留空预计分配 '+usage?.next+'，地址池还剩 '+usage?.remaining+' 个地址。'
+                ? automatic ? '留空预计分配 '+usage?.next+'，地址池还剩 '+usage?.remaining+' 个地址。'
                   : pool.automatic ? '自动地址池已满。请在网段内指定空闲地址，或先调整地址池。'
                   : '自动分配已关闭，请填写 '+network.cidr+' 内的可用地址。'
                 : stale || unavailable || policy.error ? '地址分配策略尚未确认。'

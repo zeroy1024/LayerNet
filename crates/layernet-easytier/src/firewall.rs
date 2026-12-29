@@ -561,8 +561,7 @@ pub(super) fn compile(
     };
     for (index, r) in rules.into_iter().enumerate() {
         let priority = u32::from(u16::MAX) - index as u32;
-        let matches_inbound = policy.network_options.client_dhcp
-            || r.destination.is_empty()
+        let matches_inbound = r.destination.is_empty()
             || r.destination
                 .iter()
                 .any(|c| inbound_ips.iter().any(|&ip| c.contains(ip)));

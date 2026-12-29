@@ -3,7 +3,6 @@ import type {Policy} from './policy'
 export type NodeState = 'waiting' | 'pending' | 'applied' | 'offline' | 'error'
 
 export interface NetworkNode {
-  reserved_ip?:string
   observing: boolean
   revoked: boolean
   instance_id: string
@@ -33,7 +32,6 @@ export type Resources = {
 export interface Network {
   resources?:Resources
   degraded?:number
-  client_dhcp?:boolean
   id: string
   name: string
   cidr: string
@@ -109,17 +107,7 @@ export async function request<T>(path: string, method = 'GET', body?: unknown, t
 
 export const api = {
   events: (network:Network) => request<{events:NetworkEvent[]}>(pathOf(network)+'/events'),
-  list: async () => {
-    const overview=await request<Overview>('/networks')
-    // Addresses in a blueprint remain stable when ET negotiates leases.
-    // Operational views display only leases verified for this revision.
-    for (const network of overview.networks) {
-      if (!network.client_dhcp) continue
-      network.nodes=network.nodes.map(node=>({...node,reserved_ip:node.ip,
-        ip:node.state==='applied' && node.observed_ip ? node.observed_ip : '待分配'}))
-    }
-    return overview
-  },
+  list: () => request<Overview>('/networks'),
   createNetwork: (data: Pick<Network, 'name' | 'cidr' | 'mtu'>) =>
     request<Network>('/networks', 'POST', data),
   addNode: (network: Network, data: {name: string; ip?: string; mtu_override?: number | null; revision?: number}) =>

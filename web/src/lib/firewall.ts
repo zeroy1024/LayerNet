@@ -372,7 +372,7 @@ export function uncoveredEntrances(rule: Rule, services: Service[], network: Net
   return services.filter(s => {
     if (!s.enabled || !matchesDestination(rule, s.protocol, s.target_ip, s.target_port, objects)) return false
     const node = network.nodes.find(n => n.id === s.node_id)
-    return network.client_dhcp || !node || !entranceRules([rule], s, node.reserved_ip ?? node.ip, objects).length
+    return !node || !entranceRules([rule], s, node.ip, objects).length
   })
 }
 
@@ -431,7 +431,7 @@ export function quickFillChoices(network: Network, policy: Policy) {
   const names = new Map(network.nodes.map(n => [n.id, n.name]))
   const items: { key: string; value: string; label: string; group: string }[] = []
   for (const node of network.nodes) {
-    const ip = addressNumber(node.ip) !== undefined ? node.ip : node.reserved_ip
+    const ip = node.ip
     if (ip && addressNumber(ip) !== undefined) {
       items.push({ key: 'node-' + node.id, value: ip, label: node.name + ' · ' + ip, group: '节点' })
     }

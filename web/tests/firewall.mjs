@@ -84,8 +84,8 @@ test('地址对象支持嵌套与 IP 范围无损拆最小 CIDR，并拦截循�
   assert.deepEqual(refs.rules.map(r => r.id), ['r1'])
 })
 
-test('地址关联使用当前节点 IP、VPN 设备与网关通告网段，忽略未分配租约及映射前的地址', () => {
-  const network = {nodes: [{id: 'a', ip: '10.0.0.1', name: 'alpha'}, {id: 'b', ip: '待分配', reserved_ip: '10.0.0.2', name: 'beta'}]}
+test('地址关联使用固定节点 IP、VPN 设备与网关通告网段，忽略旧地址和映射前的地址', () => {
+  const network = {nodes: [{id: 'a', ip: '10.0.0.1', name: 'alpha'}, {id: 'b', ip: '10.0.0.2', observed_ip: '10.0.0.4', name: 'beta'}]}
   const policy = {
     vpn: [{enabled: true, clients: [{ip: '10.0.0.3', name: 'phone', enabled: true}]}],
     routes: [{enabled: true, name: 'home', node_id: 'a', cidr: '192.168.1.0/24', mapped_cidr: '10.20.1.0/24'}],
@@ -93,9 +93,10 @@ test('地址关联使用当前节点 IP、VPN 设备与网关通告网段，忽�
   }
   const label = addressLookup(network, policy)
   assert.equal(label('10.0.0.1/32'), 'alpha')
-  assert.equal(label('10.0.0.2'), '')
+  assert.equal(label('10.0.0.2'), 'beta')
+  assert.equal(label('10.0.0.4'), '')
   assert.equal(label('10.0.0.3'), 'VPN · phone')
-  assert.equal(label('10.0.0.0/24'), 'alpha、VPN · phone')
+  assert.equal(label('10.0.0.0/24'), 'alpha、beta 等 3 项')
   assert.equal(label(objectRef('o1')), '办公网')
   for (const value of ['10.20.1.0/24', '10.20.1.9', '10.20.1.128/25', '10.20.1.5-10.20.1.8']) assert.equal(label(value), 'home · 经 alpha')
   for (const value of ['*', '0.0.0.0/0', '192.168.1.12', '10.20.2.0']) assert.equal(label(value), '')

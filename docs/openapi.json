@@ -2438,11 +2438,6 @@
             },
             "maxItems": 512
           },
-          "client_dhcp": {
-            "type": "boolean",
-            "default": false,
-            "description": "ET 原生 DHCPv4 是否启用。始终返回。"
-          },
           "resources": {
             "$ref": "#/components/schemas/ResourceSummary"
           },
@@ -2458,8 +2453,7 @@
           "cidr",
           "mtu",
           "revision",
-          "nodes",
-          "client_dhcp"
+          "nodes"
         ]
       },
       "Node": {
@@ -2477,7 +2471,7 @@
           "ip": {
             "type": "string",
             "format": "ipv4",
-            "description": "控制面预留的虚拟 IPv4 地址。启用客户端 DHCP 后实际地址请查看 Node.observed_ip。"
+            "description": "由控制面自动分配或手动指定的固定虚拟 IPv4 地址。"
           },
           "instance_id": {
             "type": "string",
@@ -2545,7 +2539,7 @@
                 "type": "null"
               }
             ],
-            "description": "上次回读地址。仅在线且 state 为 applied 时表示当前生效的 DHCP 租约。地址冲突时所有相关节点均为 pending，error 给出原因。"
+            "description": "上次核验通过的虚拟 IPv4 地址。仅在线且已同步时代表当前生效的地址。"
           },
           "observed_name": {
             "anyOf": [
@@ -2692,7 +2686,7 @@
                 "type": "null"
               }
             ],
-            "description": "省略时由控制面分配未占用的虚拟地址。"
+            "description": "自动分配开启时，省略或留空由控制面从地址池分配固定虚拟 IPv4。关闭自动分配后必须指定网段内的可用地址。"
           },
           "mtu_override": {
             "anyOf": [
@@ -3283,7 +3277,7 @@
             },
             "maxItems": 128,
             "uniqueItems": true,
-            "description": "按顺序指定本网络已有节点的虚拟 IPv4 地址。下发时排除本节点。仅对 ET 没有已知路由的目标生效。client_dhcp 开启时必须留空。"
+            "description": "按顺序指定本网络已有节点的虚拟 IPv4 地址。下发时排除本节点。仅对 ET 没有已知路由的目标生效。"
           },
           "socks5_port": {
             "type": [
@@ -3388,11 +3382,6 @@
         "additionalProperties": false,
         "description": "仅 managed 模式支持的网络级配置，不能通过节点覆盖。私钥和凭证密文由控制面管理，不属于策略 DTO。",
         "properties": {
-          "client_dhcp": {
-            "type": "boolean",
-            "default": false,
-            "description": "仅 managed 模式。启用 ET 原生 DHCPv4 后客户端按整个网络 CIDR 获取地址。不能同时保留 VPN 网络及入口、非空的出口地址列表，以及启用的绑定虚拟地址或指向本网段的端口转发。防火墙规则中的地址不随租约变化。"
-          },
           "dns": {
             "anyOf": [
               {
@@ -3683,7 +3672,7 @@
               "$ref": "#/components/schemas/Portal"
             },
             "maxItems": 128,
-            "description": "启用客户端 DHCP 时必须为空数组。"
+            "description": "WireGuard 接入网关及主网直连设备。"
           },
           "ipv4_pool": {
             "anyOf": [
@@ -3706,7 +3695,7 @@
             },
             "maxItems": 128,
             "default": [],
-            "description": "独立地址池与入口的关联。启用客户端 DHCP 时必须为空。"
+            "description": "独立地址池与入口的关联。"
           }
         },
         "required": [
@@ -3718,38 +3707,7 @@
           "firewall",
           "vpn"
         ],
-        "description": "完整网络策略。路由、服务、规则、入口、VPN 网络和设备 ID 由调用方生成，同一 ET 网络内所有资源 ID 互不重复。",
-        "allOf": [
-          {
-            "if": {
-              "required": [
-                "network_options"
-              ],
-              "properties": {
-                "network_options": {
-                  "required": [
-                    "client_dhcp"
-                  ],
-                  "properties": {
-                    "client_dhcp": {
-                      "const": true
-                    }
-                  }
-                }
-              }
-            },
-            "then": {
-              "properties": {
-                "vpn": {
-                  "maxItems": 0
-                },
-                "vpn_networks": {
-                  "maxItems": 0
-                }
-              }
-            }
-          }
-        ]
+        "description": "完整网络策略。路由、服务、规则、入口、VPN 网络和设备 ID 由调用方生成，同一 ET 网络内所有资源 ID 互不重复。"
       },
       "Change": {
         "type": "object",
@@ -3849,7 +3807,7 @@
           "bind_ip": {
             "type": "string",
             "format": "ipv4",
-            "description": "默认 127.0.0.1。还支持本节点虚拟 IP、全部接口 0.0.0.0 或节点已有的单播 IPv4 地址。虚拟网段内只允许本节点的预留地址，启用此绑定需要使用固定 IP 并开启 TUN。请在宿主机限制访问来源。"
+            "description": "默认 127.0.0.1。还支持本节点虚拟 IP、全部接口 0.0.0.0 或节点已有的单播 IPv4 地址。虚拟网段内只允许本节点的虚拟 IP，启用此绑定需要开启 TUN。请在宿主机限制访问来源。"
           },
           "bind_port": {
             "type": "integer",
@@ -3885,7 +3843,7 @@
           "target_port",
           "protocol"
         ],
-        "description": "同一节点上启用的服务不能复用相同协议和端口。启用 ET 原生 DHCPv4 时，已启用服务的监听地址和转发目标都不得位于虚拟网络 CIDR 内。"
+        "description": "同一节点上启用的服务不能复用相同协议和端口。"
       },
       "AddressEntry": {
         "anyOf": [
@@ -4510,7 +4468,7 @@
           "ip": {
             "type": "string",
             "format": "ipv4",
-            "description": "控制面预留的虚拟 IPv4 地址。启用客户端 DHCP 后实际地址请查看 Node.observed_ip。"
+            "description": "由控制面自动分配或手动指定的固定虚拟 IPv4 地址。"
           },
           "mtu_override": {
             "anyOf": [
@@ -5755,7 +5713,7 @@
       },
       "Ipv4Pool": {
         "type": "object",
-        "description": "控制面预留地址池，含起止地址。关闭自动分配后创建节点须指定虚拟 IP。ET 原生 DHCPv4 独立使用整个网络 CIDR。",
+        "description": "控制面自动分配固定 IPv4 的地址池，含起止地址。关闭自动分配后，创建节点须手动指定网络内空闲地址。调整地址池不改变现有地址。",
         "properties": {
           "automatic": {
             "type": "boolean"

@@ -45,8 +45,7 @@ export function addressCapacity(cidr:string) {
 }
 
 export function occupiedAddresses(network:Network, policy:Policy) {
-  // Client DHCP addresses are runtime observations, not allocator reservations.
-  const used = new Set(network.nodes.map(n=>n.reserved_ip??n.ip))
+  const used = new Set(network.nodes.map(n=>n.ip))
   for (const portal of policy.vpn) {
     for (const device of portal.clients) used.add(device.ip)
   }
@@ -78,7 +77,7 @@ export function addressError(value: string, network: Network, policy?: Policy, e
   const start = addressNumber(base)
   if (start === undefined || address <= start || address >= start + 2 ** (32 - Number(prefix)) - 1)
     return '请使用网段内的可用地址，不能使用网络地址或广播地址。'
-  if (network.nodes.some(n => n.id !== excluding && (n.reserved_ip??n.ip) === ip) ||
+  if (network.nodes.some(n => n.id !== excluding && n.ip === ip) ||
       policy?.vpn.some(v => v.clients.some(c => c.ip === ip))) return '此地址已被网络节点或 VPN 设备占用。'
   return ''
 }

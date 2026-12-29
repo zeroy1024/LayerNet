@@ -21,36 +21,20 @@ s.sendall(b'LayerNet/1 probe '+nonce+b'\\n')
 assert s.recv(256)==b'LayerNet/1 reply Ceres '+nonce+b'\\n'
 """
 
-def leases(lab):
-    # ET chooses leases after it has learned the subnet. Do not mistake a
-    # matching static address or an accepted launch RPC for a verified lease.
-    requested=dict(lab.policy,network_options=dict(client_dhcp=True))
-    change=dict(revision=lab.current()["revision"],policy=requested)
-    preview=lab.api(lab.base+"/preview","POST",change)
-    check(list(preview["impacts"].values()).count("rebuild")==8,"DHCP 切换必须重建所有实例")
-    lab.api(lab.base+"/policy","PUT",change)
-    def read():
-        net=lab.current()
-        check(net.get("client_dhcp"),"服务器未标记客户端 DHCP")
-        nodes=net["nodes"]
-        for n in nodes:
-            if n["state"]=="error":
-                raise RuntimeError(n["name"]+" · "+n["error"])
-            check(n["ip"]==lab.nodes[n["name"]]["ip"],"覆盖了预留地址")
-        if not all(n["state"]=="applied" and n["revision"]==n["applied_revision"] for n in nodes):
-            return None
-        live={n["name"]:n["observed_ip"] for n in nodes}
-        if len(set(live.values()))!=8:
-            return None
-        return live
-    live=wait("八个不同的 DHCP 租约",read,65)
-    check(all(ipaddress.ip_address(ip) in ipaddress.ip_network(lab.draft["cidr"]) for ip in live.values()),"DHCP 网段不符")
-    lab.tun_indices(live)
-    lab.d.allow("Atlas",live["Ceres"],"Ceres")
-    lab.d.allow("Ceres",live["Atlas"],"Atlas","udp")
-    check(len(lab.publish())==8,"恢复固定地址没有影响全部实例")
-    lab.tun_indices({name:n["ip"] for name,n in lab.nodes.items()})
-    passed("DHCPv4 实测 8 个独立租约，运行地址、TUN 和双向回显匹配，恢复预留地址成功")
+def fixed_addresses(lab):
+    # Changing allocation policy must not renumber or restart existing nodes.
+    addresses = {name: n["ip"] for name, n in lab.nodes.items()}
+    indices = lab.tun_indices(addresses)
+    before = lab.versions()[1]
+    for automatic in (False, True):
+        lab.policy["ipv4_pool"] = dict(automatic=automatic, start="10.42.0.128", end="10.42.0.200")
+        check(not lab.publish(), "地址池变更不应下发节点配置")
+        check(lab.tun_indices(addresses) == indices and lab.versions()[1] == before, "地址池变更重建了节点")
+        lab.d.allow("Atlas", addresses["Ceres"], "Ceres")
+        lab.d.allow("Ceres", addresses["Atlas"], "Atlas", "udp")
+    del lab.policy["ipv4_pool"]
+    check(not lab.publish() and lab.tun_indices(addresses) == indices, "恢复默认池改变了现有节点")
+    passed("自动和手动分配切换后，8 台节点的固定 IPv4、版本、TUN 和双向回显均正常")
 
 
 def run():
@@ -62,7 +46,7 @@ def run():
         for i,route in enumerate(lab.policy["routes"]):
             route["cidr"] = f"10.232.{i}.0/24"
         lab.setup()
-        leases(lab)
+        fixed_addresses(lab)
         p = lab.policy
         original = copy.deepcopy(p)
         node = lab.nodes["Atlas"]["id"]

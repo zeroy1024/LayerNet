@@ -75,7 +75,6 @@ pub(crate) struct Session {
     // disappear with the connection, including after a failed reconnect.
     worker: Arc<Mutex<Worker>>,
     pub(crate) socket: Option<layernet_easytier::Link>,
-    lease: Option<(i64, Subnet)>,
     pub node: String,
     pub net: String,
     pub verified: Option<i64>,
@@ -105,7 +104,6 @@ impl Session {
 
 #[derive(Serialize)]
 pub struct Network {
-    pub client_dhcp: bool,
     pub id: String,
     pub name: String,
     pub cidr: String,
@@ -122,7 +120,6 @@ pub struct Network {
 impl From<NetworkRow> for Network {
     fn from(row: NetworkRow) -> Self {
         Self {
-            client_dhcp: row.client_dhcp,
             id: row.id,
             name: row.name,
             cidr: row.cidr,
@@ -222,7 +219,6 @@ impl Control {
         network: Option<&str>,
         member: Option<&str>,
     ) -> ApiResult<Vec<Network>> {
-        // Keep the observed lease and the session attesting it in one snapshot.
         let sessions = self.sessions.lock().await;
         self.inventory_locked(network, member, &sessions).await
     }
@@ -320,23 +316,6 @@ impl Control {
                     }
                 }
                 net.degraded = Some(pairs.len());
-            }
-        }
-        // ET can renegotiate its lease after joining the mesh. Compare only
-        // currently verified peers. Never reserve an offline client's old lease.
-        for net in nets.iter_mut().filter(|net| net.client_dhcp) {
-            let mut leases = HashMap::new();
-            for n in net.nodes.iter().filter(|n| n.state == "applied") {
-                if let Some(ip) = &n.observed_ip {
-                    *leases.entry(ip.clone()).or_insert(0) += 1;
-                }
-            }
-            for n in &mut net.nodes {
-                if n.state == "applied" && n.observed_ip.as_ref().is_some_and(|ip| leases[ip] > 1) {
-                    n.state = "pending".to_owned();
-                    n.applied_revision = None;
-                    n.error = Some("DHCP 地址冲突，等待客户端重新协商".to_owned());
-                }
             }
         }
         Ok(nets)
@@ -510,10 +489,6 @@ impl Control {
         if first {
             let _ = self.updates.send(format!("node:{}", t.network_id));
         }
-        let lease = desired.policy.network_options.client_dhcp.then_some((
-            desired.revision,
-            Subnet::parse(&t.cidr).map_err(anyhow::Error::msg)?,
-        ));
         let cached = CachedDesired {
             token_digest: digest,
             machine_id: machine,
@@ -524,7 +499,6 @@ impl Control {
             desired: desired.clone(),
         };
         if let Some(live) = sessions.get_mut(&session) {
-            live.lease = lease;
             live.cached = Some(cached);
         } else {
             self.monitor.join(&t.id);
@@ -533,7 +507,6 @@ impl Control {
                 Session {
                     worker: Default::default(),
                     socket: socket.cloned(),
-                    lease,
                     net: t.network_id,
                     stats: None,
                     incidents: Default::default(),
@@ -602,7 +575,7 @@ impl Handler for Control {
         let Some(mut worker) = self.worker(session).await else {
             return;
         };
-        let (net, node, lease) = {
+        let (net, node) = {
             let sessions = self.sessions.lock().await;
             let active = &sessions[&session];
             if active.verified.is_some_and(|rev| rev > revision) {
@@ -618,7 +591,7 @@ impl Handler for Control {
             {
                 return;
             }
-            (active.net.clone(), active.node.clone(), active.lease)
+            (active.net.clone(), active.node.clone())
         };
         // Forget the last acknowledgement before writing. Cancellation or a
         // failed commit must never suppress the next observation.
@@ -626,12 +599,9 @@ impl Handler for Control {
         let failure = match result {
             Ok(value) => {
                 let ip = value.ip.to_string();
-                let dynamic = lease.is_some_and(|(rev, subnet)| {
-                    rev == revision && subnet.allocate(Some(&ip), &Default::default()).is_ok()
-                });
                 match self
                     .db
-                    .save_observation(&node, revision, ip, value.mtu, &value.hostname, dynamic)
+                    .save_observation(&node, revision, ip, value.mtu, &value.hostname)
                     .await
                 {
                     Ok(true) => {
@@ -676,13 +646,6 @@ impl Handler for Control {
         let active = sessions
             .get_mut(&session)
             .expect("session pinned by lifecycle");
-        if failure == layernet_easytier::DHCP_PENDING
-            && lease.is_some_and(|(rev, _)| rev == revision)
-        {
-            active.verified = None;
-            active.error = None;
-            return;
-        }
         let changed = !active
             .error
             .as_ref()
@@ -996,7 +959,6 @@ pub(crate) mod tests {
         let (_, mut old) = c.blueprint("a").await.unwrap();
         old.policy.network_options.secure_mode = None;
         old.policy.defaults.advanced.disable_encryption = Some(true);
-        old.policy.network_options.client_dhcp = true;
         old.policy
             .firewall
             .rules
@@ -1354,69 +1316,29 @@ pub(crate) mod tests {
     }
 
     #[tokio::test]
-    async fn dhcp_conflicts_are_symmetric_and_resolve_without_republishing() {
-        let (c, key, id) = fixture().await;
-        let other = Uuid::new_v4().to_string();
-        let key2 = random_key();
-        sqlx::query("INSERT INTO nodes(id,network_id,name,ip,token_digest) VALUES($1,'a','Peer','10.42.0.2',$2)")
-            .bind(&other).bind(token_hash(&key2)).execute(c.db.test_pool()).await.unwrap();
-        let mut policy = layernet_easytier::policy::Policy::default();
-        policy.network_options.client_dhcp = true;
-        plan::secure_defaults(&mut policy);
-        sqlx::query("UPDATE networks SET policy=$1")
-            .bind(plan::encode(&policy).unwrap())
-            .execute(c.db.test_pool())
+    async fn only_the_assigned_ipv4_can_be_acknowledged() {
+        let (c, token, id) = fixture().await;
+        let sid = Uuid::new_v4();
+        let desired = c
+            .desired(&token, Uuid::new_v4(), sid, "2.7.2", None)
             .await
             .unwrap();
-        let (one, two) = (Uuid::new_v4(), Uuid::new_v4());
-        let report = |sid, name: &str, ip: &str| {
-            c.report(
-                sid,
-                1,
-                Ok(Observed {
-                    hostname: name.to_owned(),
-                    ip: ip.parse().unwrap(),
-                    mtu: 1380,
-                }),
-            )
+        let mut report = Observed {
+            hostname: desired.hostname,
+            ip: "10.42.0.10".parse().unwrap(),
+            mtu: desired.mtu,
         };
-        for (session, token, name) in [(one, key, "Node"), (two, key2, "Peer")] {
-            c.desired(&token, Uuid::new_v4(), session, "2.7.2", None)
-                .await
-                .unwrap();
-            report(session, name, "10.42.0.10").await;
-        }
-        let state = c.network("a").await.unwrap();
-        assert_eq!(state.nodes.len(), 2);
-        for node in &state.nodes {
-            assert_eq!(node.state, "pending");
-            assert!(node.error.as_ref().unwrap().contains("地址冲突"));
-            assert_eq!(node.applied_revision, None);
-            assert_eq!(c.node("a", &node.id).await.unwrap().state, "pending");
-            assert!(c.retry_node("a", &node.id, 1).await.is_err());
-        }
-        let metrics = crate::operations::metrics(axum::extract::State(c.clone()))
-            .await
-            .unwrap();
-        assert_eq!(
-            metrics
-                .lines()
-                .filter(|l| l.starts_with("layernet_synced{") && l.ends_with(" 0"))
-                .count(),
-            2
-        );
-        report(two, "Peer", "10.42.0.11").await;
-        assert!(
-            c.networks().await.unwrap()[0]
-                .nodes
-                .iter()
-                .all(|n| n.state == "applied" && n.error.is_none())
-        );
-        report(two, "Peer", "10.42.0.10").await;
-        assert_eq!(c.node("a", &id).await.unwrap().state, "pending");
-        c.disconnected(two).await;
-        assert_eq!(c.node("a", &id).await.unwrap().state, "applied");
-        assert_eq!(c.node("a", &other).await.unwrap().state, "offline");
+        c.report(sid, desired.revision, Ok(report.clone())).await;
+        let node = c.node("a", &id).await.unwrap();
+        assert_eq!(node.state, "error");
+        assert_eq!(node.ip, "10.42.0.1");
+        assert_eq!(node.observed_ip, None);
+        assert_eq!(node.applied_revision, None);
+        report.ip = desired.ip;
+        c.report(sid, desired.revision, Ok(report)).await;
+        let node = c.node("a", &id).await.unwrap();
+        assert_eq!(node.state, "applied");
+        assert_eq!(node.observed_ip.as_deref(), Some("10.42.0.1"));
     }
 
     #[tokio::test]
@@ -1615,7 +1537,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn peer_validation_and_credential_vpn_exclusion_and_dhcp_allocation() {
+    fn peer_validation_and_credential_vpn_exclusion() {
         let a = Uuid::new_v4().to_string();
         let b = Uuid::new_v4().to_string();
         let addresses = std::collections::BTreeMap::from([
@@ -1656,21 +1578,38 @@ pub(crate) mod tests {
             ..Default::default()
         });
         assert!(crate::validation::validate(&policy, "10.42.0.0/24", &addresses).is_err());
-        // Under client_dhcp, omitting IP still reserves from subnet even if ipv4_pool.automatic=false.
+    }
+
+    #[test]
+    fn automatic_and_explicit_ipv4_use_the_same_reservations() {
         let mut bp = plan::Blueprint {
-            name: "DHCP".into(),
+            name: "Lab".into(),
             cidr: "10.42.0.0/24".into(),
             mtu: 1380,
             nodes: vec![],
             policy: layernet_easytier::policy::Policy::default(),
         };
-        bp.policy.network_options.client_dhcp = true;
+        assert_eq!(bp.allocate(None).unwrap(), "10.42.0.1");
         bp.policy.ipv4_pool = Some(layernet_easytier::policy::AddressPool {
             automatic: false,
             start: "10.42.0.10".into(),
             end: "10.42.0.20".into(),
         });
-        assert_eq!(bp.allocate(None).unwrap(), "10.42.0.1");
+        assert!(bp.allocate(None).is_err());
+        assert!(bp.allocate(Some(" ")).is_err());
+        assert_eq!(bp.allocate(Some("10.42.0.9")).unwrap(), "10.42.0.9");
+        bp.policy.ipv4_pool.as_mut().unwrap().automatic = true;
+        let ip = bp.allocate(None).unwrap();
+        assert_eq!(ip, "10.42.0.10");
+        bp.nodes.push(plan::Member {
+            id: Uuid::new_v4().to_string(),
+            name: "node".into(),
+            ip,
+            mtu_override: None,
+        });
+        assert!(bp.allocate(Some("10.42.0.10")).is_err());
+        assert_eq!(bp.allocate(None).unwrap(), "10.42.0.11");
+        assert_eq!(bp.allocate(Some("10.42.0.9")).unwrap(), "10.42.0.9");
     }
 
     #[tokio::test]

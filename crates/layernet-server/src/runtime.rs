@@ -284,13 +284,7 @@ pub(crate) fn snapshot(network: Network, rows: Vec<Reading>, now: i64) -> Value 
         if let Some(peer) = row.stats.as_ref().and_then(|s| s["peer_id"].as_u64()) {
             peers.insert(peer, i);
         } else if node.online {
-            if !network.client_dhcp {
-                ips.insert(node.ip.as_str(), i);
-            } else if node.state == "applied"
-                && let Some(ip) = &node.observed_ip
-            {
-                ips.insert(ip.as_str(), i);
-            }
+            ips.insert(node.ip.as_str(), i);
         }
     }
     let mut pairs = HashSet::new();

@@ -20,7 +20,7 @@ export type NodeDependency = {
 export function nodeDependencies(network:Network, node:NetworkNode, policy:Policy):NodeDependency[] {
   const result:NodeDependency[] = []
   const {id,name} = node
-  const ip = node.reserved_ip ?? node.ip
+  const ip = node.ip
   const status = (enabled:boolean)=>enabled ? '' : ' · 已停用'
   for (const r of policy.routes) {
     if (r.node_id===id) result.push({

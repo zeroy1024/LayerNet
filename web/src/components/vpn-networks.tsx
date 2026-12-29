@@ -210,13 +210,12 @@ export function VpnNetworks({scope,open,openGateways}:{scope:Scope;open:OpenVpnN
         <InputGroupInput aria-label="搜索 VPN 网络" placeholder="网络、网段、网关或设备" value={search} onChange={e=>setSearch(e.target.value)}/>
         {search && <InputGroupAddon align="inline-end"><InputGroupButton size="icon-sm" aria-label="清空网络搜索" onClick={()=>setSearch('')}><X/></InputGroupButton></InputGroupAddon>}
       </InputGroup>}
-      <Button disabled={!!scope.unavailable || !!network.client_dhcp || groups.length>=vpnNetworkLimit}
+      <Button disabled={!!scope.unavailable || groups.length>=vpnNetworkLimit}
         onClick={()=>edit({id:crypto.randomUUID(),name:'',cidr:'',enabled:true,portal_ids:[],clients:[]})}>
         <Plus/>新建 VPN 网络
       </Button>
     </Header>
-    {network.client_dhcp ? <p className="notice">VPN 需要固定地址。请先在「常规与地址」中恢复控制面分配。</p> :
-      !groups.length ? <Empty><EmptyHeader><EmptyMedia variant="icon"><Network/></EmptyMedia>
+    {!groups.length ? <Empty><EmptyHeader><EmptyMedia variant="icon"><Network/></EmptyMedia>
         <EmptyTitle>还没有 VPN 网络</EmptyTitle>
         <EmptyDescription>新建网络时可同时选择接入网关，再进入网络添加设备。</EmptyDescription>
       </EmptyHeader></Empty> :

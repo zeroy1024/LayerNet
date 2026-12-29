@@ -75,7 +75,6 @@ def verify_vpn_networks(api):
     reject(lambda p, h, w: w.update(allowed_ips=["10.85.0.1/32"]))
     reject(lambda p, h, w: p["vpn"][0]["clients"][0].update(portal_id=alpha))
     reject(lambda p, h, w: p["vpn"].pop())
-    reject(lambda p, h, w: p["network_options"].update(client_dhcp=True))
     rule = dict(id=uid(), name="VPN", enabled=True, sources=[home["cidr"]], destinations=[laptop["ip"]],
                 protocols=["tcp"], source_ports="51000-51010", ports="443", action="deny")
     reject(lambda p, h, w: p["firewall"]["rules"].append(dict(rule, sources=[h["id"]])))

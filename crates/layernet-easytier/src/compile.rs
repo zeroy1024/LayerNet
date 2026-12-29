@@ -100,21 +100,17 @@ impl InstancePlan<'_> {
     }
 }
 
-// The reserved LayerNet address identifies the network even when ET owns
-// address allocation. The client must never receive that reservation as a
-// static address alongside the DHCP bootstrap subnet.
-pub(super) fn dhcp_bounds(ip: Ipv4Addr, prefix: u8) -> Outcome<(Ipv4Addr, Ipv4Addr)> {
+pub(super) fn ipv4_bounds(ip: Ipv4Addr, prefix: u8) -> Outcome<(Ipv4Addr, Ipv4Addr)> {
     if prefix > 30 {
-        return Err("客户端 DHCP 需要包含可用主机地址的 IPv4 网段");
+        return Err("IPv4 网段必须包含可用主机地址");
     }
     let host_mask = u32::MAX >> prefix;
     let first = u32::from(ip) & !host_mask;
     Ok((first.into(), (first | host_mask).into()))
 }
 
-// ET also accepts a subnet without an explicit DHCP flag. Keep that form
-// equivalent to the canonical readback produced by the 2.7.2 client.
-pub(super) fn client_dhcp(c: &NetworkConfig) -> bool {
+// Reject a running ET configuration that can select its own IPv4 address.
+pub(super) fn dynamic_ipv4(c: &NetworkConfig) -> bool {
     c.dhcp.unwrap_or(c.dhcp_ipv4_cidr.is_some())
 }
 
@@ -168,23 +164,15 @@ fn compile_instance(d: &InstancePlan<'_>) -> Outcome<NetworkConfig> {
     let p = d.policy;
     let id = d.node_id;
     let settings = p.resolved_settings(Some(id))?;
-    let dhcp = p.network_options.client_dhcp;
-    let dhcp_ipv4_cidr = if dhcp {
-        let (network, _) = dhcp_bounds(d.ip, d.prefix)?;
-        Some(format!("{network}/{}", d.prefix))
-    } else {
-        None
-    };
     let mut config = NetworkConfig {
         hostname: Some(d.hostname.to_owned()),
-        virtual_ipv4: (!dhcp).then(|| d.ip.to_string()),
-        network_length: (!dhcp).then_some(i32::from(d.prefix)),
+        virtual_ipv4: Some(d.ip.to_string()),
+        network_length: Some(i32::from(d.prefix)),
         mtu: Some(d.mtu as i32),
         networking_method: Some(NetworkingMethod::Manual as i32),
         enable_private_mode: Some(true),
         advanced_settings: Some(true),
-        dhcp: Some(dhcp),
-        dhcp_ipv4_cidr,
+        dhcp: Some(false),
         dhcpv6: Some(false),
         no_tun: Some(false),
         bind_device: Some(false),
@@ -280,7 +268,7 @@ fn compile_instance(d: &InstancePlan<'_>) -> Outcome<NetworkConfig> {
                 Some(n) => vpn_subnet(&n.cidr)?,
                 None => (d.ip, d.prefix),
             };
-            let (first, last) = dhcp_bounds(base, prefix)?;
+            let (first, last) = ipv4_bounds(base, prefix)?;
             let ip = c.ip.parse::<Ipv4Addr>().map_err(|_| "VPN 客户端地址无效")?;
             if c.id.parse::<uuid::Uuid>().is_err()
                 || clients.len() >= MAX_VPN_PORTAL_CLIENTS
@@ -339,7 +327,7 @@ pub(super) fn isolated(config: &NetworkConfig) -> bool {
         && config.disable_ipv6 == Some(true)
         && config.disable_relay_data == Some(true)
         && config.bind_device == Some(false)
-        && !client_dhcp(config)
+        && !dynamic_ipv4(config)
         && config.peers.is_empty()
         && config.peer_urls.is_empty()
         && config.proxy_cidrs.iter().all(|s| read_proxy(s).is_ok())
@@ -369,7 +357,7 @@ fn portal_changed(c: &NetworkConfig, t: &NetworkConfig) -> bool {
 }
 
 fn static_address_changed(c: &NetworkConfig, t: &NetworkConfig) -> bool {
-    !client_dhcp(t) && (c.virtual_ipv4 != t.virtual_ipv4 || c.network_length != t.network_length)
+    c.virtual_ipv4 != t.virtual_ipv4 || c.network_length != t.network_length
 }
 
 // ET 2.7.2 binds new forwards before releasing removed sockets. At the same
@@ -402,8 +390,7 @@ fn needs_rebuild(c: &NetworkConfig, t: &NetworkConfig) -> bool {
             != t.disable_tcp_hole_punching.unwrap_or(false)
         || c.disable_udp_hole_punching.unwrap_or(false)
             != t.disable_udp_hole_punching.unwrap_or(false)
-        || client_dhcp(c) != client_dhcp(t)
-        || (client_dhcp(t) && c.dhcp_ipv4_cidr != t.dhcp_ipv4_cidr)
+        || dynamic_ipv4(c) != dynamic_ipv4(t)
         || advanced::needs_rebuild(c, t)
         || crate::managed::changed(c, t)
         || !crate::derp::same_peers(c, t)
@@ -637,36 +624,23 @@ mod tests {
     }
 
     #[test]
-    fn client_dhcp_sends_only_the_network_and_rebuilds_for_mode_or_subnet_changes() {
-        let mut fixed = Policy::default();
-        let legacy: crate::policy::NetworkOptions = serde_json::from_value(json!({})).unwrap();
-        assert!(!legacy.client_dhcp);
+    fn controller_ipv4_is_always_explicit_even_without_tun() {
         for no_tun in [false, true] {
-            fixed.defaults.advanced.no_tun = Some(no_tun);
-            let mut leased = fixed.clone();
-            leased.network_options.client_dhcp = true;
-            assert!(affected(&fixed, &leased, "local"));
-            assert_eq!(
-                serde_json::to_value(&leased).unwrap()["network_options"],
-                json!({"client_dhcp":true})
-            );
-            let before = plan(&fixed);
-            let mut after = plan(&leased);
-            after.ip = Ipv4Addr::new(10, 42, 23, 18);
-            after.prefix = 21;
-            let target = compile_instance(&after).unwrap();
-            assert_eq!(target.dhcp, Some(true));
-            assert_eq!(target.dhcp_ipv4_cidr.as_deref(), Some("10.42.16.0/21"));
-            assert!(target.virtual_ipv4.is_none() && target.network_length.is_none());
+            let mut policy = Policy::default();
+            policy.defaults.advanced.no_tun = Some(no_tun);
+            let mut instance = plan(&policy);
+            instance.ip = Ipv4Addr::new(10, 42, 23, 18);
+            instance.prefix = 21;
+            let target = compile_instance(&instance).unwrap();
+            assert_eq!(target.dhcp, Some(false));
+            assert_eq!(target.dhcp_ipv4_cidr, None);
+            assert_eq!(target.virtual_ipv4.as_deref(), Some("10.42.23.18"));
+            assert_eq!(target.network_length, Some(21));
             round_trip(&target);
-            assert_eq!(after.impact_from(&before).unwrap(), Impact::Rebuild);
-            assert_eq!(before.impact_from(&after).unwrap(), Impact::Rebuild);
-            after.ip = Ipv4Addr::new(10, 42, 16, 1);
-            assert!(policy_matches(&target, &compile_instance(&after).unwrap()));
-            after.prefix = 22;
-            assert!(needs_rebuild(&target, &compile_instance(&after).unwrap()));
-            after.prefix = 31;
-            assert!(compile_instance(&after).is_err());
+            let mut current = target.clone();
+            current.dhcp = None;
+            current.dhcp_ipv4_cidr = Some("10.42.16.0/21".into());
+            assert_eq!(patch(&current, &target).unwrap(), None);
         }
     }
 
@@ -1435,7 +1409,7 @@ mod tests {
     }
 
     #[test]
-    fn dhcp_inbound_preserves_literal_addresses_and_both_ports_without_a_lease() {
+    fn inbound_rules_target_only_the_matching_address_and_keep_both_ports() {
         let mut p = Policy::default();
         p.firewall.rules.push(Rule {
             id: "dns".into(),
@@ -1454,10 +1428,11 @@ mod tests {
                 .rules
                 .is_empty()
         );
-        p.network_options.client_dhcp = true;
-        let leased = compile_instance(&plan(&p)).unwrap();
-        round_trip(&leased);
-        let acl = leased.acl.as_ref().unwrap().acl_v1.as_ref().unwrap();
+        let mut instance = plan(&p);
+        instance.ip = Ipv4Addr::new(10, 42, 0, 10);
+        let matching = compile_instance(&instance).unwrap();
+        round_trip(&matching);
+        let acl = matching.acl.as_ref().unwrap().acl_v1.as_ref().unwrap();
         let inbound = acl.chains.iter().find(|c| c.name == "inbound").unwrap();
         let rule = &inbound.rules[0];
         assert_eq!(rule.source_ips, ["10.42.0.0/24"]);
@@ -1465,8 +1440,10 @@ mod tests {
         assert_eq!(rule.source_ports, ["4096-49151"]);
         assert_eq!(rule.ports, ["53", "5050-5055"]);
         p.firewall.rules[0].source_ports.clear();
-        let target = compile_instance(&plan(&p)).unwrap();
-        let delta = patch(&leased, &target).unwrap().unwrap();
+        let mut next = plan(&p);
+        next.ip = Ipv4Addr::new(10, 42, 0, 10);
+        let target = compile_instance(&next).unwrap();
+        let delta = patch(&matching, &target).unwrap().unwrap();
         assert_eq!(delta.acl.unwrap().acl, target.acl);
     }
 

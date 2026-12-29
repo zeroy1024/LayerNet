@@ -718,10 +718,8 @@ fn flow_decision(draft: &Blueprint, flow: &Flow) -> ApiResult<Value> {
             .find(|n| n.id == service.node_id)
             .ok_or(ApiError::Database)?;
         let wildcard = service.bind_ip == "0.0.0.0";
-        // DHCP reservations are not leases. Host sockets (including the non-ET
-        // side of a wildcard bind) have no ET inbound decision.
-        let overlay = !draft.policy.network_options.client_dhcp
-            && (wildcard || service.bind_ip == node.ip)
+        // Host sockets outside ET have no overlay inbound decision.
+        let overlay = (wildcard || service.bind_ip == node.ip)
             && draft
                 .policy
                 .overrides
@@ -816,12 +814,6 @@ fn security_forwarding_decisions_distinguish_target_listener_and_host() {
     assert_eq!(inbound["forwarding"][0]["entry"]["rule_id"], "entrance");
     flow.destination = service.target_ip;
     flow.port = 80;
-    draft.policy.network_options.client_dhcp = true;
-    assert_eq!(
-        flow_decision(&draft, &flow).unwrap()["forwarding"][0]["entry"],
-        Value::Null
-    );
-    draft.policy.network_options.client_dhcp = false;
     draft.policy.services[0].bind_ip = "127.0.0.1".into();
     assert_eq!(
         flow_decision(&draft, &flow).unwrap()["forwarding"][0]["entry"],

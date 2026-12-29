@@ -201,10 +201,6 @@ pub(crate) fn validate_against(
         return Err("托管网络必须开启安全模式".into());
     }
     p.network_options.validate(&p.peers, addresses)?;
-    let dynamic = p.network_options.client_dhcp;
-    if dynamic && (!p.vpn.is_empty() || !p.vpn_networks.is_empty()) {
-        return Err("WireGuard 设备需要固定地址池，请先移除 VPN 网络及入口或使用控制面分配".into());
-    }
     let mesh = p.listen_port.unwrap_or(11010);
     let mut ports = HashSet::new();
     let mut direct_only = false;
@@ -220,9 +216,6 @@ pub(crate) fn validate_against(
         a.validate()?;
         if a.disable_p2p == Some(true) && a.p2p_only == Some(true) {
             direct_only = true;
-        }
-        if dynamic && a.exit_nodes.as_ref().is_some_and(|v| !v.is_empty()) {
-            return Err("出口节点列表依赖固定虚拟 IP，请先清空或恢复控制面分配".into());
         }
         for exit in a.exit_nodes.iter().flatten() {
             let Some((gateway, _)) = addresses.iter().find(|(_, ip)| *ip == exit) else {
@@ -568,32 +561,29 @@ mod tests {
     }
 
     #[test]
-    fn only_virtual_binds_require_a_static_address_and_tun() {
+    fn only_virtual_binds_require_tun() {
         let (mut p, addresses) = forwarding();
         let check = |p: &Policy| validate(p, "10.42.0.0/24", &addresses);
         p.services[0].target_ip = "192.168.2.80".into();
-        for (dhcp, no_tun) in [(true, false), (false, true), (true, true)] {
-            p.network_options.client_dhcp = dhcp;
-            p.defaults.advanced.no_tun = Some(no_tun);
-            for ip in [
-                "0.0.0.0",
-                "127.0.0.1",
-                "127.0.0.2",
-                "192.168.1.8",
-                "169.254.1.2",
-                "203.0.113.8",
-            ] {
-                p.services[0].bind_ip = ip.into();
-                assert!(check(&p).is_ok(), "{ip}");
-            }
-            p.services[0].bind_ip = "10.42.0.2".into();
-            assert!(check(&p).is_err());
-            p.services[0].enabled = false;
-            assert!(check(&p).is_ok());
-            p.services[0].enabled = true;
+        p.defaults.advanced.no_tun = Some(true);
+        for ip in [
+            "0.0.0.0",
+            "127.0.0.1",
+            "127.0.0.2",
+            "192.168.1.8",
+            "169.254.1.2",
+            "203.0.113.8",
+        ] {
+            p.services[0].bind_ip = ip.into();
+            assert!(check(&p).is_ok(), "{ip}");
         }
+        p.services[0].bind_ip = "10.42.0.2".into();
+        assert!(check(&p).is_err());
+        p.services[0].enabled = false;
+        assert!(check(&p).is_ok());
+        p.services[0].enabled = true;
         p.services[0].bind_ip = "0.0.0.0".into();
         p.services[0].target_ip = "10.42.0.3".into();
-        assert!(check(&p).is_err());
+        assert!(check(&p).is_ok());
     }
 }

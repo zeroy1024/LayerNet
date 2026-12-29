@@ -79,7 +79,7 @@ export function ExitNodes({scope,settings}:Props & {settings:ReactNode}) {
             <TableCell data-label="配置来源" className={custom?'blue':'sub'}>{custom?'单独设置':'继承'}</TableCell>
             <TableCell data-label="节点同步"><State node={node}/></TableCell>
             <TableCell data-label="操作" data-kind="actions"><div className="entity-actions">
-              <TableAction action="edit" target={node.name+' 出口'} disabled={network.client_dhcp || !available(policy,node)}
+              <TableAction action="edit" target={node.name+' 出口'} disabled={!available(policy,node)}
                 onClick={()=>setEditor({kind:'edit',node})}/>
               {custom && defaultOn && <TableAction action="inherit" aria-label={'恢复 '+node.name+' 的出口继承'}
                 onClick={()=>setEditor({kind:'inherit',node})}/>}
@@ -96,7 +96,6 @@ export function ExitNodes({scope,settings}:Props & {settings:ReactNode}) {
       {!network.nodes.length && <Button variant="secondary" onClick={scope.enroll}><Plus/>接入节点</Button>}
     </Empty>}
     {!!network.nodes.length && !candidates.length && <p className="hint interaction-hint">没有其他可添加的托管节点。</p>}
-    {network.client_dhcp && <p className="notice interaction-hint">使用出口依赖固定虚拟 IP，请在「常规与地址」中切回控制面分配。</p>}
     {editor && (editor.kind==='add' || editor.kind==='edit' ?
       <GatewayEditor scope={scope} gateway={editor.kind==='edit'?editor.node:undefined} candidates={candidates} onClose={()=>setEditor(undefined)}/> :
       <ProviderEditor scope={scope} editor={editor} onClose={()=>setEditor(undefined)}/>)}
@@ -113,7 +112,7 @@ function GatewayEditor({scope,gateway,candidates,onClose}:Props & {
   const base=!node || gateway ? policy : setAdvanced(policy,node.id,{
     enable_exit_node:policy.defaults.advanced?.enable_exit_node ? undefined : true,
   })
-  const allocation=node && !network.client_dhcp ? exitAssignment(base,node,network.nodes,edit) : undefined
+  const allocation=node ? exitAssignment(base,node,network.nodes,edit) : undefined
   const draft=allocation?.draft??base
   const names=new Map(network.nodes.map(n=>[n.ip,n]))
   const backup=allocation?.priority.filter(row=>row.position>0).length??0
@@ -130,7 +129,6 @@ function GatewayEditor({scope,gateway,candidates,onClose}:Props & {
     draft={draft} disabled={!node || !!unchanged || !!allocation?.error} onClose={onClose} reviewDetails={review}>
     {gateway ? <div className="split-line"><strong>{gateway.name}</strong><span className="mono sub">{gateway.ip}</span></div> :
       <ChooseNode network={{...network,nodes:candidates}} label="出口节点" value={id} change={key=>{setId(key);setEdit({})}}/>}
-    {network.client_dhcp && <p className="notice">指定出口需要固定虚拟 IP，请先切回控制面分配。</p>}
     {allocation && <>
       <AssignmentFields kind="exit" {...allocation} change={selection=>setEdit({...edit,selection})}/>
       {!!allocation.priority.length && <section>
@@ -246,7 +244,7 @@ export function ExitPolicyEditor({scope,node,onTarget,onClose}:PolicyEditorProps
   const after = (mode==='inherit'?'继承 · ':'')+summary(next,names)
   const warning = bad.length>0 && <p className="notice">以下出口当前不可用，流量可能中断。{summary(bad,names)}</p>
   const changed=providerChanged || orderChanged
-  const disabled=!changed || !!error || (!!node && network.client_dhcp)
+  const disabled=!changed || !!error
   return <Publish scope={scope} title="出口网关 · 策略设置" subject={node?nodeLabel(node):'网络默认'} description=""
     facts={[
       ['默认提供出口',providerChanged?(provide?'允许':'不允许'):undefined,defaultOn?'允许':'不允许'],
@@ -264,56 +262,54 @@ export function ExitPolicyEditor({scope,node,onTarget,onClose}:PolicyEditorProps
       </div>
       {detail && <>{detail}<CleanupChoice checked={cleanup} change={setCleanup}/></>}
     </Field>}
-    {network.client_dhcp ? <p className="notice">出口顺序需要固定虚拟 IP，请先在「常规与地址」切回控制面分配。</p> : <>
-      <Field>
-        <HelpLabel htmlFor={id} label="使用策略" descriptionId={id+'-scope'}
-          help={(node?'':'新节点和继承默认值的节点按此顺序尝试出口。')+'自动排除节点自身。仅处理已进入 EasyTier 且未匹配路由的流量。接管系统流量还需配置接收网段或主机路由。'}/>
-        <Select items={choices} value={mode} onValueChange={v=>{if(v) setMode(v)}}>
-          <SelectTrigger id={id} aria-label="使用策略" aria-describedby={id+'-scope'+(node?' '+id+'-help':'')}><SelectValue/></SelectTrigger>
-          <SelectContent>{choices.map(c=><SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>)}</SelectContent>
-        </Select>
-        {node && <FieldDescription id={id+'-help'}>网络默认 · {summary(defaults,names)}</FieldDescription>}
+    <Field>
+      <HelpLabel htmlFor={id} label="使用策略" descriptionId={id+'-scope'}
+        help={(node?'':'新节点和继承默认值的节点按此顺序尝试出口。')+'自动排除节点自身。仅处理已进入 EasyTier 且未匹配路由的流量。接管系统流量还需配置接收网段或主机路由。'}/>
+      <Select items={choices} value={mode} onValueChange={v=>{if(v) setMode(v)}}>
+        <SelectTrigger id={id} aria-label="使用策略" aria-describedby={id+'-scope'+(node?' '+id+'-help':'')}><SelectValue/></SelectTrigger>
+        <SelectContent>{choices.map(c=><SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>)}</SelectContent>
+      </Select>
+      {node && <FieldDescription id={id+'-help'}>网络默认 · {summary(defaults,names)}</FieldDescription>}
+    </Field>
+    {mode==='selected' && <>
+      <Field data-invalid={!!error}>
+        <FieldLabel htmlFor={id+'-add'}>添加出口节点</FieldLabel>
+        <Combobox {...choicesByIp} disabled={!candidates.length} onValueChange={n=>{
+          if(n && !order.includes(n.ip)) setOrder([...order,n.ip])
+        }}>
+          <ComboboxTrigger id={id+'-add'} render={<Button variant="outline" type="button"/>} aria-label="添加出口节点"
+            aria-describedby={error?id+'-error':undefined}>
+            <ComboboxValue placeholder={candidates.length?'请选择出口节点':'没有可添加的出口'}/>
+          </ComboboxTrigger>
+          <ComboboxContent>
+            <ComboboxInput showTrigger={false} aria-label="搜索出口节点" placeholder="搜索名称或虚拟 IP"/>
+            <ComboboxEmpty>没有匹配的出口节点</ComboboxEmpty>
+            <ComboboxList>{(n:NetworkNode)=><ComboboxItem key={n.id} value={n}>
+              {nodeLabel(n)}{n.online?'':' · 离线'}
+            </ComboboxItem>}</ComboboxList>
+          </ComboboxContent>
+        </Combobox>
+        {error && <FieldError id={id+'-error'}>{error}</FieldError>}
       </Field>
-      {mode==='selected' && <>
-        <Field data-invalid={!!error}>
-          <FieldLabel htmlFor={id+'-add'}>添加出口节点</FieldLabel>
-          <Combobox {...choicesByIp} disabled={!candidates.length} onValueChange={n=>{
-            if(n && !order.includes(n.ip)) setOrder([...order,n.ip])
-          }}>
-            <ComboboxTrigger id={id+'-add'} render={<Button variant="outline" type="button"/>} aria-label="添加出口节点"
-              aria-describedby={error?id+'-error':undefined}>
-              <ComboboxValue placeholder={candidates.length?'请选择出口节点':'没有可添加的出口'}/>
-            </ComboboxTrigger>
-            <ComboboxContent>
-              <ComboboxInput showTrigger={false} aria-label="搜索出口节点" placeholder="搜索名称或虚拟 IP"/>
-              <ComboboxEmpty>没有匹配的出口节点</ComboboxEmpty>
-              <ComboboxList>{(n:NetworkNode)=><ComboboxItem key={n.id} value={n}>
-                {nodeLabel(n)}{n.online?'':' · 离线'}
-              </ComboboxItem>}</ComboboxList>
-            </ComboboxContent>
-          </Combobox>
-          {error && <FieldError id={id+'-error'}>{error}</FieldError>}
-        </Field>
-        {!!order.length && <ScrollArea className="route-selection"><ol>
-          {order.map((ip,index)=>{
-            const gateway = names.get(ip)
-            const label = gateway?.name ?? ip
-            return <li key={ip} className="route-exit-row">
-              <div className="min-w-0 wrap-anywhere"><strong>{label}</strong>
-                <small className="micro mono">{index?'备用 '+index:'首选'} · {ip}</small></div>
-              <div className="entity-actions">
-                <Button type="button" variant="ghost" size="icon" disabled={!index}
-                  aria-label={'上移 '+label} onClick={()=>move(index,-1)}><ArrowUp/></Button>
-                <Button type="button" variant="ghost" size="icon" disabled={index===order.length-1}
-                  aria-label={'下移 '+label} onClick={()=>move(index,1)}><ArrowDown/></Button>
-                <Button type="button" variant="destructive" size="icon"
-                  aria-label={'移除 '+label} onClick={()=>setOrder(order.filter(v=>v!==ip))}><X/></Button>
-              </div>
-            </li>
-          })}
-        </ol></ScrollArea>}
-      </>}
-      {warning}
+      {!!order.length && <ScrollArea className="route-selection"><ol>
+        {order.map((ip,index)=>{
+          const gateway = names.get(ip)
+          const label = gateway?.name ?? ip
+          return <li key={ip} className="route-exit-row">
+            <div className="min-w-0 wrap-anywhere"><strong>{label}</strong>
+              <small className="micro mono">{index?'备用 '+index:'首选'} · {ip}</small></div>
+            <div className="entity-actions">
+              <Button type="button" variant="ghost" size="icon" disabled={!index}
+                aria-label={'上移 '+label} onClick={()=>move(index,-1)}><ArrowUp/></Button>
+              <Button type="button" variant="ghost" size="icon" disabled={index===order.length-1}
+                aria-label={'下移 '+label} onClick={()=>move(index,1)}><ArrowDown/></Button>
+              <Button type="button" variant="destructive" size="icon"
+                aria-label={'移除 '+label} onClick={()=>setOrder(order.filter(v=>v!==ip))}><X/></Button>
+            </div>
+          </li>
+        })}
+      </ol></ScrollArea>}
     </>}
+    {warning}
   </Publish>
 }

@@ -100,7 +100,7 @@ impl Blueprint {
     }
 
     // Legacy syntax is accepted only in persisted snapshots. Resolve IDs using
-    // each snapshot's own addresses, including reservations in disabled rules.
+    // each snapshot's own addresses, including disabled rules.
     pub(crate) fn upgrade_firewall(&mut self) -> ApiResult<bool> {
         let mut addresses = self.addresses();
         addresses.extend(
@@ -151,9 +151,6 @@ impl Blueprint {
                 }
                 if Uuid::try_parse(endpoint).is_err() {
                     continue;
-                }
-                if rule.enabled && self.policy.network_options.client_dhcp {
-                    return Err("客户端 DHCP 下无法确定已启用防火墙规则中的节点地址".into());
                 }
                 *endpoint = addresses
                     .get(endpoint)
@@ -235,7 +232,6 @@ impl Blueprint {
             .collect::<Result<_, _>>()
             .map_err(|_| ApiError::Database)?;
         if requested.is_none_or(|s| s.trim().is_empty())
-            && !self.policy.network_options.client_dhcp
             && let Some(pool) = &self.policy.ipv4_pool
         {
             use std::net::Ipv4Addr;
@@ -357,13 +353,7 @@ impl Blueprint {
             }
             impacts.insert(n.id.clone(), impact);
         }
-        if self.policy.network_options.client_dhcp != old.policy.network_options.client_dhcp {
-            warnings.push(
-                "切换地址分配模式会重建全网实例并改变虚拟 IP，请同步检查 DNS 和依赖固定地址的配置"
-                    .into(),
-            );
-        }
-        if addr_change && !self.policy.network_options.client_dhcp {
+        if addr_change {
             warnings.push("更改 IP 会重建对应节点的网络实例，原地址连接会中断".into());
         }
         if self.cidr != old.cidr && !self.policy.vpn.is_empty() {

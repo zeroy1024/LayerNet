@@ -2,8 +2,6 @@
 use super::{Database, DbResult, Flag};
 #[derive(sqlx::FromRow)]
 pub(crate) struct NetworkRow {
-    #[sqlx(try_from = "Flag")]
-    pub client_dhcp: bool,
     pub id: String,
     pub name: String,
     pub cidr: String,
@@ -40,15 +38,11 @@ impl Database {
         member: Option<&str>,
     ) -> DbResult<(Vec<NetworkRow>, Vec<NodeRow>)> {
         let mut tx = self.writer.begin().await?;
-        let mut networks = sqlx::QueryBuilder::new("SELECT id, name, cidr, mtu, revision, ");
+        let mut networks = sqlx::QueryBuilder::new("SELECT id, name, cidr, mtu, revision");
         if network.is_none() {
-            networks.push("policy, ");
+            networks.push(", policy");
         }
-        networks.push(if self.is_sqlite() {
-            "coalesce(json_extract(nullif(policy,''),'$.network_options.client_dhcp'),0) AS client_dhcp FROM networks"
-        } else {
-            "CASE WHEN (nullif(policy,'')::json #>> '{network_options,client_dhcp}') = 'true' THEN 1 ELSE 0 END AS client_dhcp FROM networks"
-        });
+        networks.push(" FROM networks");
         if network.is_some() {
             networks.push(" WHERE id=$1");
         }
@@ -64,9 +58,6 @@ impl Database {
              n.applied_revision, n.observed_mtu, n.observed_ip, n.observed_name, n.version,
              coalesce(n.mtu_override,w.mtu) AS effective_mtu
              FROM nodes n JOIN networks w ON n.network_id=w.id");
-        // DHCP status requires all peers in this network to detect lease collisions.
-        let member =
-            member.filter(|_| network.is_some() && !nets.first().is_some_and(|n| n.client_dhcp));
         if network.is_some() {
             members.push(" WHERE n.network_id=$1");
             if member.is_some() {

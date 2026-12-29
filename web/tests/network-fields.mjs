@@ -2,10 +2,10 @@ import {strict as assert} from 'node:assert'
 import test from 'node:test'
 import {addressCapacity, addressUsage, networkPool, occupiedAddresses, addressError, routeCidrError, routeMappingError} from '../src/lib/network-fields.ts'
 
-test('客户端 DHCP 时按预留地址校验，不把动态地址或待分配算作已预约',()=>{
-  const network={cidr:'10.42.0.0/24',client_dhcp:true,nodes:[
-    {id:'a',ip:'待分配',reserved_ip:'10.42.0.1'},
-    {id:'b',ip:'10.42.0.10',reserved_ip:'10.42.0.2'},
+test('待接入和离线节点占用已分配地址，上次回读的旧 IP 不占用地址池',()=>{
+  const network={cidr:'10.42.0.0/24',nodes:[
+    {id:'a',state:'waiting',ip:'10.42.0.1'},
+    {id:'b',state:'offline',ip:'10.42.0.2',observed_ip:'10.42.0.10'},
   ]}
   const policy={vpn:[]}
   const occupied=occupiedAddresses(network,policy)

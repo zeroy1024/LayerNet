@@ -2,10 +2,7 @@
 //! Keep upstream error bodies (which may contain TOML) out of the web API.
 use std::{net::Ipv4Addr, time::Duration};
 
-use easytier_core::{
-    config::toml::{ConfigLoader, TomlConfig},
-    rpc::bidirect::BidirectRpcManager,
-};
+use easytier_core::{config::toml::TomlConfig, rpc::bidirect::BidirectRpcManager};
 use easytier_proto::{
     api::{
         config::{ConfigRpcClientFactory, PatchConfigRequest},
@@ -17,7 +14,7 @@ use easytier_proto::{
             WebClientServiceClientFactory,
         },
     },
-    common::{Flags, Ipv4Inet},
+    common::Flags,
     rpc_types::controller::BaseController,
 };
 use tokio::{sync::watch, time::Instant};
@@ -112,10 +109,7 @@ pub(super) async fn worker(
                 latency_first,
             }) => {
                 let sampled_at = Instant::now();
-                // ET waits for existing peers before choosing a DHCP address.
-                // A verified configuration may bootstrap even without a lease.
-                let can_sync =
-                    verification.is_ok() || matches!(verification, Err(crate::DHCP_PENDING));
+                let can_sync = verification.is_ok();
                 let gateway = handler.gateway();
                 let endpoint = match &gateway {
                     Some(service)
@@ -270,11 +264,9 @@ fn address(config: &NetworkConfig) -> Option<Ipv4Addr> {
 }
 
 fn compatible(d: &Desired, config: &NetworkConfig) -> bool {
-    let dhcp = d.policy.network_options.client_dhcp;
-    compile::client_dhcp(config) == dhcp
-        && (dhcp
-            || (address(config) == Some(d.ip)
-                && config.network_length == Some(i32::from(d.prefix))))
+    !compile::dynamic_ipv4(config)
+        && address(config) == Some(d.ip)
+        && config.network_length == Some(i32::from(d.prefix))
         && config.hostname.as_ref() == Some(&d.hostname)
         && mtu(config) == Some(d.mtu)
 }
@@ -351,18 +343,13 @@ async fn reconcile(
     wait_running(client, d, target.latency_first.unwrap_or(false)).await
 }
 
-// Only persisted settings participate in publication. DHCP addresses are
-// runtime state, so absence, renewal or conflict cannot trigger a rewrite.
 fn verify(d: &Desired, current: Option<&NetworkConfig>, target: &NetworkConfig) -> Outcome<()> {
     let actual = current.ok_or(if d.observing {
         crate::NO_INSTANCE
     } else {
         "客户端未发现目标实例，请发布新版本或重新连接"
     })?;
-    let mismatch = if compile::client_dhcp(target) && actual.dhcp_ipv4_cidr != target.dhcp_ipv4_cidr
-    {
-        Some("客户端回读的 DHCP 启动网段与网络不一致")
-    } else if !compatible(d, actual) {
+    let mismatch = if !compatible(d, actual) {
         Some("客户端回读的 IP、前缀、主机名或 MTU 与目标配置不一致")
     } else if !compile::policy_matches(actual, target) {
         Some("客户端回读的路由、服务、防火墙、VPN 或高级设置与目标配置不一致")
@@ -398,25 +385,14 @@ async fn publish(
     .map_err(|_| "客户端配置校验失败")?;
     // Check the client's own generated TOML before replacing a working
     // instance. Older clients may silently drop fields they don't support.
-    let derp = crate::derp::has_derp(target);
-    if target.dhcp_ipv4_cidr.is_some() || derp {
+    if crate::derp::has_derp(target) {
         let cfg = TomlConfig::new_from_str(&validated.toml_config)
             .map_err(|_| "客户端返回的预检配置无效，已停止下发")?;
-        if let Some(expected) = &target.dhcp_ipv4_cidr
-            && cfg
-                .get_dhcp_config()
-                .cidr()
-                .is_none_or(|cidr| cidr.to_string() != *expected)
+        let projected = easytier_core::config::api::network_config_from_toml(&cfg);
+        if projected.secure_mode != target.secure_mode
+            || !crate::derp::same_peers(&projected, target)
         {
-            return Err("客户端未确认指定的 DHCP 启动网段，已停止下发，请核对客户端版本");
-        }
-        if derp {
-            let projected = easytier_core::config::api::network_config_from_toml(&cfg);
-            if projected.secure_mode != target.secure_mode
-                || !crate::derp::same_peers(&projected, target)
-            {
-                return Err("客户端未确认安全模式或完整 DERP 地址，已停止下发，请核对客户端版本");
-            }
+            return Err("客户端未确认安全模式或完整 DERP 地址，已停止下发，请核对客户端版本");
         }
     }
     if superseded(updates, d.revision) {
@@ -500,21 +476,6 @@ async fn running(client: &Remote, d: &Desired) -> Outcome<Option<NetworkInstance
     Ok(info.filter(|info| info.running))
 }
 
-fn lease(d: &Desired, value: Option<Ipv4Inet>) -> Outcome<Ipv4Addr> {
-    let value = value.ok_or(crate::DHCP_PENDING)?;
-    let ip = value
-        .address
-        .map(Ipv4Addr::from)
-        .ok_or("客户端 DHCP 地址格式不完整")?;
-    let (network, broadcast) = compile::dhcp_bounds(d.ip, d.prefix)?;
-    // DHCP prefers an advertised peer subnet to the bootstrap hint. A
-    // different subnet or prefix is a real mismatch, even with valid TOML.
-    if ip <= network || ip >= broadcast || value.network_length != u32::from(d.prefix) {
-        return Err("客户端 DHCP 地址或前缀不属于当前网络，请检查对端通告的网段");
-    }
-    Ok(ip)
-}
-
 // RunNetworkInstance only acknowledges launch. Wait for the client's own
 // running snapshot before reporting success, without resending the mutation.
 async fn wait_running(client: &Remote, d: &Desired, latency_first: bool) -> Outcome<Sample> {
@@ -523,20 +484,14 @@ async fn wait_running(client: &Remote, d: &Desired, latency_first: bool) -> Outc
         if let Some(info) = running(client, d).await?
             && let Some(node) = info.my_node_info.as_ref()
             && node.hostname == d.hostname
-            && (d.policy.network_options.client_dhcp
-                || node.virtual_ipv4.is_some_and(|ip| {
-                    ip.address.map(Ipv4Addr::from) == Some(d.ip)
-                        && ip.network_length == u32::from(d.prefix)
-                }))
+            && node.virtual_ipv4.is_some_and(|ip| {
+                ip.address.map(Ipv4Addr::from) == Some(d.ip)
+                    && ip.network_length == u32::from(d.prefix)
+            })
         {
-            let address = if d.policy.network_options.client_dhcp {
-                lease(d, node.virtual_ipv4)
-            } else {
-                Ok(d.ip)
-            };
-            let verification = address.map(|ip| Observed {
+            let verification = Ok(Observed {
                 hostname: node.hostname.clone(),
-                ip,
+                ip: d.ip,
                 mtu: d.mtu,
             });
             return Ok(Sample {
@@ -555,6 +510,7 @@ async fn wait_running(client: &Remote, d: &Desired, latency_first: bool) -> Outc
 #[cfg(test)]
 mod tests {
     use super::*;
+    use easytier_core::config::toml::ConfigLoader;
     use easytier_proto::{
         api::manage::{self, NetworkingMethod},
         rpc_types::error::Result as RpcResult,
@@ -674,8 +630,6 @@ mod tests {
     #[derive(Default)]
     struct Client {
         config: Option<NetworkConfig>,
-        lease: Option<Ipv4Inet>,
-        ignore_dhcp_cidr: bool,
         drop_derp: bool,
         reject: bool,
         stopped: bool,
@@ -730,9 +684,6 @@ mod tests {
             use easytier_core::config::api_input::NetworkConfigExt;
             self.validations.fetch_add(1, Ordering::Relaxed);
             let mut config = req.config.unwrap();
-            if self.ignore_dhcp_cidr {
-                config.dhcp_ipv4_cidr = None;
-            }
             if self.drop_derp {
                 config.peers.retain(|peer| !peer.uri.starts_with("derp://"));
                 config.peer_urls.retain(|url| !url.starts_with("derp://"));
@@ -777,19 +728,15 @@ mod tests {
                 error_msg: stopped.then(|| "launch failed".to_string()),
                 my_node_info: Some(manage::MyNodeInfo {
                     hostname: c.hostname.clone().unwrap(),
-                    virtual_ipv4: if compile::client_dhcp(c) {
-                        self.lease
-                    } else {
-                        Some(
-                            format!(
-                                "{}/{}",
-                                c.virtual_ipv4.as_ref().unwrap(),
-                                c.network_length.unwrap()
-                            )
-                            .parse()
-                            .unwrap(),
+                    virtual_ipv4: Some(
+                        format!(
+                            "{}/{}",
+                            c.virtual_ipv4.as_ref().unwrap(),
+                            c.network_length.unwrap()
                         )
-                    },
+                        .parse()
+                        .unwrap(),
+                    ),
                     ..Default::default()
                 }),
                 ..Default::default()
@@ -907,95 +854,6 @@ mod tests {
         client.config = Some(target);
         assert!(poll(&client, &d, &mut session).await.is_ok());
         assert_eq!(client.launches.load(Ordering::Relaxed), 1);
-    }
-
-    #[tokio::test]
-    async fn client_dhcp_uses_runtime_lease_and_never_republishes_on_renewal_or_conflict() {
-        let mut d = fixture();
-        std::sync::Arc::make_mut(&mut d.policy)
-            .network_options
-            .client_dhcp = true;
-        let mut session = Publication::default();
-        let mut client = Client {
-            config: Some(compile::generate(&d).unwrap()),
-            ..Default::default()
-        };
-        assert_eq!(
-            poll(&client, &d, &mut session).await,
-            Err(crate::DHCP_PENDING)
-        );
-        for address in ["10.18.20.9", "10.18.20.128"] {
-            client.lease = Some(format!("{address}/24").parse().unwrap());
-            let actual = poll(&client, &d, &mut session).await.unwrap();
-            assert_eq!(actual.ip.to_string(), address);
-            assert_ne!(actual.ip, d.ip);
-        }
-        for address in [
-            "10.18.20.0/24",
-            "10.18.20.255/24",
-            "10.18.20.9/25",
-            "10.18.21.9/24",
-        ] {
-            client.lease = Some(address.parse().unwrap());
-            let err = poll(&client, &d, &mut session).await.unwrap_err();
-            assert!(err.contains("不属于当前网络"));
-        }
-        client.lease = None;
-        assert_eq!(
-            poll(&client, &d, &mut session).await,
-            Err(crate::DHCP_PENDING)
-        );
-        client.lease = Some("10.18.20.54/24".parse().unwrap());
-        // An implementation projecting the current lease into the configuration
-        // must not turn it into a persistent address or trigger a static patch.
-        let current = client.config.as_mut().unwrap();
-        current.virtual_ipv4 = Some("10.18.20.9".to_owned());
-        current.network_length = Some(24);
-        current.dhcp = None;
-        let actual = poll(&client, &d, &mut Publication::default())
-            .await
-            .unwrap();
-        assert_eq!(actual.ip, Ipv4Addr::new(10, 18, 20, 54));
-        assert_eq!(client.validations.load(Ordering::Relaxed), 0);
-        assert_eq!(client.launches.load(Ordering::Relaxed), 0);
-        client.config.as_mut().unwrap().dhcp_ipv4_cidr = Some("10.18.21.0/24".into());
-        let drift = poll(&client, &d, &mut session).await.unwrap_err();
-        assert!(drift.contains("启动网段"));
-        assert_eq!(client.launches.load(Ordering::Relaxed), 0);
-        d.revision += 1;
-        assert!(poll(&client, &d, &mut session).await.is_err());
-        assert_eq!(client.launches.load(Ordering::Relaxed), 1);
-        client.config = Some(compile::generate(&d).unwrap());
-        assert!(poll(&client, &d, &mut session).await.is_ok());
-        d.revision += 1;
-        std::sync::Arc::make_mut(&mut d.policy)
-            .network_options
-            .client_dhcp = false;
-        assert!(poll(&client, &d, &mut session).await.is_err());
-        assert_eq!(client.launches.load(Ordering::Relaxed), 2);
-        client.config = Some(compile::generate(&d).unwrap());
-        assert_eq!(poll(&client, &d, &mut session).await.unwrap().ip, d.ip);
-        assert_eq!(client.launches.load(Ordering::Relaxed), 2);
-    }
-
-    #[tokio::test]
-    async fn legacy_client_must_confirm_the_bootstrap_cidr_before_any_write() {
-        let mut d = fixture();
-        let mut session = Publication::default();
-        let client = Client {
-            config: Some(compile::generate(&d).unwrap()),
-            ignore_dhcp_cidr: true,
-            ..Default::default()
-        };
-        std::sync::Arc::make_mut(&mut d.policy)
-            .network_options
-            .client_dhcp = true;
-        for _ in 0..2 {
-            let error = poll(&client, &d, &mut session).await.unwrap_err();
-            assert!(error.contains("未确认指定的 DHCP 启动网段"));
-        }
-        assert_eq!(client.validations.load(Ordering::Relaxed), 1);
-        assert_eq!(client.launches.load(Ordering::Relaxed), 0);
     }
 
     #[tokio::test]

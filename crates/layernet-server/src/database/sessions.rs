@@ -53,12 +53,11 @@ impl Database {
         ip: String,
         mtu: u32,
         hostname: &str,
-        dynamic: bool,
     ) -> DbResult<bool> {
         // The expression bypasses the SQLite name column's NOCASE collation.
         let stored = sqlx::query(
             "UPDATE nodes SET applied_revision=$1, observed_ip=$2, observed_mtu=$3, observed_name=$4
-             WHERE id=$5 AND revision=$1 AND revoked=0 AND (ip=$2 OR $6) AND (name || '')=$4
+             WHERE id=$5 AND revision=$1 AND revoked=0 AND ip=$2 AND (name || '')=$4
              AND coalesce(mtu_override,(SELECT mtu FROM networks WHERE id=nodes.network_id))=$3"
         )
         .bind(revision)
@@ -66,7 +65,6 @@ impl Database {
         .bind(i64::from(mtu))
         .bind(hostname)
         .bind(node)
-        .bind(dynamic)
         .execute(&self.writer)
         .await?;
 

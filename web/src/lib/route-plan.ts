@@ -68,7 +68,7 @@ export function advertisement(stats:Telemetry|undefined, gateway:NetworkNode, ro
     .map(n=>[n.id,n.stats]))
   const owner=reports.get(gateway.id)?.peer_id
   // ET peers and routes belong to one snapshot. Never infer a gateway from
-  // display names or an old/reserved IP after DHCP or a session restart.
+  // display names or a stale IP after a session restart.
   return (source:NetworkNode)=>{
     const reading=reports.get(source.id)
     if (!route.enabled || !gateway.online || gateway.observing || gateway.revoked ||

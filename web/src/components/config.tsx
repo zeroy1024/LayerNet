@@ -118,8 +118,7 @@ export function EditConfig({network,node,onClose,onSuccess,unavailable,retryOver
   const [peers,setPeers] = useState<PeerRow[]>()
   const [listen,setListen] = useState<string>()
   const [name, setName] = useState(node?.name ?? network.name)
-  const savedIp=base.node?.reserved_ip??base.node?.ip??''
-  const ipLabel=base.network.client_dhcp?'预留 IPv4':'虚拟 IPv4'
+  const savedIp=base.node?.ip??''
   const [ip, setIp] = useState(savedIp)
   const [inherit, setInherit] = useState(!!node && node.mtu_override === null)
   const [mtu, setMtu] = useState(String(node?.effective_mtu ?? network.mtu))
@@ -161,7 +160,7 @@ export function EditConfig({network,node,onClose,onSuccess,unavailable,retryOver
   const changes:string[]=[]
   const oldName = base.node?.name??base.network.name
   if(name.trim()!==oldName) changes.push((base.node?'节点名称':'网络名称')+' · '+oldName+' → '+name.trim())
-  if(newAddress) changes.push(ipLabel+' · '+savedIp+' → '+ip.trim())
+  if(newAddress) changes.push('虚拟 IPv4 · '+savedIp+' → '+ip.trim())
   if(newRange) changes.push('IPv4 地址范围 · '+base.network.cidr+' → '+cidr.trim())
   if(mtuChanged) {
     const before = base.node ? (base.node.mtu_override===null?'继承 ':'独立 ')+base.node.effective_mtu : base.network.mtu
@@ -273,9 +272,7 @@ export function EditConfig({network,node,onClose,onSuccess,unavailable,retryOver
           {preview ? <>
             <section className="note-stack">
               <ReviewChanges changes={changes}/>
-              {(newAddress || newRange) && <p className="notice">{newAddress && base.network.client_dhcp
-                ? '修改预留地址不会指定当前的动态地址，恢复控制面分配后才会使用。'
-                : '请确认手动填写的转发目标和防火墙网段仍然有效。'}</p>}
+              {(newAddress || newRange) && <p className="notice">请确认手动填写的转发目标和防火墙网段仍然有效。</p>}
             </section>
             {!stale && !unavailable && ready && (checking ?
               <p role="status" className="muted">{review.isPaused ? '网络连接中断，正在等待恢复…' : '正在检查配置和受影响的节点…'}</p>
@@ -304,13 +301,13 @@ export function EditConfig({network,node,onClose,onSuccess,unavailable,retryOver
                 {checked && <FieldError id={id+'-name-error'}>{invalidName}</FieldError>}
               </Field>
               {node && <Field data-invalid={(checked && !!invalidIp) || !!bound}>
-                <HelpLabel htmlFor={id+'-ip-input'} label={ipLabel} descriptionId={id+'-ip'}
-                  help={'选择 '+network.cidr+' 内未被占用的地址。'+(base.network.client_dhcp?'实际地址由 EasyTier 选择，恢复控制面分配后使用预留地址。':'')}/>
+                <HelpLabel htmlFor={id+'-ip-input'} label="虚拟 IPv4" descriptionId={id+'-ip'}
+                  help={'选择 '+network.cidr+' 内未被占用的地址。'}/>
                 <Input id={id+'-ip-input'} name="ip" required value={ip} placeholder={networkHints.address(base.network.cidr)}
                   disabled={locked} onChange={e=>setIp(e.target.value)}
                   aria-invalid={(checked && !!invalidIp) || !!bound}
                   aria-describedby={id+'-ip'+((checked && invalidIp) || bound ? ' '+id+'-ip-error' : '')}/>
-                {!base.network.client_dhcp && newAddress && <p className="notice" role="status">修改地址会重建网络实例，连接可能短暂中断。</p>}
+                {newAddress && <p className="notice" role="status">修改地址会重建网络实例，连接可能短暂中断。</p>}
                 <FieldError id={id+'-ip-error'}>{bound ? '有服务绑定了该节点的原虚拟 IP。请先修改对应服务的监听地址。' : checked && invalidIp}</FieldError>
               </Field>}
               {!node && <Field data-invalid={checked && !!invalidRange}>

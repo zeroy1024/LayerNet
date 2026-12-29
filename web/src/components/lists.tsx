@@ -97,7 +97,7 @@ function NetworkRow({network, current, select, configure, remove, openResource}:
     <TableCell data-label="新节点地址">{summary ?
       <Button variant="link" className="allocation-link" aria-label={'查看 '+network.name+' 的地址管理'}
         onClick={()=>openResource('network',network.id,'allocation')}>
-        {network.client_dhcp ? '客户端 DHCP' : summary.automatic===false ? '手动指定' : '自动分配'}<ChevronRight/>
+        {summary.automatic===false ? '手动指定' : '自动分配'}<ChevronRight/>
       </Button> : '—'}</TableCell>
     <TableCell data-label="在线 / 总数" data-kind="presence">
       <div className="node-presence">
@@ -297,7 +297,7 @@ function MemberRow({network, node, info, direct, open, openResource, rotate, rev
         <State node={node}/>
       </div>
     </TableCell>
-    <TableCell data-label={waitingView?'预留 IPv4':'虚拟 IPv4'} className="mono">{waitingView ? (node.reserved_ip ?? node.ip) : node.ip}</TableCell>
+    <TableCell data-label={waitingView?'预留 IPv4':'虚拟 IPv4'} className="mono">{node.ip}</TableCell>
     <TableCell data-label="配置来源">
       {!info ? '—' : <Tooltip>
         <HintTrigger className="node-origin">
@@ -359,7 +359,7 @@ export function Nodes({coordinator, network, initialStatus, open, create, allNet
   </AlertDescription></Alert>
   const query = search.toLowerCase().trim()
   const results = members.filter(n=>!query || n.name.toLowerCase().includes(query) || n.ip.includes(query) ||
-    (n.reserved_ip?.includes(query) ?? false) || summaries?.get(n.id)?.role.toLowerCase().includes(query))
+    summaries?.get(n.id)?.role.toLowerCase().includes(query))
   const matching = (id:Status)=>results.filter(n=>matchesStatus(n,id,summaries?.get(n.id)))
   const nodes = matching(status)
   const inspecting = detail !== undefined

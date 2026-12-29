@@ -33,18 +33,13 @@ const ipNumber = (value:string) => addressNumber(value) ?? NaN
 
 function AllocationSection({scope}:{scope:Scope}){
   const limits=networkPool(scope.network)
-  const dynamic=!!scope.policy.network_options?.client_dhcp
-  const vpnFixed=!dynamic && (!!scope.policy.vpn.length || !!scope.policy.vpn_networks?.length)
-  const [switching,setSwitching]=useState(false)
-  const nextOptions={...scope.policy.network_options,client_dhcp:!dynamic||undefined}
-  const toggle=dynamic?'恢复控制面分配':'使用客户端 DHCP'
   const pool=scope.policy.ipv4_pool??limits
   const [edit,setEdit]=useState<typeof pool>()
   const [followRange,setFollowRange]=useState(false)
   const change=(next:typeof pool,follow=false)=>{setEdit(next);setFollowRange(follow)}
   const [search,setSearch]=useState('')
   const assignments=[
-    ...scope.network.nodes.map(n=>({name:n.name,ip:n.reserved_ip??n.ip,kind:dynamic?n.ip:'网络节点'})),
+    ...scope.network.nodes.map(n=>({name:n.name,ip:n.ip,kind:'网络节点'})),
     ...scope.policy.vpn.flatMap(v=>v.clients.map(c=>({name:c.name,ip:c.ip,kind:'VPN · '+v.name}))),
   ].sort((a,b)=>ipNumber(a.ip)-ipNumber(b.ip))
   const occupied=occupiedAddresses(scope.network,scope.policy)
@@ -64,20 +59,14 @@ function AllocationSection({scope}:{scope:Scope}){
     edit.start!==pool.start || edit.end!==pool.end || edit.automatic!==pool.automatic)
   return <>
     <SettingsGroup title="地址分配"
-      help={dynamic?'预留地址不限制客户端的动态分配范围。':'节点和主网直连 VPN 设备共用此池，离线或停用仍占用地址。'}
+      help="控制面为节点分配固定 IPv4。节点和主网直连 VPN 设备共用此池，离线或停用仍占用地址。"
       actions={<Button variant="secondary" onClick={()=>change(pool,!scope.policy.ipv4_pool)}><Pencil/>编辑地址池</Button>}>
       <div className="settings-row">
         <span>分配方式</span>
-        <div>
-          <div className="split-line">
-            <span>{dynamic?'客户端 DHCP':pool.automatic?'控制面自动分配固定 IPv4':'手动指定固定 IPv4'}</span>
-            <Button variant="link" disabled={vpnFixed} onClick={()=>setSwitching(true)}>{toggle}</Button>
-          </div>
-          {vpnFixed && <p className="hint">VPN 需要固定地址。使用客户端 DHCP 前请先移除 VPN 网络和网关。</p>}
-        </div>
+        <span>{pool.automatic?'自动分配固定 IPv4':'手动指定固定 IPv4'}</span>
       </div>
       <div className="settings-row">
-        <span>{dynamic?'恢复时使用的预留池':pool.automatic?'地址池范围':'保留的地址池'}</span>
+        <span>{pool.automatic?'地址池范围':'保留的地址池'}</span>
         <span className="mono">{pool.start} – {pool.end}</span>
       </div>
       <div className="settings-row">
@@ -109,23 +98,19 @@ function AllocationSection({scope}:{scope:Scope}){
       actions={!!assignments.length && <SettingsSearch label="搜索地址占用" placeholder="名称或虚拟 IP" value={search} onChange={setSearch}/>}>
       {filtered.length ? <div className="table-wrap">
         <Table aria-label="地址占用">
-          <TableHeader><TableRow><TableHead>{dynamic?'预留 IPv4':'虚拟 IP'}</TableHead><TableHead>使用者</TableHead><TableHead>{dynamic?'实际 IPv4':'类型 / 网关'}</TableHead><TableHead>地址位置</TableHead></TableRow></TableHeader>
+          <TableHeader><TableRow><TableHead>虚拟 IP</TableHead><TableHead>使用者</TableHead><TableHead>类型 / 网关</TableHead><TableHead>地址位置</TableHead></TableRow></TableHeader>
           <TableBody>{filtered.map(a=>{
             const inPool = ipNumber(a.ip)>=ipNumber(pool.start)&&ipNumber(a.ip)<=ipNumber(pool.end)
             return <TableRow key={a.ip}>
-              <TableCell data-kind="title" data-label={dynamic?'预留 IPv4':'虚拟 IP'}><strong className="mono">{a.ip}</strong></TableCell>
+              <TableCell data-kind="title" data-label="虚拟 IP"><strong className="mono">{a.ip}</strong></TableCell>
               <TableCell data-label="使用者">{a.name}</TableCell>
-              <TableCell data-label={dynamic?'实际 IPv4':'类型 / 网关'} className={'whitespace-normal wrap-anywhere'+(dynamic?' mono':'')}>{a.kind}</TableCell>
+              <TableCell data-label="类型 / 网关" className="whitespace-normal wrap-anywhere">{a.kind}</TableCell>
               <TableCell data-label="地址位置"><span className={'pill '+(inPool?'green':'orange')}>{inPool?'池内':'池外'}</span></TableCell>
             </TableRow>
           })}</TableBody>
         </Table>
       </div> : <p className="hint" role="status">{search.trim()?'没有匹配的地址记录。':'还没有已分配的地址。'}</p>}
     </SettingsGroup>
-    {switching&&<Publish scope={scope} title={toggle} onClose={()=>setSwitching(false)}
-      draft={{...scope.policy,network_options:Object.values(nextOptions).some(Boolean)?nextOptions:undefined}}
-      description={dynamic?'所有节点将使用表中的预留地址，继续使用原来的自动分配范围和固定地址。':
-        'EasyTier 在 '+scope.network.cidr+' 内协商地址，虚拟 IPv4 可能改变。原固定地址和分配范围将保留。依赖固定地址的 VPN、出口列表和端口转发需先解除。'}/>}
     {edit&&<Publish scope={scope} title="编辑地址池" direct
       description={(followRange?'跟随网络地址范围自动分配':edit.automatic?'自动分配':'仅手动分配，保留地址池')+' · '+edit.start+' 至 '+edit.end+'。现有节点地址不变。'}
       draft={{...scope.policy,ipv4_pool:followRange?undefined:edit}} onClose={()=>setEdit(undefined)}

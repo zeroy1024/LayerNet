@@ -105,10 +105,10 @@ test('前端校验 IPv6 DHCP 与公网前缀合法性及主机位归零',()=>{
   assert.ok(errors({ipv6_public_addr_prefix:'not-ipv6'}).ipv6_public_addr_prefix)
 })
 
-test('nodeInfo 在 client_dhcp 与转发覆盖下统计准确',()=>{
+test('nodeInfo 按固定 IP 关联待接入节点并分别统计节点和转发覆盖',()=>{
   const nodes=[
-    {id:'n1',name:'alpha',ip:'待分配',reserved_ip:'10.42.0.1',mtu_override:null,effective_mtu:1380,online:false,observing:false,state:'waiting',revision:1,applied_revision:0},
-    {id:'n2',name:'beta',ip:'10.42.0.2',reserved_ip:'10.42.0.2',mtu_override:1400,effective_mtu:1400,online:true,observing:false,state:'applied',revision:1,applied_revision:1},
+    {id:'n1',name:'alpha',ip:'10.42.0.1',mtu_override:null,effective_mtu:1380,online:false,observing:false,state:'waiting',revision:1,applied_revision:0},
+    {id:'n2',name:'beta',ip:'10.42.0.2',mtu_override:1400,effective_mtu:1400,online:true,observing:false,state:'applied',revision:1,applied_revision:1},
   ]
   const policy={
     defaults,
@@ -123,7 +123,7 @@ test('nodeInfo 在 client_dhcp 与转发覆盖下统计准确',()=>{
     ]},
   }
   const info=nodeInfo(nodes,policy)
-  assert.deepEqual(info.get('n1').firewallIds,['r2'])
+  assert.deepEqual(info.get('n1').firewallIds,['r1','r2'])
   assert.deepEqual(info.get('n2').firewallIds,['r1','r2'])
   assert.deepEqual(info.get('n1').custom,['启用 IPv6'])
   assert.deepEqual(info.get('n1').forwardingCustom,['路由接收','SOCKS5 代理'])

@@ -11,13 +11,10 @@ const states = {
 }
 
 export function State({node}: {node: NetworkNode}) {
-  const conflict = node.state==='pending' && node.error?.startsWith('DHCP 地址冲突')
   const {label, icon: Icon, tone} = node.revoked
     ? {label:'已撤销授权', icon:Ban, tone:'notice'}
     : node.observing
     ? {label:'待接管', icon:CircleDashed, tone:'blue'}
-    : conflict
-    ? {label:'地址冲突', icon:CircleAlert, tone:'notice'}
     : states[node.state]
   const details = node.revoked ? '已断开管理和 Gateway 连接。可在节点操作中重新授权。' : node.error || (node.observing ? '迁移保护中，仅读取状态，确认接管后开始同步配置' : '')
   const state = <span className={'status '+tone}><Icon aria-hidden className="size-4"/>{label}</span>

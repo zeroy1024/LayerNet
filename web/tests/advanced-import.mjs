@@ -11,7 +11,7 @@ export async function advancedImport(page) {
   const endpoint='tcp://203.0.113.7:11010'
   const key=Buffer.alloc(32,42).toString('base64')
   policy.network_options={
-    client_dhcp:false,secure_mode:true,peer_keys:{[endpoint]:key},
+    secure_mode:true,peer_keys:{[endpoint]:key},
     credentials:{[node]:{expiry_unix:2000000000,allow_relay:true,reusable:false}},
     dns:{domain:'lab.test',zones:[{origin:'apps.test',ttl:120,records:[
       {name:'api',kind:'A',value:'10.42.0.3',ttl:60},
@@ -36,6 +36,7 @@ export async function advancedImport(page) {
   const button=name=>page.getByRole('button',{name,exact:true})
   const dialog=page.getByRole('dialog')
   for(const invalid of [
+    data=>{data.policy.network_options.client_dhcp=true},
     data=>{data.policy.network_options.credentials[node].private_key='rejected'},
     data=>{data.policy.overrides[node].advanced.private_key='rejected'},
     data=>{data.policy.defaults.advanced.disable_encryption=true},

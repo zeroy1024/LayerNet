@@ -225,17 +225,16 @@ try {
   await go('nodes&detail='+a.id)
   await expect(button(a.name+' 出口网关')).toContainText('提供出口 · 继承默认')
   delete policy.defaults.advanced
-  net.client_dhcp=true
-  policy.network_options.client_dhcp=true
-  Object.assign(a,{state:'pending',observed_ip:'10.42.0.55',error:'DHCP 地址冲突，请等待重新分配'})
-  net.revision++
-  const nodeList=page.getByRole('table',{name:'网络内节点'})
-  const nodeDetail=page.getByRole('region',{name:'节点详情'})
-  await nodeList.getByText('地址冲突',{exact:true}).waitFor()
-  await nodeDetail.getByText('地址冲突',{exact:true}).waitFor()
-  await expect(page.locator('dl div').filter({hasText:'上次回读 IPv4'})).toContainText('10.42.0.55')
-  await expect(page.locator('dl div').filter({hasText:'虚拟 IPv4'})).toContainText('待分配')
-  await expect(button('重新下发已保存配置')).toHaveCount(0)
+  await go('network&section=general')
+  await expect(page.getByText('自动分配固定 IPv4',{exact:true})).toBeVisible()
+  await expect(button('使用客户端 DHCP')).toHaveCount(0)
+  await button('编辑地址池').click()
+  const automatic=dialog.getByRole('checkbox',{name:'自动分配新节点地址'})
+  await expect(automatic).toBeChecked()
+  await automatic.click()
+  await expect(automatic).not.toBeChecked()
+  await button('取消',dialog).click()
+  await dialog.waitFor({state:'hidden'})
   await go('connections&section=traffic&focus=missing')
   await page.getByText(/拓扑链接中的节点已移除/).waitFor()
   await expect(page).toHaveURL(/section=topology/)
@@ -244,13 +243,10 @@ try {
   await choice(page,'拓扑节点').waitFor()
   await expect(page).not.toHaveURL(/focus=/)
   await go('vpn')
-  await expect(button('新建 VPN 网络')).toBeDisabled()
+  await expect(button('新建 VPN 网络')).toBeEnabled()
   await expect(button('新建入口')).toHaveCount(0)
-  console.log('✓ DNS 回读数量、出口排除自身、DHCP 等待及失效流量链接')
+  console.log('✓ DNS 回读数量、出口排除自身、固定地址池与失效流量链接')
 
-  net.client_dhcp=false
-  policy.network_options.client_dhcp=false
-  Object.assign(a,{state:'applied',observed_ip:a.ip,error:null})
   policy.vpn=[{id:'entry',name:'入口',node_id:a.id,enabled:true,listen_port:51820,endpoint:'test.invalid:51820',
     clients:[{id:'device',ip:'10.42.0.100',enabled:true,name:'设备'}]}]
   net.revision++

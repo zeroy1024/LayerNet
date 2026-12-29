@@ -115,6 +115,13 @@ def address_pool_checks(api):
         if status == 201:
             return result["node"]
 
+    check("client_dhcp" not in net, "网络不应返回已移除的动态地址开关")
+    for value in (True, False):
+        rejected = dict(policy, network_options=dict(policy["network_options"], client_dhcp=value))
+        for suffix, method in (("/preview", "POST"), ("/policy", "PUT")):
+            api(base + suffix, method, {"revision": net["revision"], "policy": rejected}, 422)
+    check(current()["revision"] == net["revision"], "无效分配策略不应改变网络版本")
+
     for start, end in (("10.81.40.102", "10.81.40.100"), ("10.81.40.100", "10.81.41.102")):
         policy["ipv4_pool"] = dict(automatic=True, start=start, end=end)
         save(422)

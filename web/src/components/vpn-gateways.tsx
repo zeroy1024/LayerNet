@@ -25,9 +25,7 @@ function endpointError(value?:string) {
     ? '请填写外部主机和端口，例如 vpn.example.org:51820。' : ''
 }
 
-function restriction({network,policy}:Scope,nodeId:string,enabled:boolean) {
-  if (network.client_dhcp || policy.network_options?.client_dhcp)
-    return 'VPN 需要固定地址，请先在「常规与地址」中恢复控制面分配。'
+function restriction({policy}:Scope,nodeId:string,enabled:boolean) {
   if (enabled && policy.network_options?.secure_mode && policy.network_options.credentials?.[nodeId])
     return '限时凭证节点不能启用 WireGuard 接入网关，请改用正式节点。'
   return ''
@@ -90,9 +88,7 @@ export function VpnGateways({scope, openNetwork, openNode, openPortal}:{
   const usedNodes = new Set(policy.vpn.map(p=>p.node_id))
   const credentials = policy.network_options?.secure_mode ? policy.network_options.credentials : undefined
   const candidates = network.nodes.filter(n=>!usedNodes.has(n.id) && !credentials?.[n.id])
-  const dhcp = !!network.client_dhcp || !!policy.network_options?.client_dhcp
-  const blocked = dhcp ? 'VPN 需要固定地址，请先在「常规与地址」中恢复控制面分配。'
-    : !network.nodes.length ? '请先在主网中接入节点。'
+  const blocked = !network.nodes.length ? '请先在主网中接入节点。'
     : policy.vpn.length>=128 ? '已达 128 个接入网关上限。'
     : !candidates.length ? '所有正式节点均已配置接入网关。' : ''
 
@@ -118,7 +114,6 @@ export function VpnGateways({scope, openNetwork, openNode, openPortal}:{
         <Plus/>新增接入网关
       </Button> : <Button onClick={scope.enroll}><Plus/>接入主网节点</Button>}
     </Header>
-    {dhcp && <p className="notice mb-4">{blocked}</p>}
     {!policy.vpn.length ? <Empty><EmptyHeader><EmptyMedia variant="icon"><Server/></EmptyMedia>
       <EmptyTitle>还没有接入网关</EmptyTitle>
       <EmptyDescription>{blocked || '先在正式节点上新增 WireGuard 接入网关，再到 VPN 网络设置中关联使用。'}</EmptyDescription>
@@ -160,7 +155,7 @@ export function VpnGateways({scope, openNetwork, openNode, openPortal}:{
             <TableCell data-label="节点同步">{node ? <State node={node}/> : '—'}</TableCell>
             <TableCell data-label="状态" data-kind="toggle">
               <EnableSwitch name={'网关开关 '+name} enabled={p.enabled}
-                disabled={!!scope.unavailable || (!p.enabled && (dhcp || isCredential))}
+                disabled={!!scope.unavailable || (!p.enabled && isCredential)}
                 onChange={enabled=>setAction({kind:'toggle', portal:p, value:{...p,enabled}})}/>
             </TableCell>
             <TableCell data-label="操作" data-kind="actions">

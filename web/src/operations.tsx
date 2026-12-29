@@ -85,7 +85,6 @@ function lines(s:Snapshot){
       add('derp:'+entry.url,'DERP · '+entry.url,[entry.region,entry.enabled?'启用':'停用'].filter(Boolean).join(' · '))
     }
   }
-  add('client_dhcp','客户端 DHCP',intent?.client_dhcp?'开启':'关闭')
   for(const [id,grant] of Object.entries(intent?.credentials??{})){
     add('grant:'+id,'节点凭证 · '+node(id),[
       '到期 '+time(grant.expiry_unix),grant.allow_relay?'允许中继':'禁止中继',grant.reusable?'可复用':'不可复用',
@@ -404,7 +403,7 @@ async function parseDraft(raw:unknown):Promise<Snapshot>{
   })
   const networkOptions=z.strictObject({
     derp:opt(z.strictObject({enabled,endpoints:z.array(endpoint).max(derpLimit)})),
-    dns:opt(dns),secure_mode:opt(enabled),client_dhcp:opt(enabled),
+    dns:opt(dns),secure_mode:opt(enabled),
     peer_keys:opt(z.record(peer,publicKey)),credentials:opt(z.record(id,grant)),
   })
   const gateway={id,name,node_id:id,enabled}
