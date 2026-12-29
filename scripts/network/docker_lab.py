@@ -603,13 +603,17 @@ class Lab:
         d.allow(name, ip, target)
         passed("修改网络默认 MTU 再回退，七台 TUN 同步变化，Nova 保持覆盖，子网访问正常")
 
-    def collect(self):
+    def wait_direct_mesh(self, phase):
+        members = {node["id"] for node in self.nodes.values()}
+
         def connected():
             stats = self.api(self.base + "/telemetry")
+            if {n["id"] for n in stats["nodes"]} != members:
+                return None
             if not all(n["online"] and n["stats"] and n["stats"]["peers"] for n in stats["nodes"]):
                 return None
             ids = {n["stats"]["peer_id"] for n in stats["nodes"]}
-            if len(ids) != 8 or None in ids:
+            if len(ids) != len(members) or None in ids:
                 return None
             # Wait for both sides of every pair to report a link after rebuilding.
             for entry in stats["nodes"]:
@@ -618,8 +622,12 @@ class Lab:
                 if peers != ids - {node["peer_id"]}:
                     return None
             return stats
-        stats = wait("八台节点在回退后各自上报其余七台的直连", connected)
-        passed("回退后八台客户端分别上报其余七台，28 对直连全部经两端确认")
+        stats = wait(phase + "八台节点各自上报其余七台的直连", connected)
+        passed(phase + "八台客户端分别上报其余七台，28 对直连全部经两端确认")
+        return stats
+
+    def collect(self):
+        stats = self.wait_direct_mesh("回退后")
         return dict(overview=self.api("/networks"), telemetry=stats, samples=self.api(self.base + "/samples"))
 
 

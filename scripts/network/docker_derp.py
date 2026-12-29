@@ -76,6 +76,9 @@ def run():
                       "未建立 DERP 连接时显示了经 DERP 的路由")
                 check(not any(peer.get("protocol") == "ring" for peer in stats.get("peers", [])),
                       "内部通道不应计入节点直连")
+            # A missing report during rebuild is not confirmation that the overlay is gone.
+            if len(rows) != len(lab.nodes) or not all(row["online"] and row["stats"] for row in rows):
+                return None
             return result
 
         def invalid(policy):
@@ -146,13 +149,18 @@ print(any('DERP dial failed' in line and 'HTTPS handshake failed' in line for li
         passed("地区及停用地址写入历史，节点版本和虚拟接口不变")
         derp["enabled"] = False
         check(set(lab.publish()) == enabled_ids, "DERP 关闭影响范围错误")
-        wait("停用后内部通道消失", lambda: not overlays(), 25)
+        wait("停用后八台客户端均确认内部通道消失", lambda: overlays() == set(), 25)
         prior = dials()
+        # Finish the first rebuild before changing the membership again.
+        lab.verify_gateway()
         lab.policy = original
         lab.publish()
         lab.verify_gateway()
-        check(prior == dials(), "停用后仍有 DERP 拨号")
+        # Gateway carries signaling only. Replacing the temporary credential
+        # rebuilds the peers, which establish their direct channels separately.
+        lab.wait_direct_mesh("移除 DERP 和凭证后，")
         lab.mesh("移除 DERP 和凭证后，")
+        check(prior == dials(), "停用后仍有 DERP 拨号")
         for name in d.containers:
             d.isolated(name)
     report = sim.WORK / (sim.RUN + "-derp.json")
