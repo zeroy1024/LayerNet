@@ -1,7 +1,8 @@
 //! Translate a Tailscale-style map to a reviewable proposal. The source URL,
 //! response body and any query parameters never enter the saved policy.
 use crate::error::ApiResult;
-use layernet_easytier::policy::{DerpEndpoint, normalize_derp_url};
+use layernet_core::policy::DerpEndpoint;
+use layernet_easytier::policy::normalize_derp_url;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, HashSet},

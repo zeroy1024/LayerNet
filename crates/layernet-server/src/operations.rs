@@ -4,8 +4,9 @@ use crate::{
     api::{Body, Revision},
     auth,
     control::{Control, now},
+    domain::{Blueprint, Preview},
     error::{ApiError, ApiResult},
-    plan::{Blueprint, Preview, STALE},
+    plan::STALE,
 };
 use axum::{
     Json, Router,
@@ -17,7 +18,7 @@ use axum::{
     },
     routing::{get, post},
 };
-use layernet_easytier::policy::{VpnClient, VpnNetwork};
+use layernet_core::policy::{VpnClient, VpnNetwork};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::convert::Infallible;
@@ -190,7 +191,7 @@ async fn samples(
     }
     ensure_network(&c, &net).await?;
     if let Some(id) = &filter.node_id {
-        crate::validation::uuid(id)?;
+        crate::domain::validation::uuid(id)?;
     }
     let samples = c.db.samples(&net, filter.node_id.as_deref(), end).await?;
     Ok(Json(Samples { samples }).into_response())
@@ -431,7 +432,7 @@ mod tests {
             .policy
             .firewall
             .rules
-            .push(layernet_easytier::policy::Rule {
+            .push(layernet_core::policy::Rule {
                 id: uuid::Uuid::new_v4().to_string(),
                 name: "SSH".into(),
                 enabled: true,

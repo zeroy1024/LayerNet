@@ -1,7 +1,7 @@
 //! Network configuration, persisted revisions and audit log.
 use super::{Database, DbResult, Dialect, Transaction};
-use crate::plan::{Blueprint, Member};
-use layernet_easytier::policy::Policy;
+use crate::domain::{Blueprint, Member};
+use layernet_core::policy::Policy;
 use sqlx::{Any, AnyConnection, Executor, Row};
 
 #[derive(sqlx::FromRow, serde::Serialize)]

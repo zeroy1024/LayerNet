@@ -1,6 +1,6 @@
 //! Retention and local SQLite backups. No filesystem publication or authentication here.
 use super::{Database, DbError, DbResult, Dialect, networks, sqlite_url};
-use crate::plan::Blueprint;
+use crate::domain::Blueprint;
 use sqlx::{AnyConnection, Connection};
 use std::path::Path;
 

@@ -12,7 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SERVER = ROOT / "crates/layernet-server/src"
-ET = ROOT / "crates/layernet-easytier/src"
+CORE = ROOT / "crates/layernet-core/src"
 METHODS = {"get", "post", "put", "patch", "delete", "head", "options", "trace"}
 
 
@@ -122,7 +122,7 @@ class ContractTest(unittest.TestCase):
     def setUpClass(cls):
         data = (ROOT / "docs/openapi.json").read_text(encoding="utf-8")
         cls.server = rust_sources(SERVER)
-        cls.et = rust_sources(ET)
+        cls.core = rust_sources(CORE)
         cls.doc = json.loads(data, object_pairs_hook=unique)
         cls.schemas = cls.doc["components"]["schemas"]
         cls.paths = cls.doc["paths"]
@@ -221,7 +221,7 @@ class ContractTest(unittest.TestCase):
             (self.server, "DerpMapRequest Activation NewNetwork NetworkPatch Revision CreateNode "
                           "NodePatch Change Flow PreviewChange PreviewNetwork PreviewNode "
                           "GatewaySettings Login Node Network Member Blueprint Preview DerpMapResult"),
-            (self.et, "Policy Settings Overrides AddressPool Route Service Firewall Rule Portal "
+            (self.core, "Policy Settings Overrides AddressPool Route Service Firewall Rule Portal "
                       "VpnNetwork VpnClient Derp DerpEndpoint NetworkOptions Grant Dns Zone Record"),
         )
         for sources, names in groups:
@@ -250,7 +250,7 @@ class ContractTest(unittest.TestCase):
             self.assertNotIn("reset_mtu", self.schemas[name]["required"])
 
     def test_advanced_dto(self):
-        source = "\n".join(self.et.values())
+        source = "\n".join(self.core.values())
         self.assertRegex(source, r"#\[serde\(deny_unknown_fields\)\]\s*pub struct Advanced\b")
         self.assertIn("pub $switch: Option<bool>", source)
         self.assertIn("pub $field: Option<$ty>", source)

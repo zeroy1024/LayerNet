@@ -1,6 +1,6 @@
 //! Node lifecycle mutations always run inside the caller's network transaction.
 use super::{DbResult, Dialect, Flag, Transaction};
-use crate::plan::Member;
+use crate::domain::Member;
 
 #[derive(sqlx::FromRow)]
 pub(crate) struct NodeStatus {

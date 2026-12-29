@@ -1,6 +1,6 @@
 //! Measurements are owned by the controller, independent of HTTP subscribers.
 use crate::control::{Network, Session};
-use layernet_easytier::policy::Policy;
+use layernet_core::policy::Policy;
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};

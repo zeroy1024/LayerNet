@@ -7,26 +7,10 @@ use easytier_core::config::{
     validate_derp_config,
 };
 use easytier_proto::api::manage::{NetworkConfig, NetworkPeerConfig};
-use serde::{Deserialize, Serialize};
+use layernet_core::policy::Derp;
 use url::{Host, Url};
 
 type Result<T> = std::result::Result<T, &'static str>;
-
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Derp {
-    pub enabled: bool,
-    pub endpoints: Vec<DerpEndpoint>,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct DerpEndpoint {
-    pub url: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub region: Option<String>,
-    pub enabled: bool,
-}
 
 /// Mirror the authority conversion in ET 2.7.2 connectivity/derp: DERP uses
 /// HTTPS with a fixed /derp request path. Check the original authority before
@@ -100,56 +84,54 @@ pub fn validate_derp_identity(name: &str, secret: &str) -> Result<()> {
     })
 }
 
-impl Derp {
-    pub(super) fn active_urls(&self) -> Result<Vec<String>> {
-        if self.endpoints.len() > 256 {
-            return Err("每个网络最多配置 256 个 DERP 地址");
-        }
-        let mut seen = HashSet::new();
-        let mut active = Vec::new();
-        for endpoint in &self.endpoints {
-            if endpoint.region.as_ref().is_some_and(|name| {
-                name.trim().is_empty()
-                    || name.chars().count() > 80
-                    || name.chars().any(char::is_control)
-            }) {
-                return Err("DERP 地区名称不可为空、含控制字符或超过 80 个字符");
-            }
-            let url = normalize_derp_url(&endpoint.url)?;
-            if !seen.insert(url.clone()) {
-                return Err("DERP 地址重复，请检查主机名与端口");
-            }
-            if self.enabled && endpoint.enabled {
-                active.push(url);
-            }
-        }
-        if self.enabled && active.is_empty() {
-            return Err("开启 DERP 至少需要一个启用的地址");
-        }
-        // ET maintains these endpoints concurrently. Sorting only this subset
-        // avoids rebuilding for changes to their presentation order.
-        active.sort_unstable();
-        Ok(active)
+pub(super) fn active_urls(derp: &Derp) -> Result<Vec<String>> {
+    if derp.endpoints.len() > 256 {
+        return Err("每个网络最多配置 256 个 DERP 地址");
     }
+    let mut seen = HashSet::new();
+    let mut active = Vec::new();
+    for endpoint in &derp.endpoints {
+        if endpoint.region.as_ref().is_some_and(|name| {
+            name.trim().is_empty()
+                || name.chars().count() > 80
+                || name.chars().any(char::is_control)
+        }) {
+            return Err("DERP 地区名称不可为空、含控制字符或超过 80 个字符");
+        }
+        let url = normalize_derp_url(&endpoint.url)?;
+        if !seen.insert(url.clone()) {
+            return Err("DERP 地址重复，请检查主机名与端口");
+        }
+        if derp.enabled && endpoint.enabled {
+            active.push(url);
+        }
+    }
+    if derp.enabled && active.is_empty() {
+        return Err("开启 DERP 至少需要一个启用的地址");
+    }
+    // ET maintains these endpoints concurrently. Sorting only this subset
+    // avoids rebuilding for changes to their presentation order.
+    active.sort_unstable();
+    Ok(active)
+}
 
-    pub(super) fn apply(&self, credential: bool, config: &mut NetworkConfig) -> Result<()> {
-        let urls = self.active_urls()?;
-        if !credential {
-            for uri in urls {
-                // ET prefers structured peers whenever a public key was
-                // supplied. Keep both projections complete without pinning
-                // the TLS relay as an ordinary ET peer.
-                if !config.peers.is_empty() {
-                    config.peers.push(NetworkPeerConfig {
-                        uri: uri.clone(),
-                        peer_public_key: None,
-                    });
-                }
-                config.peer_urls.push(uri);
+pub(super) fn apply(derp: &Derp, credential: bool, config: &mut NetworkConfig) -> Result<()> {
+    let urls = active_urls(derp)?;
+    if !credential {
+        for uri in urls {
+            // ET prefers structured peers whenever a public key was
+            // supplied. Keep both projections complete without pinning
+            // the TLS relay as an ordinary ET peer.
+            if !config.peers.is_empty() {
+                config.peers.push(NetworkPeerConfig {
+                    uri: uri.clone(),
+                    peer_public_key: None,
+                });
             }
+            config.peer_urls.push(uri);
         }
-        Ok(())
     }
+    Ok(())
 }
 
 pub(super) fn has_derp(config: &NetworkConfig) -> bool {
@@ -208,7 +190,7 @@ pub(super) fn same_peers(current: &NetworkConfig, target: &NetworkConfig) -> boo
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::policy::NetworkOptions;
+    use crate::policy::{DerpEndpoint, NetworkOptions};
 
     #[test]
     fn normalizes_host_and_port_without_accepting_extra_url_parts() {
@@ -259,11 +241,14 @@ mod tests {
     #[test]
     fn validates_inactive_entries_and_limits() {
         let validate = |derp: &Derp| {
-            NetworkOptions {
-                derp: Some(derp.clone()),
-                ..Default::default()
-            }
-            .validate(&[], &Default::default())
+            crate::managed::validate_network_options(
+                &NetworkOptions {
+                    derp: Some(derp.clone()),
+                    ..Default::default()
+                },
+                &[],
+                &Default::default(),
+            )
         };
         let mut derp = Derp::default();
         assert!(validate(&derp).is_ok());

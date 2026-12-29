@@ -2,10 +2,11 @@ use crate::{
     auth,
     control::{Control, Network, Node, random_key, token_hash},
     derp_map,
+    domain::{self, Blueprint, Member, Preview},
     error::{ApiError, ApiResult},
     gateway::GatewaySettings,
     operations,
-    plan::{self, Blueprint, Member, Preview, STALE},
+    plan::{self, STALE},
 };
 use axum::{
     Json, Router,
@@ -15,7 +16,8 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, patch, post},
 };
-use layernet_easytier::policy::{Policy, Settings, check_from};
+use layernet_core::policy::{Policy, Settings};
+use layernet_easytier::policy::check_from;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -23,7 +25,7 @@ use uuid::Uuid;
 pub type Body<T> = Result<Json<T>, JsonRejection>;
 pub fn router(c: Control, loopback_only: bool) -> Router {
     // Reserve room for revision, editor fields and up to 512 reset UUIDs.
-    let edit_limit = plan::MAX_POLICY_BYTES + 24 * 1024;
+    let edit_limit = domain::MAX_POLICY_BYTES + 24 * 1024;
     Router::new()
         .route(
             "/api/v1/networks/{net}",
@@ -56,7 +58,7 @@ pub fn router(c: Control, loopback_only: bool) -> Router {
         .route("/api/v1/logout", post(auth::logout))
         .route("/api/v1/session", get(auth::session))
         .merge(crate::observability::probes())
-        .layer(DefaultBodyLimit::max(plan::MAX_POLICY_BYTES))
+        .layer(DefaultBodyLimit::max(domain::MAX_POLICY_BYTES))
         .layer(middleware::from_fn_with_state(
             (c.clone(), loopback_only),
             api_guard,
@@ -747,7 +749,7 @@ fn flow_decision(draft: &Blueprint, flow: &Flow) -> ApiResult<Value> {
 
 #[test]
 fn security_forwarding_decisions_distinguish_target_listener_and_host() {
-    use layernet_easytier::policy::{Rule, Service};
+    use layernet_core::policy::{Rule, Service};
     let mut draft = Blueprint {
         name: "test".into(),
         cidr: "10.1.0.0/24".into(),

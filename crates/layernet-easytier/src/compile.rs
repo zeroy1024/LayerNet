@@ -17,6 +17,7 @@ use easytier_proto::{
     },
     common::{Ipv4Inet, PortForwardConfigPb, SocketType, Url},
 };
+use layernet_core::ipv4_bounds;
 
 use crate::{
     Desired, advanced, firewall,
@@ -98,15 +99,6 @@ impl InstancePlan<'_> {
             Some(_) => Impact::Patch,
         })
     }
-}
-
-pub(super) fn ipv4_bounds(ip: Ipv4Addr, prefix: u8) -> Outcome<(Ipv4Addr, Ipv4Addr)> {
-    if prefix > 30 {
-        return Err("IPv4 网段必须包含可用主机地址");
-    }
-    let host_mask = u32::MAX >> prefix;
-    let first = u32::from(ip) & !host_mask;
-    Ok((first.into(), (first | host_mask).into()))
 }
 
 // Reject a running ET configuration that can select its own IPv4 address.
@@ -207,7 +199,7 @@ fn compile_instance(d: &InstancePlan<'_>) -> Outcome<NetworkConfig> {
         format!("tcp://0.0.0.0:{port}"),
         format!("udp://0.0.0.0:{port}"),
     ];
-    settings.advanced.apply(&mut config, Some(d.ip))?;
+    advanced::apply(&settings.advanced, &mut config, Some(d.ip))?;
     apply_managed_routes(
         d,
         &mut config,
@@ -227,7 +219,7 @@ fn compile_instance(d: &InstancePlan<'_>) -> Outcome<NetworkConfig> {
             mapped: None,
         });
     }
-    for route in p.routes.iter().filter(|r| r.enabled && r.node_id == id) {
+    for route in p.routes_on(id) {
         let (cidr, mapped) = proxy(&route.cidr, route.mapped_cidr.as_deref())?;
         forward_routes.push(firewall::ForwardRoute {
             real: cidr.to_string(),
@@ -238,7 +230,7 @@ fn compile_instance(d: &InstancePlan<'_>) -> Outcome<NetworkConfig> {
             None => cidr.to_string(),
         });
     }
-    for s in p.services.iter().filter(|s| s.enabled && s.node_id == id) {
+    for s in p.services_on(id) {
         let (bind, dst) = p.service_addresses(s, d.ip, d.prefix)?;
         config.port_forwards.push(PortForwardConfig {
             bind_ip: bind.to_string(),
@@ -250,7 +242,7 @@ fn compile_instance(d: &InstancePlan<'_>) -> Outcome<NetworkConfig> {
         });
     }
     config.acl = firewall::compile(p, id, d.ip, &forward_routes)?;
-    for v in p.vpn.iter().filter(|v| v.enabled && v.node_id == id) {
+    for v in p.portals_on(id) {
         if config.vpn_portal_config.is_some() || v.listen_port == 0 {
             return Err("只允许一个 VPN 入口，且端口不能为零");
         }
@@ -570,7 +562,7 @@ mod tests {
             plan(&edits).impact_from(&original).unwrap(),
             Impact::Unchanged
         );
-        let grant = crate::managed::Grant {
+        let grant = crate::policy::Grant {
             expiry_unix: 2_000_000_000,
             allow_relay: false,
             reusable: false,
@@ -697,7 +689,7 @@ mod tests {
         let mut delegated = original.clone();
         delegated.network_options.credentials.insert(
             "local".into(),
-            crate::managed::Grant {
+            crate::policy::Grant {
                 expiry_unix: 2_000_000_000,
                 allow_relay: false,
                 reusable: false,
@@ -1424,7 +1416,7 @@ mod tests {
         let mut p = Policy::default();
         p.network_options.credentials.insert(
             "local".into(),
-            crate::managed::Grant {
+            crate::policy::Grant {
                 expiry_unix: 2_000_000_000,
                 allow_relay: false,
                 reusable: false,
@@ -1630,19 +1622,17 @@ mod tests {
             dev_name: Some("a".repeat(64)),
             ..Default::default()
         };
-        assert!(fields.validate().is_ok());
+        assert!(advanced::validate_advanced(&fields).is_ok());
         fields
             .relay_network_whitelist
             .as_mut()
             .unwrap()
             .push("last".into());
-        assert!(fields.validate().is_err());
+        assert!(advanced::validate_advanced(&fields).is_err());
         for algorithm in ["aes-gcm", "aes-256-gcm", "chacha20"] {
             let value = json!({"encryption_algorithm":algorithm});
             assert!(
-                serde_json::from_value::<Advanced>(value)
-                    .unwrap()
-                    .validate()
+                advanced::validate_advanced(&serde_json::from_value::<Advanced>(value).unwrap())
                     .is_ok()
             );
         }
@@ -1656,9 +1646,7 @@ mod tests {
             json!({"data_compress_algo":"Zstd"}),
         ] {
             assert!(
-                serde_json::from_value::<Advanced>(bad)
-                    .unwrap()
-                    .validate()
+                advanced::validate_advanced(&serde_json::from_value::<Advanced>(bad).unwrap())
                     .is_err()
             );
         }
@@ -1681,9 +1669,7 @@ mod tests {
             json!({"dhcp_ipv6_cidr":"fd00::/127"}),
         ] {
             assert!(
-                serde_json::from_value::<Advanced>(bad)
-                    .unwrap()
-                    .validate()
+                advanced::validate_advanced(&serde_json::from_value::<Advanced>(bad).unwrap())
                     .is_err()
             );
         }
@@ -1701,7 +1687,7 @@ mod tests {
             json!({"disable_sym_hole_punching":false}),
         ] {
             let options = serde_json::from_value::<Advanced>(external).unwrap();
-            assert!(options.validate().is_ok());
+            assert!(advanced::validate_advanced(&options).is_ok());
         }
     }
 }

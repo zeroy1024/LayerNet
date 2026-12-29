@@ -4,6 +4,7 @@ mod auth;
 mod control;
 mod database;
 mod derp_map;
+mod domain;
 mod error;
 mod gateway;
 mod history;
@@ -13,7 +14,6 @@ mod operations;
 mod plan;
 mod runtime;
 mod staging;
-mod validation;
 
 use anyhow::{Context, Result, ensure};
 use std::{

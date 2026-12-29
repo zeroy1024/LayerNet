@@ -174,7 +174,7 @@ async fn fail_closed_on_invalid_or_ineligible_identity() {
             _ => {
                 policy.network_options.credentials.insert(
                     d.node_id.to_string(),
-                    crate::managed::Grant {
+                    crate::policy::Grant {
                         expiry_unix: 4102444800,
                         allow_relay: false,
                         reusable: false,

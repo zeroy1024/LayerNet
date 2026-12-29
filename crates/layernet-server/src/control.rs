@@ -392,7 +392,7 @@ impl Control {
         {
             return Ok(None);
         }
-        let mut policy: layernet_easytier::policy::Policy =
+        let mut policy: layernet_core::policy::Policy =
             serde_json::from_str(&t.policy).map_err(|_| anyhow::anyhow!("无效网络策略"))?;
         if !policy.network_options.credentials.is_empty() {
             let revoked = tx.revoked_nodes(&t.network_id).await?;
@@ -937,11 +937,11 @@ pub(crate) mod tests {
         let storage = Database::memory().await;
         let db = storage.test_pool();
         let auth = Auth::test();
-        let policy = layernet_easytier::policy::Policy::default();
+        let policy = layernet_core::policy::Policy::default();
         sqlx::query("INSERT INTO networks(id,name,cidr,mtu,network_secret) VALUES('a','Lab','10.42.0.0/24',1380,$1)")
             .bind(random_key()).execute(db).await.unwrap();
         sqlx::query("UPDATE networks SET policy=$1")
-            .bind(plan::encode(&policy).unwrap())
+            .bind(crate::domain::encode(&policy).unwrap())
             .execute(db)
             .await
             .unwrap();
@@ -1465,20 +1465,20 @@ pub(crate) mod tests {
             (a.clone(), "10.42.0.1".into()),
             (b.clone(), "10.42.0.2".into()),
         ]);
-        let mut policy = layernet_easytier::policy::Policy {
+        let mut policy = layernet_core::policy::Policy {
             // Internal whitespace/control chars rejected.
             peers: vec!["tcp://10.0.0.1:11\n010".into()],
             ..Default::default()
         };
-        assert!(crate::validation::validate(&policy, "10.42.0.0/24", &addresses).is_err());
+        assert!(crate::domain::validation::validate(&policy, "10.42.0.0/24", &addresses).is_err());
         // Normalized duplicate URLs rejected.
         policy.peers = vec!["wss://HOST.test:443".into(), "wss://host.test/".into()];
-        assert!(crate::validation::validate(&policy, "10.42.0.0/24", &addresses).is_err());
+        assert!(crate::domain::validation::validate(&policy, "10.42.0.0/24", &addresses).is_err());
         policy.peers.clear();
         // Secure-mode credential node cannot host an enabled VPN portal.
         policy.network_options.credentials.insert(
             a.clone(),
-            layernet_easytier::policy::NetworkOptions::default()
+            layernet_core::policy::NetworkOptions::default()
                 .credentials
                 .into_values()
                 .next()
@@ -1489,7 +1489,7 @@ pub(crate) mod tests {
                     .unwrap(),
                 ),
         );
-        policy.vpn.push(layernet_easytier::policy::Portal {
+        policy.vpn.push(layernet_core::policy::Portal {
             id: Uuid::new_v4().to_string(),
             name: "WG".into(),
             node_id: a.clone(),
@@ -1497,20 +1497,20 @@ pub(crate) mod tests {
             enabled: true,
             ..Default::default()
         });
-        assert!(crate::validation::validate(&policy, "10.42.0.0/24", &addresses).is_err());
+        assert!(crate::domain::validation::validate(&policy, "10.42.0.0/24", &addresses).is_err());
     }
 
     #[test]
     fn automatic_and_explicit_ipv4_use_the_same_reservations() {
-        let mut bp = plan::Blueprint {
+        let mut bp = crate::domain::Blueprint {
             name: "Lab".into(),
             cidr: "10.42.0.0/24".into(),
             mtu: 1380,
             nodes: vec![],
-            policy: layernet_easytier::policy::Policy::default(),
+            policy: layernet_core::policy::Policy::default(),
         };
         assert_eq!(bp.allocate(None).unwrap(), "10.42.0.1");
-        bp.policy.ipv4_pool = Some(layernet_easytier::policy::AddressPool {
+        bp.policy.ipv4_pool = Some(layernet_core::policy::AddressPool {
             automatic: false,
             start: "10.42.0.10".into(),
             end: "10.42.0.20".into(),
@@ -1521,7 +1521,7 @@ pub(crate) mod tests {
         bp.policy.ipv4_pool.as_mut().unwrap().automatic = true;
         let ip = bp.allocate(None).unwrap();
         assert_eq!(ip, "10.42.0.10");
-        bp.nodes.push(plan::Member {
+        bp.nodes.push(crate::domain::Member {
             id: Uuid::new_v4().to_string(),
             name: "node".into(),
             ip,

@@ -1,8 +1,7 @@
 //! Offline-only staging. The administrative HTTP API never accepts old secrets.
 use crate::{
     control::random_key,
-    plan::{self, Blueprint},
-    validation,
+    domain::{self, Blueprint, validation},
 };
 use anyhow::{Context, Result, ensure};
 use serde::Deserialize;
@@ -25,9 +24,9 @@ pub async fn stage() -> Result<()> {
     let path = PathBuf::from(env::var_os("LAYERNET_DB").context("请选择未使用的目标路径")?);
     let mut buf = vec![];
     std::io::stdin()
-        .take(plan::MAX_POLICY_BYTES as u64 + 1)
+        .take(domain::MAX_POLICY_BYTES as u64 + 1)
         .read_to_end(&mut buf)?;
-    ensure!(buf.len() <= plan::MAX_POLICY_BYTES, "暂存输入过大");
+    ensure!(buf.len() <= domain::MAX_POLICY_BYTES, "暂存输入过大");
     let input: StagedNetwork =
         serde_json::from_slice(&buf).map_err(|_| anyhow::anyhow!("暂存输入格式不符合约定"))?;
     let draft = &input.draft;

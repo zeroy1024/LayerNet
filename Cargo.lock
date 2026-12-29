@@ -1750,6 +1750,9 @@ dependencies = [
 [[package]]
 name = "layernet-core"
 version = "0.1.0"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "layernet-easytier"
@@ -1759,6 +1762,7 @@ dependencies = [
  "async-trait",
  "easytier-core",
  "easytier-proto",
+ "layernet-core",
  "prost",
  "serde",
  "serde_json",

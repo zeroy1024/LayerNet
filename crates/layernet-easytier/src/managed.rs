@@ -1,6 +1,6 @@
 //! Network-wide ET settings. Secrets are injected only into an outgoing RPC,
 //! never into a policy, preview, event, import or history snapshot.
-use crate::{Desired, compile::InstancePlan, derp::Derp};
+use crate::{Desired, compile::InstancePlan};
 use easytier_core::config::{dns::compile_dns, normalize_secure_mode_config};
 use easytier_proto::{
     api::manage::{ManagedCredentialConfig, NetworkConfig, NetworkPeerConfig},
@@ -10,139 +10,82 @@ use easytier_proto::{
         RepeatedDnsZoneConfigRaw,
     },
 };
-use serde::{Deserialize, Serialize};
+use layernet_core::policy::{Dns, NetworkOptions};
 use std::collections::BTreeMap;
 
 type Result<T> = std::result::Result<T, &'static str>;
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct NetworkOptions {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub derp: Option<Derp>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub dns: Option<Dns>,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub peer_keys: BTreeMap<String, String>,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub credentials: BTreeMap<String, Grant>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Grant {
-    pub expiry_unix: i64,
-    pub allow_relay: bool,
-    pub reusable: bool,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Dns {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub domain: Option<String>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub zones: Vec<Zone>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Zone {
-    pub origin: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub ttl: Option<u32>,
-    pub records: Vec<Record>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Record {
-    pub name: String,
-    pub kind: String,
-    pub value: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub ttl: Option<u32>,
-}
-
-impl Dns {
-    fn raw(&self) -> Result<DnsConfigRaw> {
-        if self.zones.len() > 64 || self.zones.iter().map(|z| z.records.len()).sum::<usize>() > 1024
-        {
-            return Err("每个网络最多 64 个 DNS 区域、1024 条记录");
-        }
-        let mut items = Vec::new();
-        for zone in &self.zones {
-            let mut records = Vec::new();
-            for r in &zone.records {
-                let kind = DnsRecordType::from_str_name(&r.kind)
-                    .filter(|v| *v as i32 != 0)
-                    .ok_or("DNS 记录类型无效")?;
-                if r.name.trim().is_empty() || r.value.is_empty() || r.value.len() > 4096 {
-                    return Err("DNS 记录需填写名称和记录值，记录值最多 4096 字节");
-                }
-                records.push(DnsRecordRaw {
-                    name: r.name.clone(),
-                    r#type: kind as i32,
-                    ttl: r.ttl,
-                    value: Some(r.value.clone()),
-                });
+fn dns_raw(dns: &Dns) -> Result<DnsConfigRaw> {
+    if dns.zones.len() > 64 || dns.zones.iter().map(|z| z.records.len()).sum::<usize>() > 1024 {
+        return Err("每个网络最多 64 个 DNS 区域、1024 条记录");
+    }
+    let mut items = Vec::new();
+    for zone in &dns.zones {
+        let mut records = Vec::new();
+        for r in &zone.records {
+            let kind = DnsRecordType::from_str_name(&r.kind)
+                .filter(|v| *v as i32 != 0)
+                .ok_or("DNS 记录类型无效")?;
+            if r.name.trim().is_empty() || r.value.is_empty() || r.value.len() > 4096 {
+                return Err("DNS 记录需填写名称和记录值，记录值最多 4096 字节");
             }
-            items.push(DnsZoneConfigRaw {
-                origin: zone.origin.clone(),
-                ttl: zone.ttl,
-                records: Some(RepeatedDnsRecordRaw { items: records }),
+            records.push(DnsRecordRaw {
+                name: r.name.clone(),
+                r#type: kind as i32,
+                ttl: r.ttl,
+                value: Some(r.value.clone()),
             });
         }
-        Ok(DnsConfigRaw {
-            domain: self.domain.clone(),
-            zone: (!items.is_empty()).then_some(RepeatedDnsZoneConfigRaw { items }),
-        })
+        items.push(DnsZoneConfigRaw {
+            origin: zone.origin.clone(),
+            ttl: zone.ttl,
+            records: Some(RepeatedDnsRecordRaw { items: records }),
+        });
     }
+    Ok(DnsConfigRaw {
+        domain: dns.domain.clone(),
+        zone: (!items.is_empty()).then_some(RepeatedDnsZoneConfigRaw { items }),
+    })
 }
 
-impl NetworkOptions {
-    pub fn is_empty(&self) -> bool {
-        self.derp.is_none()
-            && self.dns.is_none()
-            && self.peer_keys.is_empty()
-            && self.credentials.is_empty()
+pub fn validate_network_options(
+    opts: &NetworkOptions,
+    peers: &[String],
+    addresses: &BTreeMap<String, String>,
+) -> Result<()> {
+    if let Some(derp) = &opts.derp {
+        crate::derp::active_urls(derp)?;
     }
-
-    pub fn validate(&self, peers: &[String], addresses: &BTreeMap<String, String>) -> Result<()> {
-        if let Some(derp) = &self.derp {
-            derp.active_urls()?;
+    if let Some(dns) = &opts.dns {
+        let raw = dns_raw(dns)?;
+        if raw.domain.is_none() && raw.zone.is_none() {
+            return Err("请指定 DNS 域名或区域");
         }
-        if let Some(dns) = &self.dns {
-            let raw = dns.raw()?;
-            if raw.domain.is_none() && raw.zone.is_none() {
-                return Err("请指定 DNS 域名或区域");
-            }
-            compile_dns(&raw)
-                .map_err(|_| "DNS 域名或记录无效，请检查区域、记录值、重复记录和同组 TTL")?;
-        }
-        for (url, key) in &self.peer_keys {
-            if !peers.contains(url) {
-                return Err("绑定公钥的对端地址不存在");
-            }
-            let entry = SecureModeConfig {
-                enabled: true,
-                local_public_key: Some(key.clone()),
-                ..Default::default()
-            };
-            if entry.public_key().is_err() {
-                return Err("对端公钥必须是 32 字节的 Base64 编码");
-            }
-        }
-        if !self.credentials.is_empty() && self.credentials.len() >= addresses.len() {
-            return Err("请至少保留一个使用网络身份的正式节点");
-        }
-        for (id, grant) in &self.credentials {
-            if !addresses.contains_key(id) || !(1..=253402300799).contains(&grant.expiry_unix) {
-                return Err("凭证所属节点或到期时间无效");
-            }
-        }
-        Ok(())
+        compile_dns(&raw)
+            .map_err(|_| "DNS 域名或记录无效，请检查区域、记录值、重复记录和同组 TTL")?;
     }
+    for (url, key) in &opts.peer_keys {
+        if !peers.contains(url) {
+            return Err("绑定公钥的对端地址不存在");
+        }
+        let entry = SecureModeConfig {
+            enabled: true,
+            local_public_key: Some(key.clone()),
+            ..Default::default()
+        };
+        if entry.public_key().is_err() {
+            return Err("对端公钥必须是 32 字节的 Base64 编码");
+        }
+    }
+    if !opts.credentials.is_empty() && opts.credentials.len() >= addresses.len() {
+        return Err("请至少保留一个使用网络身份的正式节点");
+    }
+    for (id, grant) in &opts.credentials {
+        if !addresses.contains_key(id) || !(1..=253402300799).contains(&grant.expiry_unix) {
+            return Err("凭证所属节点或到期时间无效");
+        }
+    }
+    Ok(())
 }
 
 // Use the published subnet, including an optional address translation, for
@@ -173,7 +116,7 @@ pub(super) fn apply(d: &InstancePlan<'_>, c: &mut NetworkConfig) -> Result<()> {
     if crate::derp::has_derp(c) {
         return Err("DERP 地址请在网络 DERP 配置中管理，不能添加为手动对端");
     }
-    c.dns = opts.dns.as_ref().map(Dns::raw).transpose()?;
+    c.dns = opts.dns.as_ref().map(dns_raw).transpose()?;
     if !opts.credentials.contains_key(d.node_id) {
         c.managed_credentials = grants(d.policy);
     }
@@ -189,7 +132,7 @@ pub(super) fn apply(d: &InstancePlan<'_>, c: &mut NetworkConfig) -> Result<()> {
             .collect();
     }
     if let Some(derp) = &opts.derp {
-        derp.apply(opts.credentials.contains_key(d.node_id), c)?;
+        crate::derp::apply(derp, opts.credentials.contains_key(d.node_id), c)?;
     }
     Ok(())
 }
@@ -245,6 +188,7 @@ pub(super) fn changed(c: &NetworkConfig, t: &NetworkConfig) -> bool {
 mod tests {
     use super::*;
     use easytier_core::config::api_input::NetworkConfigExt;
+    use layernet_core::policy::{Record, Zone};
 
     #[test]
     fn validate_dns_before_publication_and_preserve_key_pins() {
@@ -275,14 +219,13 @@ mod tests {
             ..Default::default()
         };
         assert!(
-            options
-                .validate(std::slice::from_ref(&url), &Default::default())
+            validate_network_options(&options, std::slice::from_ref(&url), &Default::default())
                 .is_ok()
         );
-        assert!(options.validate(&[], &Default::default()).is_err());
+        assert!(validate_network_options(&options, &[], &Default::default()).is_err());
         let net = NetworkConfig {
             networking_method: Some(easytier_proto::api::manage::NetworkingMethod::Manual as i32),
-            dns: Some(dns.raw().unwrap()),
+            dns: Some(dns_raw(&dns).unwrap()),
             peers: vec![NetworkPeerConfig {
                 uri: url.clone(),
                 peer_public_key: Some(key),
@@ -294,6 +237,6 @@ mod tests {
         returned.peers[0].peer_public_key = None;
         assert!(changed(&returned, &net));
         options.dns.as_mut().unwrap().zones[0].records[0].value = "bad".into();
-        assert!(options.validate(&[url], &Default::default()).is_err());
+        assert!(validate_network_options(&options, &[url], &Default::default()).is_err());
     }
 }

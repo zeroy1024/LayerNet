@@ -1,7 +1,7 @@
 //! Never pass gateway-supplied configuration lines through to wg-quick.
 use super::{ApiError, ApiResult, Blueprint, VpnClient, VpnNetwork, profile_routes};
 use base64::{Engine, engine::general_purpose::STANDARD};
-use layernet_easytier::policy::Portal;
+use layernet_core::policy::Portal;
 use std::net::SocketAddr;
 
 fn invalid() -> ApiError {
@@ -59,7 +59,7 @@ pub(super) fn render(
         return Err(invalid());
     }
     for cidr in routes.split(',').map(str::trim) {
-        crate::validation::range(cidr).map_err(|_| invalid())?;
+        crate::domain::validation::range(cidr).map_err(|_| invalid())?;
     }
     let routes = profile_routes(draft, network, client);
     Ok(format!(
