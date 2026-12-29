@@ -54,19 +54,31 @@ button:is([data-variant=secondary],[data-variant=ghost],[data-variant=outline]):
 [data-slot=field] [aria-invalid=true] { border-color: var(--red); }
 :is([data-slot=input], [data-slot=textarea]) {
   min-height: var(--control-height); min-width: 0;
-  background: var(--surface); color: var(--ink); font-size: var(--type-body);
-  font-weight: 400; padding-inline: var(--s3); border-color: var(--outline); line-height: 1.5;
+  background: var(--field); color: var(--ink); font-size: var(--type-body);
+  font-weight: 400; padding-inline: var(--s3); border: 1px solid transparent; line-height: 1.5;
+  box-shadow: none;
+  transition: background-color var(--motion-hover), border-color var(--motion-hover);
 }
-:is([data-slot=input],[data-slot=textarea]):not(:disabled,:focus,[aria-invalid=true]):hover { border-color: var(--control-hover); }
+:is([data-slot=input],[data-slot=textarea]):not(:disabled,:focus,[aria-invalid=true]):hover {
+  background: var(--field-hover);
+}
 [data-slot=input][hidden] { display: none; }
 [data-slot=textarea] { min-height: var(--s20); resize: vertical; padding: var(--s3); }
 :is([data-slot=input], [data-slot=textarea]):focus {
-  outline: none; border-color: var(--ring); box-shadow: var(--focus-shadow);
+  outline: none; background: var(--field-focus); border-color: var(--ring); box-shadow: none;
+}
+:is([data-slot=input],[data-slot=textarea])[aria-invalid=true] {
+  background: var(--field-error); border-color: transparent; box-shadow: none;
+}
+:is([data-slot=input],[data-slot=textarea])[aria-invalid=true]:not(:disabled,:focus):hover {
+  background: var(--field-error-hover);
 }
 :is([data-slot=input],[data-slot=textarea])[aria-invalid=true]:focus {
-  border-color: var(--red); box-shadow: var(--error-shadow);
+  background: var(--field-focus); border-color: var(--red); box-shadow: none;
 }
-:is([data-slot=input], [data-slot=textarea]):disabled { background: var(--track); color: var(--sub); opacity: .85; }
+:is([data-slot=input], [data-slot=textarea]):disabled {
+  background: var(--field-disabled); border-color: var(--faint); color: var(--muted); opacity: .75;
+}
 [data-slot=label]:has([role=checkbox], [role=switch]) {
   min-height: var(--control-height); width: fit-content; line-height: 1.5;
   cursor: pointer; font-weight: 400;

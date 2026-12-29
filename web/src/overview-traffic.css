@@ -4,7 +4,6 @@
   display: flex; align-items: center; flex-wrap: wrap; gap: var(--s2) var(--s4);
 }
 .throughput-head [data-slot=select-trigger] {
-  --choice-hover: transparent;
   margin-left: auto; width: auto; padding-inline: var(--s2); border-color: transparent;
   background: transparent; color: var(--sub); font-size: var(--type-label);
 }

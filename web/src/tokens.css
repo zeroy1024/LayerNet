@@ -84,6 +84,12 @@
   --faint: #ecf0f5;
   --track: #eff3f8;
   --hover: #f4f7fb;
+  --field: #f1f4f9;
+  --field-hover: #e6ebf3;
+  --field-focus: #fff;
+  --field-disabled: #f7f9fc;
+  --field-error: color-mix(in srgb,var(--red) 10%,var(--surface));
+  --field-error-hover: color-mix(in srgb,var(--red) 16%,var(--surface));
   --control: #8391a6;
   --outline: #cbd3df;
   --blue: #215bd4;
@@ -124,6 +130,12 @@
   --faint: #262d37;
   --track: #282f3b;
   --hover: #212834;
+  --field: #252c38;
+  --field-hover: #2e3645;
+  --field-focus: #151921;
+  --field-disabled: #1f2530;
+  --field-error: color-mix(in srgb,var(--red) 18%,var(--surface));
+  --field-error-hover: color-mix(in srgb,var(--red) 24%,var(--surface));
   --control: #657790;
   --outline: #465265;
   --blue: #86b2ff;
@@ -169,6 +181,7 @@
   --warning-bg: color-mix(in srgb,var(--orange) 8%,var(--surface));
   --danger-bg: color-mix(in srgb,var(--red) 8%,var(--surface));
   --success-bg: color-mix(in srgb,var(--green) 11%,var(--surface));
+  --field-accent-hover: color-mix(in srgb,var(--blue) 14%,var(--surface));
   --table-head: color-mix(in srgb,var(--hover) 64%,var(--paper));
   --control-hover: color-mix(in srgb,var(--outline) 55%,var(--sub));
   --pressed: color-mix(in srgb,var(--ink) 7%,transparent);

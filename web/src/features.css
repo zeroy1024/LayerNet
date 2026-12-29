@@ -33,7 +33,13 @@ dl > div:last-child, .setting-line:last-child { border-bottom: 0; }
 dt { color: var(--sub); flex-shrink: 0; }
 dd { text-align: right; min-width: 0; }
 .setting-line [data-slot=select-trigger] { width: auto; flex: none; }
-.flag-select[data-slot=select-trigger] { color: var(--blue); }
+.flag-select[data-slot=select-trigger] { color: var(--blue); background: var(--ice); border-color: transparent; }
+.flag-select[data-slot=select-trigger]:not([aria-expanded=true],[data-disabled],:disabled):hover {
+  background: var(--field-accent-hover); border-color: transparent;
+}
+.flag-select[data-slot=select-trigger][aria-expanded=true] {
+  background: var(--field-focus); border-color: var(--ring);
+}
 .ln-peer-settings { display: grid; grid-template-columns: minmax(0,1fr); gap: var(--s2); max-width: 46rem; }
 .ln-peer-settings [data-slot=collapsible-trigger] { width: 100%; flex-wrap: wrap; }
 .ln-peer-settings [data-slot=collapsible-trigger] small { margin-left: auto; }

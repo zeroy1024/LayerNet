@@ -2,9 +2,10 @@
    Both fixed choices and search use the same tokens in body and dialog portals. */
 :is([data-slot=select-trigger],button[role=combobox],[data-slot=input-group],[data-slot=combobox-chips]) {
   min-height: var(--control-height); max-width: 100%; min-width: 0;
-  color: var(--ink); background: var(--surface); border: 1px solid var(--outline);
+  color: var(--ink); background: var(--field); border: 1px solid transparent;
   border-radius: var(--radius-md); font-size: var(--type-body); font-weight: 400;
   box-shadow: none;
+  transition: background-color var(--motion-hover), border-color var(--motion-hover);
 }
 :is([data-slot=select-trigger],button[role=combobox]) {
   justify-content: space-between; width: 100%; height: var(--control-height);
@@ -18,21 +19,35 @@
 }
 :is([data-slot=select-trigger],button[role=combobox]):hover:where(:not([aria-expanded=true],[data-disabled],:disabled,[aria-invalid=true])),
 :is([data-slot=input-group],[data-slot=combobox-chips]):hover:where(:not(:focus-within,:has([aria-invalid=true],input:disabled))) {
-  border-color: var(--choice-hover, var(--control-hover));
+  background: var(--field-hover);
+  border-color: transparent;
 }
-/* Opening a menu only changes the existing border. Keep keyboard focus inside the control. */
+/* Active and open controls switch from filled surface to framed surface. */
 :is([data-slot=select-trigger],button[role=combobox])[aria-expanded=true],
 :is([data-slot=input-group],[data-slot=combobox-chips]):focus-within {
+  background: var(--field-focus);
   border-color: var(--ring);
+  box-shadow: none;
 }
 :is([data-slot=select-trigger],button[role=combobox],[data-slot=dropdown-menu-trigger]):focus-visible {
   box-shadow: none; outline: 2px solid var(--ring); outline-offset: -2px;
 }
 :is([data-slot=select-trigger],button[role=combobox])[data-placeholder] { color: var(--muted); }
-:is([data-slot=select-trigger],button[role=combobox], [data-slot=input-group]):is([disabled],[data-disabled],:has(input:disabled)) {
-  background: var(--track); color: var(--sub); opacity: .85; cursor: not-allowed;
+:is([data-slot=select-trigger],button[role=combobox])[aria-invalid=true],
+[data-slot=input-group]:has([aria-invalid=true]) {
+  background: var(--field-error); border-color: transparent; box-shadow: none;
 }
-[data-slot=input-group]:has([aria-invalid=true]) { border-color: var(--red); }
+:is([data-slot=select-trigger],button[role=combobox])[aria-invalid=true]:not([aria-expanded=true],[data-disabled],:disabled):hover,
+[data-slot=input-group]:has([aria-invalid=true]):not(:focus-within,:has(input:disabled)):hover {
+  background: var(--field-error-hover);
+}
+:is([data-slot=select-trigger],button[role=combobox])[aria-invalid=true][aria-expanded=true],
+[data-slot=input-group]:has([aria-invalid=true]):focus-within {
+  background: var(--field-focus); border-color: var(--red); box-shadow: none;
+}
+:is([data-slot=select-trigger],button[role=combobox], [data-slot=input-group]):is([disabled],[data-disabled],:has(input:disabled)) {
+  background: var(--field-disabled); border-color: var(--faint); color: var(--muted); opacity: .75; cursor: not-allowed;
+}
 [data-slot=input-group] { height: var(--control-height); }
 [data-slot=input-group] input, [data-slot=combobox-chip-input] {
   background: transparent; font: inherit; color: inherit;
@@ -59,8 +74,9 @@
   display: flex; flex-direction: column;
   min-width: min(var(--available-width),calc(100vw - var(--s6)),16rem);
 }
-[data-slot=combobox-content] > [data-slot=input-group] {
-  width: auto; flex: none; margin: var(--s1) var(--s1) 0; background: var(--hover); border-color: transparent;
+[data-slot=combobox-content] > [data-slot=input-group],
+[data-slot=combobox-content] > [data-slot=input-group]:is(:hover,:focus-within) {
+  width: auto; flex: none; margin: var(--s1) var(--s1) 0; background: var(--field); border-color: transparent;
 }
 [data-slot=combobox-list] {
   min-height: 0; max-height: min(var(--available-height), 20rem); padding: var(--s1);

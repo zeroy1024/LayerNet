@@ -115,11 +115,12 @@
   margin-inline: var(--s2); background: var(--line);
 }
 .selector button[role=combobox] {
-  --choice-hover: transparent;
   flex-shrink: 1; width: auto; min-width: 0; max-width: 16rem; padding-inline: var(--s2);
   color: var(--ink); font-weight: var(--weight-label); background: transparent; border-color: transparent;
 }
-.selector button[role=combobox]:is(:hover,[aria-expanded=true]) { color: var(--blue); background: var(--ice); }
+.selector button[role=combobox]:is(:hover,[aria-expanded=true]) {
+  color: var(--blue); background: var(--ice); border-color: transparent;
+}
 .utilities { justify-self: end; gap: var(--s1); padding-right: var(--s4); }
 .rail {
   background: var(--rail);

@@ -34,7 +34,7 @@
 .config-section { padding-top: var(--group-space); border-top: 1px solid var(--line); }
 .config-flags .setting-line { display: grid; grid-template-columns: minmax(0,1fr) auto; }
 .config-flags [data-slot=select-trigger] { min-width: 8.5rem; }
-.config-flags [data-slot=select-trigger].flag-select { color: var(--blue); border-color: var(--edge); }
+.config-flags [data-slot=select-trigger].flag-select { color: var(--blue); }
 .config-flags .setting-line:last-child { padding-bottom: 0; }
 .config-flags [data-slot=field-description] { margin: var(--s1) 0 0; font-size: var(--type-caption); }
 @media (max-width: 960px) {
