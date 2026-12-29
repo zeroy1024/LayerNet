@@ -36,12 +36,31 @@ def walk(value):
             yield from walk(item)
 
 
-def axum_routes():
+def rust_sources(root):
+    return {path.relative_to(root): path.read_text(encoding="utf-8")
+            for path in sorted(root.rglob("*.rs"))}
+
+
+def dto(sources, name):
+    # Only consider serde types. Internal records can share a DTO's name
+    # (e.g. the traffic cache's Node and the DERP map's input Node).
+    trait = "Serialize" if name == "Node" else "(?:Serialize|Deserialize)"
+    pattern = (r"(?m)^#\[derive\([^\n]*\b" + trait + r"\b[^\n]*\)\]\n"
+               r"(?:#\[[^\n]*\]\n)*(?:pub(?:\([^)]*\))?\s+)?struct\s+"
+               + re.escape(name) + r"\s*\{[^}]*\n\}")
+    matches = [match for source in sources.values() for match in re.findall(pattern, source)]
+    if len(matches) != 1:
+        raise ValueError(f"expected one serde DTO {name}, found {len(matches)}")
+    return matches[0]
+
+
+def axum_routes(sources):
     # Capture all method chains (including PATCH(...).delete(...)). Check for
     # unparsed declarations so new router syntax cannot silently bypass the test.
     result = {}
-    for name in ("api.rs", "operations.rs", "maintenance.rs"):
-        source = (SERVER / name).read_text(encoding="utf-8")
+    for name, source in sources.items():
+        # Unversioned probes have inline closures and no OpenAPI operation.
+        source = re.sub(r'\.route\(\s*"/(?:healthz|readyz)"\s*,', "", source)
         declarations = re.findall(
             r'\.route\(\s*"/api/v1([^"]+)"\s*,\s*'
             r'((?:\.?\w+\(\s*[\w:]+\s*\)\s*)+),?\s*\)',
@@ -102,6 +121,8 @@ class ContractTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         data = (ROOT / "docs/openapi.json").read_text(encoding="utf-8")
+        cls.server = rust_sources(SERVER)
+        cls.et = rust_sources(ET)
         cls.doc = json.loads(data, object_pairs_hook=unique)
         cls.schemas = cls.doc["components"]["schemas"]
         cls.paths = cls.doc["paths"]
@@ -121,6 +142,18 @@ class ContractTest(unittest.TestCase):
         self.assertIsInstance(target, dict)
         return target
 
+    def test_discovery_rejects_unparsed_routes_duplicates_and_dto_drift(self):
+        route = '.route("/api/v1/demo", get(example))'
+        with self.assertRaisesRegex(ValueError, "duplicate Axum route"):
+            axum_routes({"first": route, "second": route})
+        with self.assertRaisesRegex(ValueError, "unparsed Axum route"):
+            axum_routes({"nested/extra": '.route("/api/v1/demo", custom())'})
+        source = dto(self.server, "Blueprint")
+        with self.assertRaisesRegex(ValueError, "expected one serde DTO"):
+            dto({"first": source, "second": source}, "Blueprint")
+        changed = source.replace("pub mtu:", "pub unexpected:")
+        self.assertNotEqual(fields(changed, "Blueprint"), set(self.schemas["Blueprint"]["properties"]))
+
     def test_references_and_fields(self):
         self.assertTrue(self.doc["openapi"].startswith("3.1."))
         self.assertEqual(self.doc["servers"][0]["url"], "http://127.0.0.1:18080/api/v1")
@@ -135,7 +168,7 @@ class ContractTest(unittest.TestCase):
                 re.compile(item["pattern"])
 
     def test_router_and_auth(self):
-        routes = axum_routes()
+        routes = axum_routes(self.server)
         self.assertEqual(set(routes), set(self.operations))
         cookie = self.doc["components"]["securitySchemes"]["SessionCookie"]
         self.assertEqual((cookie["in"], cookie["name"]), ("cookie", "ln_sid"))
@@ -164,13 +197,16 @@ class ContractTest(unittest.TestCase):
                     self.assertNotIn("content", operation["responses"]["204"])
 
     def test_request_types(self):
-        sources = "\n".join((SERVER / name).read_text(encoding="utf-8")
-                            for name in ("api.rs", "auth.rs", "operations.rs", "maintenance.rs"))
-        for key, handler in axum_routes().items():
+        sources = "\n".join(self.server.values())
+        for key, handler in axum_routes(self.server).items():
             name = handler.split("::")[-1]
-            declaration = re.search(r"async fn " + name + r"\s*\((.*?)\)\s*->", sources, re.S)
-            self.assertIsNotNone(declaration, name)
-            body = re.search(r"(?:Body|Json)<(\w+)>", declaration[1])
+            # Ignore methods and non-HTTP functions with the same name.
+            pattern = (r"^(?:pub(?:\([^)]*\))? )?async fn " + name
+                       + r"\s*\((.*?)\)\s*->")
+            candidates = [args for args in re.findall(pattern, sources, re.M | re.S)
+                          if "State<" in args or not args.strip()]
+            self.assertEqual(len(candidates), 1, name)
+            body = re.search(r"(?:Body|Json)<(\w+)>", candidates[0])
             described = self.operations[key].get("requestBody")
             with self.subTest(handler=handler):
                 if body is None:
@@ -181,20 +217,16 @@ class ContractTest(unittest.TestCase):
                     self.assertEqual(schema["$ref"], "#/components/schemas/" + body[1])
 
     def test_serialized_dtos(self):
-        files = {
-            SERVER / "api.rs": "DerpMapRequest Activation NewNetwork NetworkPatch Revision CreateNode NodePatch Change Flow PreviewChange PreviewNetwork PreviewNode",
-            SERVER / "gateway.rs": "GatewaySettings",
-            SERVER / "auth.rs": "Login",
-            SERVER / "control.rs": "Node Network",
-            SERVER / "plan.rs": "Member Blueprint Preview",
-            ET / "policy.rs": "Policy Settings Overrides AddressPool Route Service Firewall Rule Portal VpnNetwork VpnClient",
-            SERVER / "derp_map.rs": "DerpMapResult",
-            ET / "derp.rs": "Derp DerpEndpoint",
-            ET / "managed.rs": "NetworkOptions Grant Dns Zone Record",
-        }
-        for file, names in files.items():
-            source = file.read_text(encoding="utf-8")
+        groups = (
+            (self.server, "DerpMapRequest Activation NewNetwork NetworkPatch Revision CreateNode "
+                          "NodePatch Change Flow PreviewChange PreviewNetwork PreviewNode "
+                          "GatewaySettings Login Node Network Member Blueprint Preview DerpMapResult"),
+            (self.et, "Policy Settings Overrides AddressPool Route Service Firewall Rule Portal "
+                      "VpnNetwork VpnClient Derp DerpEndpoint NetworkOptions Grant Dns Zone Record"),
+        )
+        for sources, names in groups:
             for name in names.split():
+                source = dto(sources, name)
                 schema = "Ipv4Pool" if name == "AddressPool" else name
                 with self.subTest(dto=name):
                     self.assertEqual(fields(source, name), set(self.schemas[schema]["properties"]))
@@ -202,9 +234,9 @@ class ContractTest(unittest.TestCase):
                         self.assertIs(self.schemas[schema]["additionalProperties"], False)
 
     def test_counters_and_batch_reset(self):
-        source = (SERVER / "operations.rs").read_text(encoding="utf-8")
+        source = dto(self.server, "SampleFilter")
         sample = self.schemas["Samples"]["properties"]["samples"]["items"]
-        records = (SERVER / "database/samples.rs").read_text(encoding="utf-8")
+        records = dto(self.server, "Sample")
         self.assertEqual(fields(records, "Sample"), set(sample["properties"]))
         self.assertIn("counter_epoch", sample["required"])
         self.assertEqual(sample["properties"]["counter_epoch"]["type"], "string")
@@ -218,7 +250,7 @@ class ContractTest(unittest.TestCase):
             self.assertNotIn("reset_mtu", self.schemas[name]["required"])
 
     def test_advanced_dto(self):
-        source = (ET / "advanced.rs").read_text(encoding="utf-8")
+        source = "\n".join(self.et.values())
         self.assertRegex(source, r"#\[serde\(deny_unknown_fields\)\]\s*pub struct Advanced\b")
         self.assertIn("pub $switch: Option<bool>", source)
         self.assertIn("pub $field: Option<$ty>", source)

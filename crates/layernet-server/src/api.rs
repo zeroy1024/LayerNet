@@ -883,3 +883,25 @@ async fn activate(
     let _ = c.deployments.send(vec![id].into());
     Ok(StatusCode::NO_CONTENT)
 }
+
+#[cfg(test)]
+#[tokio::test]
+async fn revoke_serializes_with_first_login_and_rejects_late_heartbeats() {
+    use layernet_easytier::Handler;
+    let (c, token, id) = crate::control::tests::fixture().await;
+    let (rev, _) = c.blueprint("a").await.unwrap();
+    let (machine, sid) = (Uuid::new_v4(), Uuid::new_v4());
+    let (_, revoked) = tokio::join!(
+        c.desired(&token, machine, sid, "2.7.2", None),
+        lifecycle(&c, "a", &id, rev, Lifecycle::Revoke)
+    );
+    revoked.unwrap();
+    assert!(
+        c.desired(&token, machine, sid, "2.7.2", None)
+            .await
+            .is_none()
+    );
+    let node = c.node("a", &id).await.unwrap();
+    assert!(node.revoked && !node.online);
+    assert_eq!(c.blueprint("a").await.unwrap().0, rev + 1);
+}

@@ -1564,3 +1564,6 @@ pub(crate) mod tests {
         assert!(verified.error.is_none());
     }
 }
+
+#[cfg(test)]
+mod publication_tests;

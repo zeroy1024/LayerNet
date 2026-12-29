@@ -595,6 +595,56 @@ mod tests {
     }
 
     #[test]
+    fn official_et_combined_patch_and_rebuild_boundaries() {
+        let mut old = Policy::default();
+        old.routes.push(Route {
+            node_id: "local".into(),
+            cidr: "192.168.10.0/24".into(),
+            enabled: true,
+            ..Default::default()
+        });
+        let mut next = old.clone();
+        next.routes[0].mapped_cidr = Some("10.50.0.0/24".into());
+        next.services.push(crate::policy::Service {
+            node_id: "local".into(),
+            name: "web".into(),
+            protocol: "tcp".into(),
+            bind_ip: "127.0.0.1".into(),
+            bind_port: 8080,
+            target_ip: "10.42.0.3".into(),
+            target_port: 80,
+            enabled: true,
+            ..Default::default()
+        });
+        let before = compile_instance(&plan(&old)).unwrap();
+        let after = compile_instance(&plan(&next)).unwrap();
+        assert_eq!(plan(&next).impact_from(&plan(&old)), Ok(Impact::Patch));
+        assert_eq!(after.proxy_cidrs, ["192.168.10.0/24->10.50.0.0/24"]);
+        assert_eq!(after.network_secret, None);
+        assert_eq!(after.disable_encryption, Some(false));
+        let delta = patch(&before, &after).unwrap().unwrap();
+        assert_eq!(delta.proxy_networks.len(), 2);
+        assert_eq!(delta.proxy_networks[0].action, CLEAR);
+        assert_eq!(delta.proxy_networks[1].action, ADD);
+        assert!(delta.proxy_networks[1].mapped_cidr.is_some());
+        assert_eq!(delta.port_forwards.len(), 2);
+        assert_eq!(delta.port_forwards[0].action, CLEAR);
+        assert_eq!(delta.port_forwards[1].action, ADD);
+        round_trip(&after);
+
+        let mut wildcard = next.clone();
+        wildcard.services[0].bind_ip = "0.0.0.0".into();
+        assert_eq!(
+            plan(&wildcard).impact_from(&plan(&next)),
+            Ok(Impact::Rebuild)
+        );
+        assert_eq!(
+            plan(&next).impact_from(&plan(&wildcard)),
+            Ok(Impact::Rebuild)
+        );
+    }
+
+    #[test]
     fn service_bindings_round_trip_in_et() {
         let mut p = Policy::default();
         p.services.push(crate::policy::Service {
