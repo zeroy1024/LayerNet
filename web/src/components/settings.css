@@ -158,11 +158,6 @@ main[data-width=settings] .feature-head { margin-bottom: var(--section-space); }
   .network-editor .config-flags .setting-line { grid-template-columns: minmax(0,1fr); }
   .network-editor .config-flags [data-slot=select-trigger] { width: 100%; }
 }
-.network-runtime-strip {
-  display: flex; flex-wrap: wrap; gap: var(--s2) var(--s5);
-  padding: var(--s2) var(--s3); background: var(--hover);
-  border-radius: var(--radius-md);
-}
 .override-inline {
   display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s1);
   color: var(--sub);

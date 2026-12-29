@@ -1,7 +1,7 @@
 use crate::error::ApiResult;
 use layernet_core::{Subnet, network_name};
 use layernet_easytier::policy::{
-    Advanced, Policy, VpnClient, protocol_default_port, validate_firewall,
+    Advanced, MAX_VPN_PORTAL_CLIENTS, Policy, VpnClient, protocol_default_port, validate_firewall,
 };
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
@@ -57,7 +57,7 @@ fn vpn_devices(
     let mut ranges = routes.to_vec();
     let mut capacity = HashMap::new();
     for portal in &policy.vpn {
-        capacity.insert(portal.id.as_str(), 64usize);
+        capacity.insert(portal.id.as_str(), MAX_VPN_PORTAL_CLIENTS);
     }
     // Reserve disabled pools too. A real subnet behind a mapped route must
     // stay reachable on its gateway, even though others see the alias.
@@ -392,7 +392,10 @@ pub(crate) fn validate_against(
     }
     for v in &p.vpn {
         register(&v.id, &v.name)?;
-        if !gateways.insert(v.node_id.as_str()) || v.listen_port == 0 || v.clients.len() > 64 {
+        if !gateways.insert(v.node_id.as_str())
+            || v.listen_port == 0
+            || v.clients.len() > MAX_VPN_PORTAL_CLIENTS
+        {
             return Err("每节点最多一个 VPN 入口，端口 1–65535，设备上限 64".into());
         }
         if v.enabled

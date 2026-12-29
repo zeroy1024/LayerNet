@@ -18,7 +18,10 @@ use easytier_proto::{
     common::{Ipv4Inet, PortForwardConfigPb, SocketType, Url},
 };
 
-use crate::{Desired, advanced, firewall, policy::Policy};
+use crate::{
+    Desired, advanced, firewall,
+    policy::{MAX_VPN_PORTAL_CLIENTS, Policy},
+};
 
 type Outcome<T> = Result<T, &'static str>;
 
@@ -265,7 +268,7 @@ fn compile_instance(d: &InstancePlan<'_>) -> Outcome<NetworkConfig> {
             let (first, last) = dhcp_bounds(base, prefix)?;
             let ip = c.ip.parse::<Ipv4Addr>().map_err(|_| "VPN 客户端地址无效")?;
             if c.id.parse::<uuid::Uuid>().is_err()
-                || clients.len() >= 64
+                || clients.len() >= MAX_VPN_PORTAL_CLIENTS
                 || ip <= first
                 || ip >= last
                 || ip == d.ip
@@ -1017,6 +1020,45 @@ mod tests {
         assert_eq!(client.virtual_ip, "10.81.0.6/30");
         p.vpn_networks[1].enabled = false;
         assert_eq!(compile_instance(&plan(&p)).unwrap(), original);
+    }
+
+    #[test]
+    fn vpn_capacity_matches_easytier_runtime_validation() {
+        use easytier_core::{
+            config::{peers::PeerRuntimeSnapshot, runtime::CoreInstanceRuntimeConfig},
+            gateway::vpn_portal::{PortalClientConfig, PortalRuntimeConfig, validate_clients},
+        };
+
+        // Call the validator used by ET at startup and on live client updates.
+        // A /16 keeps the address pool from limiting the 256-device case.
+        let mut peer = PeerRuntimeSnapshot::default();
+        peer.runtime.network_identity.network_secret = Some(uuid::Uuid::new_v4().to_string());
+        let runtime = CoreInstanceRuntimeConfig {
+            services: Default::default(),
+            peer: peer.into(),
+        };
+        assert_eq!(MAX_VPN_PORTAL_CLIENTS, 64);
+        let mut portal = PortalRuntimeConfig::default();
+        for count in [64, 65, 256] {
+            for i in portal.clients.len()..count {
+                portal.clients.push(PortalClientConfig {
+                    name: format!("client-{i}"),
+                    virtual_ip: format!("10.80.{}.{}/16", i / 250, i % 250 + 1)
+                        .parse()
+                        .unwrap(),
+                    groups: vec![],
+                });
+            }
+            let result = validate_clients(&portal, &runtime);
+            if count == 64 {
+                result.unwrap();
+            } else {
+                assert_eq!(
+                    result.unwrap_err().to_string(),
+                    "VPN portal supports at most 64 clients"
+                );
+            }
+        }
     }
 
     #[test]

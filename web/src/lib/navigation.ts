@@ -42,7 +42,6 @@ export const navigation:Group[] = [
   ]},
   {label:'VPN',icon:KeyRound,pages:[
     {view:'vpn',title:'VPN 网络'},
-    {view:'vpn',section:'clients',title:'接入终端'},
     {view:'vpn',section:'gateways',title:'接入网关'},
   ]},
   {label:'活动',icon:Activity,divider:true,pages:[

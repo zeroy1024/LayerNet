@@ -2,7 +2,7 @@
 "use client"
 
 import { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip"
-import { Info } from "lucide-react"
+import { Info, type LucideIcon } from "lucide-react"
 import { useId, useState } from "react"
 import { cn } from "@/lib/utils"
 
@@ -80,10 +80,11 @@ function TooltipContent({
 
 // Pointer hover and keyboard focus are managed by Base UI. A completed touch
 // also opens the same popup, without turning a scroll gesture into a click.
-function HelpTip({ label, children, descriptionId }: {
+function HelpTip({ label, children, descriptionId, icon: Icon = Info }: {
   label: string
   children: string
   descriptionId?: string
+  icon?: LucideIcon
 }) {
   const id = useId()
   const [source, setSource] = useState<"touch" | "auto" | null>(null)
@@ -100,7 +101,7 @@ function HelpTip({ label, children, descriptionId }: {
       <HintTrigger id={id} className="help-tip" role="img" aria-label={label + "说明"}
         onPointerEnter={event => { if (event.pointerType === "mouse" && source === "touch") setSource("auto") }}
         onPointerUp={event => { if (event.pointerType === "touch") setSource("touch") }}>
-        <Info aria-hidden="true" />
+        <Icon aria-hidden="true" />
       </HintTrigger>
       <TooltipContent>{children}</TooltipContent>
     </Tooltip>

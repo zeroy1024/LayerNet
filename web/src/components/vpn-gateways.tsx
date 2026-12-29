@@ -121,7 +121,7 @@ export function VpnGateways({scope, openNetwork, openNode, openPortal}:{
     {dhcp && <p className="notice mb-4">{blocked}</p>}
     {!policy.vpn.length ? <Empty><EmptyHeader><EmptyMedia variant="icon"><Server/></EmptyMedia>
       <EmptyTitle>还没有接入网关</EmptyTitle>
-      <EmptyDescription>{blocked || '先在正式节点上新增 WireGuard 接入网关，再到 VPN 网络中关联使用。'}</EmptyDescription>
+      <EmptyDescription>{blocked || '先在正式节点上新增 WireGuard 接入网关，再到 VPN 网络设置中关联使用。'}</EmptyDescription>
     </EmptyHeader></Empty> : <div className="table-wrap features-table">
       <Table aria-label="VPN 接入网关" className="policy-list">
         <TableHeader><TableRow>
@@ -168,7 +168,7 @@ export function VpnGateways({scope, openNetwork, openNode, openPortal}:{
                 <TableAction action="edit" label="编辑网关" target={name} disabled={!!scope.unavailable}
                   onClick={()=>setAction({kind:'edit', portal:p, value:p})}/>
                 <TableAction action="delete" label="删除网关" target={name} disabled={!!scope.unavailable || !!linked.length}
-                  hint={linked.length ? '请先从关联的 VPN 网络解除关联' : undefined}
+                  hint={linked.length ? '请先在 VPN 网络设置中解除关联' : undefined}
                   onClick={()=>setAction({kind:'remove', portal:p, value:p})}/>
               </div>
             </TableCell>

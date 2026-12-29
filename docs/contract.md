@@ -98,7 +98,7 @@ ET 管理与 Gateway 共用一个 TCP 入口。`GET /networks` 和 `GET /status`
 `policy.vpn_networks` 可省略。每个 VPN 网络有独立的 `id`、`name`、`enabled`、`cidr`、`portal_ids`、`clients` 及可选的 `allowed_ips`。
 
 - `cidr` 使用私有 IPv4 网段，前缀 /16 至 /30。地址池不能与 ET 主网、其他 VPN 池或已启用代理的实际及映射网段重叠。控制台预填第一个空闲地址，提交的设备 `ip` 必须是池内可用的固定地址。停用设备保留地址，停用网络保留地址池。
-- `portal_ids` 列出关联的入口 ID。没有设备时列表可为空。每台设备只选择其中一个 `portal_id`。修改关联前，先转移或移除仍引用该入口的设备。每个 ET 网络最多 128 个入口、128 个 VPN 网络，每个 VPN 网络最多 512 条设备记录。每个入口合计最多 64 台启用设备，含直属设备和各 VPN 网络分配的设备。停用网络或入口不会释放其启用设备的名额。
+- `portal_ids` 列出关联的入口 ID。没有设备时列表可为空。每台设备只选择其中一个 `portal_id`。修改关联前，先转移或移除仍引用该入口的设备。每个 ET 网络最多 128 个入口、128 个 VPN 网络，每个 VPN 网络最多 512 条设备记录。每个入口合计最多 64 台启用设备，含直属设备和各 VPN 网络分配的设备。该上限来自 [EasyTier 2.7.2 的 `MAX_VPN_PORTAL_CLIENTS`](https://github.com/EasyTier/EasyTier/blob/2d5d1c9ee8538dbed4e3111f4f19e73a279a7d3c/easytier-core/src/gateway/vpn_portal/runtime.rs#L35)，创建实例和热更新均调用 [`validate_clients`](https://github.com/EasyTier/EasyTier/blob/2d5d1c9ee8538dbed4e3111f4f19e73a279a7d3c/easytier-core/src/gateway/vpn_portal/runtime.rs#L810-L816) 校验。停用网络或入口不会释放其启用设备的名额。
 - 切换时修改设备的 `portal_id`，保留设备 ID 和 IP，按该 IP 匹配的防火墙规则继续生效。控制面同时通知新旧入口，各自异步同步。等待两端回读后，停用旧隧道并导入新配置。离线网关重连前仍保留旧配置。不同入口使用独立密钥，单改 `Endpoint` 无法切换。切回原入口后，若入口和设备身份均未变，原密钥仍可用。
 - `AllowedIPs` 按设备、VPN 网络的顺序取第一个非空列表。均为空时，独立池设备使用 ET 主网、自己的 VPN 网段和启用代理的通告网段，直属设备沿用 ET 生成的值，仅接受主网与已启用代理的通告网段。自定义列表只能包含 ET、VPN 或启用代理通告范围内的网段及子段。路由更新后需重新导入配置。防火墙可填写 VPN 网络的 CIDR 匹配整个地址池，或填写设备 IP 匹配单台设备。分池本身不提供访问隔离。
 - 控制面只接受 ET 2.7.2 的标准 WireGuard 客户端字段，校验密钥格式、设备地址、监听端口和路由后重新生成文件，外部接入地址取自当前策略。字段缺失、重复、额外配置段或脚本指令均阻止导出并返回 HTTP 409。

@@ -11,6 +11,7 @@ pub use crate::{
     managed::NetworkOptions,
 };
 pub use easytier_core::connectivity::protocol::protocol_default_port;
+pub use easytier_core::gateway::vpn_portal::MAX_VPN_PORTAL_CLIENTS;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

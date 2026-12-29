@@ -626,12 +626,12 @@ export function Firewall({scope, section, openSection}: {scope: Scope; section: 
           <HelpLabel htmlFor="rule-protocol" label="协议" descriptionId={protocolHelpId}
             help="可多选，匹配其中任一协议即可。「任意」与其他协议互斥。选中「任意」或 ICMP 会清空源端口和目标端口。"/>
           <Select<Protocol, true> multiple items={PROTOCOL_LABELS} value={editor.protocols} onValueChange={updateProtocols}>
-            <div className="acl-protocols">
+            <div className="tag-select acl-protocols">
               <SelectTrigger ref={protocolTrigger} id="rule-protocol" aria-invalid={!!protoError}
                 aria-describedby={protoError ? protocolHelpId + ' rule-protocol-error' : protocolHelpId}>
                 <SelectValue className="sr-only">{protocolLabel(editor.protocols)}</SelectValue>
               </SelectTrigger>
-              <div className="acl-protocol-tags">
+              <div className="tag-select-values acl-protocol-tags">
                 {candidate.protocols.map(protocol => <Badge key={protocol} variant="outline">
                   <span aria-hidden>{PROTOCOL_LABELS[protocol]}</span>
                   {candidate.protocols.length > 1 && <Button type="button" variant="ghost" size="icon-xs"

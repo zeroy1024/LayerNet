@@ -151,7 +151,7 @@ export async function nodeVpn(context,origin) {
     assert.equal(saves,1)
     assert.equal(preview,undefined)
     await expect(gatewayRow).toContainText('共享入口')
-    const confirmation=page.getByRole('dialog')
+    const confirmation=page.locator('[data-slot=dialog-content]')
     for (const enabled of [false,true]) {
       await expect(button('删除网关 '+node,gatewayRow)).toBeDisabled()
       const action=(enabled?'启用':'停用')+'接入网关'
@@ -182,7 +182,8 @@ export async function nodeVpn(context,origin) {
       await button(node+' VPN 网络 2').click()
       await expect(page.getByRole('menuitem')).toHaveCount(2)
       await page.getByRole('menuitem',{name:g.name+' · '+g.cidr,exact:true}).click()
-      await page.getByRole('table',{name:'关联接入网关'}).waitFor()
+      await page.getByRole('heading',{name:/^接入设备/}).waitFor()
+      await expect(page.getByRole('table',{name:'关联接入网关'})).toHaveCount(0)
       const query=new URLSearchParams(new URL(page.url()).hash.split('?')[1])
       assert.equal(query.get('vpn_network'),g.id)
       assert.equal(query.get('focus'),shared.id)

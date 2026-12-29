@@ -150,6 +150,7 @@ interface PublishProps extends Change {
   onPublished?: () => void
   disabled?: boolean
   direct?: boolean
+  confirmLabel?: string
 }
 
 function publishedMessage(title: string, preview: Preview) {
@@ -158,7 +159,7 @@ function publishedMessage(title: string, preview: Preview) {
 
 // Opening captures the version. Polling can invalidate an editor but must not
 // change the revision we send or silently apply a draft over newer rules.
-export function Publish({scope, title, subject, facts, description, draft, resetMtu, reviewDetails, children, onClose, onPublished, danger, disabled, direct, batch, stop}: PublishProps) {
+export function Publish({scope, title, subject, facts, description, draft, resetMtu, reviewDetails, children, onClose, onPublished, danger, disabled, direct, batch, stop, confirmLabel}: PublishProps) {
   const {network, onSuccess, unavailable, retryPolicy} = scope
   const [base] = useState(network)
   const compact = !children && !batch
@@ -292,7 +293,7 @@ export function Publish({scope, title, subject, facts, description, draft, reset
         </Button>
         {review ? <Button key="confirm" type="button" variant={danger || stop ? 'destructive' : 'default'}
           disabled={!confirmable} onClick={confirm}>
-          <ArrowUpRight />{pending ? '提交中…' : danger || stop ? title : '确认发布'}
+          <ArrowUpRight />{pending ? '提交中…' : confirmLabel ?? (danger || stop ? title : '确认发布')}
         </Button> : <Button key="preview" type="submit" disabled={blocked}>
           {pending ? '提交中…' : saveDirectly ? '保存修改' : '预览变更'}
         </Button>}

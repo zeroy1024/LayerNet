@@ -71,7 +71,7 @@ function PolicyPage({network, coordinator, view, configure, onSuccess, enroll, o
   openPath:(from:string,to:string)=>void
   section:string; openSection:(section:string)=>void; focus?:string; clearFocus:()=>void
   portal?:string; openPortal:(id:string)=>void; showDetail:(id:string,section?:string)=>void; openGateways:(focus?:string)=>void
-  vpnNetwork?:string; openVpnNetwork:(id?:string,focus?:string,section?:string)=>void
+  vpnNetwork?:string; openVpnNetwork:(id?:string,focus?:string)=>void
   overviewError?:string; retryOverview:()=>void
   network:Network; view:PolicyView; configure:(id?:string)=>void
   coordinator?:Overview['coordinator']
@@ -85,7 +85,7 @@ function PolicyPage({network, coordinator, view, configure, onSuccess, enroll, o
     refetchOnWindowFocus: false,
     retry:false,
   })
-  const showStats = (view==='firewall' && !section) || (view==='vpn' && section!=='settings') ||
+  const showStats = (view==='firewall' && !section) || (view==='vpn' && (section!=='gateways' || !!portal)) ||
     (view==='network' && section==='mesh' && network.nodes.some(n=>n.online && !n.observing))
   const telemetry = useTelemetry(network,showStats)
   // keepPreviousData stops providing a placeholder on error. Preserve the
@@ -182,7 +182,7 @@ function Workspace() {
     retryOverview,
   }
   const view = !network && !missing && !standalone(search.view) ? 'networks' : search.view
-  const {group,page} = locationFor(view,search.section)
+  const {group,page} = locationFor(view,search.vpn_network ? undefined : search.portal ? 'gateways' : search.section)
   const section = page.section ?? ''
   const coordinator = overview.data?.coordinator
   const go = (next:View, id = network?.id ?? '', panel?:string, focus?:string, peer?:string) =>
@@ -202,12 +202,9 @@ function Workspace() {
   },[view,page,network?.name])
   const openPortal = (portal?:string,focus?:string) =>
     void router.navigate({to:'/',search:{view:'vpn',network:network?.id ?? '',portal,focus}})
-  const openVpnNetwork = (vpn_network?:string,focus?:string,section?:string) =>
-    void router.navigate({to:'/',search:{view:'vpn',network:network?.id ?? '',vpn_network,focus,section}})
+  const openVpnNetwork = (vpn_network?:string,focus?:string) =>
+    void router.navigate({to:'/',search:{view:'vpn',network:network?.id ?? '',vpn_network,focus}})
   const openGateways = (focus?:string) => go('vpn', network?.id ?? '', 'gateways', focus)
-  const vpnSection = search.vpn_network
-    ? (search.section==='nodes' || search.section==='settings' ? search.section : '')
-    : search.portal ? '' : section
   const close = () => setModal(active => active === modal ? undefined : active)
   const refresh = () => cache.invalidateQueries({predicate: q=>q.queryKey[0]!=='preview'})
   async function logout() {
@@ -373,7 +370,7 @@ function Workspace() {
                 go={go} openPath={openPath} showDetail={showDetail} configure={id=>configure(network.id,id)} enroll={()=>setModal({kind:'enroll',network})}/>}
               {network && (view==='routes'||view==='services'||view==='firewall'||view==='vpn'||view==='network') &&
                 <PolicyPage key={network.id+view+(view==='routes'?pageKey(page):section)+(search.focus??'')} overviewError={overviewError} retryOverview={retryOverview} view={view} network={network} onSuccess={changed}
-                  section={view==='vpn'?vpnSection:section} openSection={panel=>go(view,network.id,panel||undefined)} openPath={openPath} coordinator={coordinator} focus={search.focus} clearFocus={()=>go(view)} portal={search.portal} openPortal={openPortal} showDetail={showDetail}
+                  section={section} openSection={panel=>go(view,network.id,panel||undefined)} openPath={openPath} coordinator={coordinator} focus={search.focus} clearFocus={()=>go(view)} portal={search.portal} openPortal={openPortal} showDetail={showDetail}
                   vpnNetwork={search.vpn_network} openVpnNetwork={openVpnNetwork} openGateways={openGateways}
                   configure={id=>configure(network.id,id)} enroll={()=>setModal({kind:'enroll',network})}/>}
               {network && view==='connections' && <Connections network={network} inspect={showDetail} configure={id=>configure(network.id,id)}

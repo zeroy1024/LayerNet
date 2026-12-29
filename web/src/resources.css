@@ -14,6 +14,16 @@
   .vpn-trail { gap: var(--s1) var(--s3); }
   .vpn-trail [data-slot=breadcrumb] { width: 100%; }
 }
+.vpn-gateway-select .tag-select-values { flex-wrap: nowrap; min-width: 0; }
+.vpn-gateway-select [data-slot=badge] { min-width: 0; flex-shrink: 1; }
+.vpn-gateway-select .vpn-gateway-more { flex-shrink: 0; }
+.vpn-gateway-select .help-tip { margin-left: var(--s1); pointer-events: auto; }
+.vpn-gateway-select .help-tip:focus-visible { outline-offset: -2px; }
+.vpn-gateway-options [data-slot=combobox-item][data-disabled] { pointer-events: auto; opacity: 1; cursor: not-allowed; }
+.vpn-gateway-option { display: flex; flex: 1; align-items: center; gap: var(--s2); }
+.vpn-gateway-option > span { margin-right: auto; }
+.vpn-gateway-option small { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.vpn-gateway-option svg.lucide { width: 14px; height: 14px; color: var(--sub); }
 .vpn-device-list .vpn-choice { width: 100%; text-align: left; }
 .policy-list button.vpn-resource-link {
   max-width: 100%; height: auto; text-align: left; white-space: normal; overflow-wrap: anywhere;
@@ -21,7 +31,6 @@
 .vpn-resource-link > span { min-width: 0; }
 @media (min-width: 961px) {
   .vpn-section .table-wrap { container-type: inline-size; }
-  .vpn-client-list .row-label strong { max-width: clamp(5rem, 11cqi, 15rem); }
   .vpn-device-list .vpn-choice { max-width: clamp(7rem, 14cqi, 13rem); }
   .vpn-device-list .row-label strong { max-width: clamp(6rem, 12cqi, 15rem); }
 }
@@ -48,8 +57,6 @@
 .vpn-section .feature-actions [data-slot=select-trigger] { width: auto; min-width: 8rem; flex: none; }
 .rule-options[data-slot=combobox-content] { width: 22rem; }
 @media (max-width: 960px) {
-  [data-slot=table].vpn-node-list tbody tr > [data-kind=title] { grid-column: 1; grid-row: 1; }
-  .vpn-node-list [data-kind=presence] { grid-column: 2; grid-row: 1; justify-self: end; }
   .policy-list .forward-target > svg { display: none; }
   .policy-list .policy-object { max-width: 100%; }
   [data-slot=table].policy-list tbody tr:has([data-kind=toggle]) > [data-kind=title] {
@@ -98,31 +105,31 @@
 .acl-endpoint:has(> :nth-child(2)) { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
 .acl-endpoint > * { min-width: 0; }
 /* Keep remove buttons outside the Select trigger. Tag text and gaps open the list. */
-.acl-protocols { display: grid; grid-template-columns: minmax(0,1fr); }
-.acl-protocols [data-slot=select-trigger] { grid-area: 1 / 1; height: 100%; justify-content: flex-end; }
-.acl-protocol-tags {
+.tag-select { display: grid; grid-template-columns: minmax(0,1fr); }
+.tag-select :is([data-slot=select-trigger],button[role=combobox]) { grid-area: 1 / 1; height: 100%; justify-content: flex-end; }
+.tag-select-values {
   grid-area: 1 / 1; display: flex; align-items: center; flex-wrap: wrap; gap: var(--s1);
   padding: var(--s1) var(--s10) var(--s1) var(--s2); pointer-events: none;
 }
-.acl-protocol-tags [data-slot=badge] {
+.tag-select-values [data-slot=badge] {
   height: var(--s6); gap: 0; padding: 0 var(--s2); border: 1px solid var(--line);
   border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); font-size: var(--type-label);
 }
-.acl-protocol-tags [data-slot=badge]:has(button) { padding-right: 0; }
-.acl-protocol-tags button[data-size] {
+.tag-select-values [data-slot=badge]:has(button) { padding-right: 0; }
+.tag-select-values button[data-size] {
   --remove-inset: var(--s1);
   pointer-events: auto; width: var(--s4); height: var(--s4); min-height: 0;
   margin-inline: var(--remove-inset); color: var(--sub); border-radius: var(--radius-sm);
 }
-.acl-protocol-tags button[data-size] svg { width: 14px; height: 14px; }
-.acl-protocol-tags button[data-size]:is(:hover,:focus-visible) { background: var(--danger-bg); color: var(--red); }
+.tag-select-values button[data-size] svg { width: 14px; height: 14px; }
+.tag-select-values button[data-size]:is(:hover,:focus-visible) { background: var(--danger-bg); color: var(--red); }
 @media (max-width: 760px) {
-  .acl-protocol-tags [data-slot=badge] { height: var(--s8); }
-  .acl-protocol-tags button[data-size] { --remove-inset: var(--s2); }
+  .tag-select-values [data-slot=badge] { height: var(--s8); }
+  .tag-select-values button[data-size] { --remove-inset: var(--s2); }
 }
 @media (pointer: coarse) {
-  .acl-protocol-tags button[data-size] { position: relative; }
-  .acl-protocol-tags button[data-size]::after {
+  .tag-select-values button[data-size] { position: relative; }
+  .tag-select-values button[data-size]::after {
     content: ""; position: absolute; inset: calc(-1 * var(--remove-inset));
   }
 }

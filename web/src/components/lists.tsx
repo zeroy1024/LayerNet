@@ -192,7 +192,7 @@ export interface NodesProps {
   vpnFocus?: boolean
   overviewError?: string
   openPortal: (id:string)=>void
-  openVpnNetwork: (id:string,focus?:string,section?:string)=>void
+  openVpnNetwork: (id:string,focus?:string)=>void
   detail?: string
   showDetail: (id?: string) => void
   open: (node: NetworkNode) => void

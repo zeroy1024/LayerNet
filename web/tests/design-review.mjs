@@ -22,7 +22,6 @@ const views = [
   ['services', /端口转发|服务管理/, '发布服务', '服务名称'],
   ['firewall', /访问规则|防火墙/, '添加规则', '规则名称'],
   ['vpn', /VPN 网络/, '新建 VPN 网络', 'VPN 网络名称'],
-  ['vpn&section=clients', /接入终端/],
   ['vpn&section=gateways', /接入网关/],
   ['activity', /事件与日志|配置版本/],
   ['network', /^常规与地址$/, '编辑地址池', '起始地址'],

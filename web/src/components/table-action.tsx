@@ -1,7 +1,7 @@
 import type {ComponentProps} from 'react'
 import {
   ChevronDown, ChevronUp, CirclePause, Download, Ellipsis, Eye, FileKey, FunnelX, GitCompare,
-  GripVertical, History, KeyRound, Pencil, RotateCcw, SearchX, Settings2, Trash2, Unlink,
+  GripVertical, History, KeyRound, Pencil, RotateCcw, SearchX, Settings2, Trash2,
 } from 'lucide-react'
 import {Button, DropdownMenuTrigger, Tooltip, TooltipContent, TooltipTrigger} from '@/components/ui'
 
@@ -16,7 +16,6 @@ const actions = {
   compare: [GitCompare, '比较与恢复', 'primary'],
   inherit: [RotateCcw, '恢复继承', 'primary'],
   rotate: [KeyRound, '轮换凭据', 'danger'],
-  detach: [Unlink, '解除关联', 'danger'],
   delete: [Trash2, '删除', 'danger'],
   drag: [GripVertical, '拖动调整顺序', 'neutral'],
   up: [ChevronUp, '上移', 'neutral'],

@@ -1,16 +1,17 @@
 import {EnableSwitch} from './confirm-action'
-import {useId, useState} from 'react'
-import {ChevronRight, Network, Plus, Search, X} from 'lucide-react'
+import {useId, useRef, useState} from 'react'
+import {ChevronRight, LockKeyhole, Network, Plus, Search, X} from 'lucide-react'
 import type {Portal,VpnNetwork} from '../policy'
-import {deviceRoutes, splitRoutes, vpnCidrError, vpnNetworkLimit, vpnRoutesError, vpnStates, vpnUsage} from '@/lib/vpn'
+import {deviceRoutes, portalLimit, portalLoads, vpnBindings, splitRoutes, vpnCidrError, vpnNetworkLimit, vpnRoutesError, vpnStates, vpnUsage} from '@/lib/vpn'
 import {addressCapacity} from '@/lib/network-fields'
 import {
   Button, Checkbox, Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle,
-  Field, FieldError, FieldLabel, HelpLabel, Input, InputGroup,
+  Badge, Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList, ComboboxTrigger,
+  Field, FieldError, FieldLabel, HelpLabel, HelpTip, Input, InputGroup, Tooltip, TooltipContent, TooltipTrigger,
   InputGroupAddon, InputGroupButton, InputGroupInput, Label, Table, TableBody, TableCell,
   TableHead, TableHeader, TableRow, Textarea,
 } from '@/components/ui'
-import {Actions, Header, lookup, Publish, upsert, type Scope} from './publish'
+import {Actions, Header, lookup, Publish, upsert, type Change, type Scope} from './publish'
 
 export function portalLabel(network:Scope['network'],portal:Portal) {
   const node=lookup(network,portal.node_id)
@@ -19,13 +20,109 @@ export function portalLabel(network:Scope['network'],portal:Portal) {
 
 export const allowedIpsHelp='支持主网、VPN 网段、已启用的代理网段及其子网，用逗号或换行分隔。'
 
-export function NetworkEditor({scope,initial,close}:{scope:Scope;initial:VpnNetwork;close:()=>void}) {
+function GatewaySelection({scope,group,change,openGateways}:{
+  scope:Scope; group:VpnNetwork; change:(ids:string[])=>void; openGateways:()=>void
+}) {
+  const {network,policy}=scope
+  const id=useId()
+  const trigger=useRef<HTMLButtonElement>(null)
+  const loads=portalLoads(vpnBindings(policy))
+  const assigned=new Map<string,number>()
+  for (const c of group.clients) {
+    if (c.portal_id) assigned.set(c.portal_id,(assigned.get(c.portal_id)??0)+1)
+  }
+  const options=policy.vpn.map(p=>{
+    const label=portalLabel(network,p)
+    const count=assigned.get(p.id)??0
+    const used=loads.get(p.id)??0
+    const locked=count ? '本网络有 '+count+' 台设备使用此网关，需先转移或移除设备。' : ''
+    const address='UDP '+p.listen_port+' · '+(p.endpoint || '未配置外部地址')
+    return {
+      id:p.id, label, locked, used, enabled:p.enabled,
+      details:[label,address,locked].filter(Boolean).join('\n'),
+      search:[label,address,network.nodes.find(n=>n.id===p.node_id)?.ip].join(' ').toLowerCase(),
+    }
+  })
+  const byId=new Map(options.map(p=>[p.id,p]))
+  const selected=group.portal_ids.map(key=>byId.get(key)).filter(p=>p!==undefined)
+  const visible=selected.slice(0,2)
+  function update(ids:string[]) {
+    if (selected.some(p=>p.locked && !ids.includes(p.id))) return
+    change(ids)
+  }
+
+  return <Field>
+    <HelpLabel htmlFor={id} label="关联接入网关" descriptionId={id+'-help'}
+      help="可多选，也可先留空。每台设备只使用一个网关。容量统计该网关在主网和所有 VPN 网络中的已启用设备，含离线设备。"/>
+    {!options.length ? <div className="split-line wrap">
+      <span className="hint">暂无网关，可先保存网络。</span>
+      <Button type="button" id={id} variant="link" aria-label="前往接入网关创建" aria-describedby={id+'-help'}
+        onClick={()=>openGateways()}>前往接入网关创建<ChevronRight/></Button>
+    </div> : <Combobox<string,true> multiple items={options.map(p=>p.id)}
+      value={group.portal_ids} onValueChange={update}
+      itemToStringLabel={key=>byId.get(key)?.label??key}
+      filter={(key,query)=>!!byId.get(key)?.search.includes(query.trim().toLowerCase())}>
+      <div className="tag-select vpn-gateway-select">
+        <ComboboxTrigger id={id} ref={trigger} render={<Button type="button" variant="outline"/>}
+          aria-label="关联接入网关" aria-describedby={id+'-help '+id+'-selected'}>
+          <span className="sr-only" id={id+'-selected'}>
+            {selected.length?'已选 '+selected.length+' 个网关，'+selected.map(p=>p.label).join('、'):'未选择网关'}
+          </span>
+        </ComboboxTrigger>
+        <div className="tag-select-values">
+          {!selected.length && <span className="muted">选择接入网关</span>}
+          {visible.map(p=><Badge key={p.id} variant="outline">
+            <span className="truncate" aria-hidden>{p.label}</span>
+            {p.locked ? <HelpTip icon={LockKeyhole} label={p.label+' 已锁定'}>{p.details}</HelpTip> :
+              <Button type="button" variant="ghost" size="icon-xs" aria-label={'移除网关 '+p.label}
+              onClick={()=>{
+                update(group.portal_ids.filter(key=>key!==p.id))
+                trigger.current?.focus({preventScroll:true})
+              }}><X/></Button>}
+          </Badge>)}
+          {selected.length>visible.length && <Badge variant="outline" className="vpn-gateway-more">
+            +{selected.length-visible.length}
+          </Badge>}
+        </div>
+      </div>
+      <ComboboxContent className="vpn-gateway-options">
+        <ComboboxInput aria-label="搜索接入网关" placeholder="搜索网关、节点、地址或端口" showTrigger={false}/>
+        <ComboboxEmpty>没有匹配的网关</ComboboxEmpty>
+        <ComboboxList>{(key:string)=>{
+          const p=byId.get(key)!
+          return <ComboboxItem key={key} value={key} disabled={!!p.locked} aria-label={p.label} aria-description={p.details}>
+            <Tooltip>
+              <TooltipTrigger render={<span/>} className="vpn-gateway-option">
+                <span className="truncate">{p.label}</span>
+                {!p.enabled && <small className="notice">已停用</small>}
+                <small className={p.used>=portalLimit?'notice':'sub'}>{p.used} / {portalLimit}</small>
+                {p.locked && <LockKeyhole aria-hidden/>}
+              </TooltipTrigger>
+              <TooltipContent>{p.details}</TooltipContent>
+            </Tooltip>
+          </ComboboxItem>
+        }}</ComboboxList>
+      </ComboboxContent>
+    </Combobox>}
+  </Field>
+}
+
+function NetworkEditor({scope,initial,close,openGateways}:{
+  scope:Scope;initial:VpnNetwork;close:()=>void;openGateways:()=>void
+}) {
   const {policy,network}=scope
   const id=useId()
   const [edit,setEdit]=useState(initial)
   const [routes,setRoutes]=useState(initial.allowed_ips?.join(', ')??'')
   const existing=policy.vpn_networks?.some(n=>n.id===initial.id)
-  const value={...edit,name:edit.name.trim(),allowed_ips:splitRoutes(routes)}
+  const added=edit.portal_ids.filter(key=>!initial.portal_ids.includes(key))
+  const removed=initial.portal_ids.filter(key=>!edit.portal_ids.includes(key))
+  // Toggling a gateway off and back on must restore the original draft, including its order.
+  const portal_ids=[...initial.portal_ids.filter(key=>!removed.includes(key)),...added]
+  const value={...edit,name:edit.name.trim(),allowed_ips:splitRoutes(routes),portal_ids}
+  const labels=(ids:string[])=>policy.vpn.filter(p=>ids.includes(p.id)).map(p=>portalLabel(network,p)).join('、')
+  const detaching=removed.length>0
+  const inUse=initial.clients.some(c=>c.portal_id && removed.includes(c.portal_id))
   const draft={...policy,vpn_networks:upsert(policy.vpn_networks??[],value)}
   const conflict=value.cidr && vpnCidrError(network.cidr,policy,value)
   const error=!value.cidr || conflict ? '' : vpnRoutesError(network.cidr,draft,value.allowed_ips)
@@ -34,14 +131,17 @@ export function NetworkEditor({scope,initial,close}:{scope:Scope;initial:VpnNetw
   const warning=affected ? '变更后，请为受影响的设备重新下载并导入配置。' : ''
   const unchangedRoutes=value.cidr===initial.cidr && value.allowed_ips.join()===(initial.allowed_ips??[]).join()
   return <Publish scope={scope} title={existing?'编辑 VPN 网络':'新建 VPN 网络'}
-    subject={value.name} description="" facts={[
+    subject={value.name} danger={detaching} confirmLabel={detaching?'保存并解除关联':undefined}
+    description={detaching?'仅解除当前网络的关联。共享网关和其他网络的配置保持不变。':''} facts={[
       ['地址池',value.cidr,existing ? initial.cidr : undefined],
       ['接入状态',value.enabled?'启用':'停用'],
+      ['新增关联',labels(added) || undefined],
+      ['解除关联',labels(removed) || undefined],
       ['默认路由',value.allowed_ips.length?'指定':'自动'],
       ['AllowedIPs',deviceRoutes(network.cidr,draft,value).join('、')],
     ]} reviewDetails={warning && <p className="notice">{warning}</p>} draft={draft} onClose={close}
     direct={!affected && (!value.enabled || (!!existing && unchangedRoutes))}
-    disabled={!value.name || !value.cidr || !!conflict || !!error}>
+    disabled={!value.name || !value.cidr || !!conflict || !!error || inUse}>
     <Field><FieldLabel><span>VPN 网络名称</span>
       <Input value={edit.name} required maxLength={48} placeholder="例如 移动办公"
         onChange={e=>setEdit({...edit,name:e.target.value})}/></FieldLabel></Field>
@@ -56,6 +156,7 @@ export function NetworkEditor({scope,initial,close}:{scope:Scope;initial:VpnNetw
         onChange={e=>setEdit({...edit,cidr:e.target.value.trim()})}/>
       {conflict && <FieldError id={id+'-error'}>{conflict}</FieldError>}
     </Field>
+    <GatewaySelection scope={scope} group={edit} change={ids=>setEdit({...edit,portal_ids:ids})} openGateways={openGateways}/>
     <Field data-invalid={!!error}>
       <HelpLabel htmlFor={id+'-allowed'} label="默认设备路由（AllowedIPs）" descriptionId={id+'-scope'}
         help={allowedIpsHelp+'留空时包含主网、此 VPN 网段及已启用的代理路由。'}/>
@@ -68,20 +169,32 @@ export function NetworkEditor({scope,initial,close}:{scope:Scope;initial:VpnNetw
   </Publish>
 }
 
-export type OpenVpnNetwork = (id?:string,focus?:string,section?:string)=>void
+export type OpenVpnNetwork = (id?:string,focus?:string)=>void
 
-export function NetworkSwitch({group,disabled,toggle}:{group:VpnNetwork;disabled:boolean;toggle:()=>void}) {
+function NetworkSwitch({group,disabled,toggle}:{group:VpnNetwork;disabled:boolean;toggle:()=>void}) {
   return <EnableSwitch name={'网络开关 '+group.name} enabled={group.enabled} disabled={disabled} onChange={toggle}>
     {group.enabled && !group.portal_ids.length ? <span className="notice">待关联网关</span> : undefined}
   </EnableSwitch>
 }
 
-export function VpnNetworks({scope,open,edit,change}:{
-  scope:Scope; open:OpenVpnNetwork; edit:(group:VpnNetwork)=>void
-  change:(group:VpnNetwork,action:'toggle'|'delete')=>void
-}) {
+export function VpnNetworks({scope,open,openGateways}:{scope:Scope;open:OpenVpnNetwork;openGateways:()=>void}) {
   const {policy,network}=scope
   const groups=policy.vpn_networks??[]
+  const [editing,edit]=useState<VpnNetwork>()
+  const [action,setAction]=useState<Change>()
+  function change(group:VpnNetwork, kind:'toggle'|'delete') {
+    const remove=kind==='delete'
+    const next=remove?groups.filter(n=>n.id!==group.id):upsert(groups,{...group,enabled:!group.enabled})
+    const description=remove ? '将移除此网络内的设备并释放地址池，关联网关和其他网络保持不变。' :
+      group.enabled ? '设备停止接入，地址和网关关联保留。' :
+      group.portal_ids.length ? '已启用的设备将通过各自选择的网关接入。' : '启用后仍需关联接入网关，设备才能接入。'
+    setAction({
+      title:(remove?'删除':group.enabled?'停用':'启用')+' VPN 网络',
+      subject:group.name, description,
+      facts:[['地址池',group.cidr],['关联设备',group.clients.length+' 台'],['接入网关',group.portal_ids.length+' 个']],
+      draft:{...policy,vpn_networks:next},danger:remove,stop:!remove && group.enabled,
+    })
+  }
   const state=vpnStates(scope)
   const [search,setSearch]=useState('')
   const query=search.trim().toLowerCase()
@@ -105,7 +218,7 @@ export function VpnNetworks({scope,open,edit,change}:{
     {network.client_dhcp ? <p className="notice">VPN 需要固定地址。请先在「常规与地址」中恢复控制面分配。</p> :
       !groups.length ? <Empty><EmptyHeader><EmptyMedia variant="icon"><Network/></EmptyMedia>
         <EmptyTitle>还没有 VPN 网络</EmptyTitle>
-        <EmptyDescription>新建网络并指定独立地址池，再关联接入网关、添加设备。</EmptyDescription>
+        <EmptyDescription>新建网络时可同时选择接入网关，再进入网络添加设备。</EmptyDescription>
       </EmptyHeader></Empty> :
       !rows.length ? <p className="hint">没有匹配的 VPN 网络。</p> :
       <div className="table-wrap features-table">
@@ -140,6 +253,8 @@ export function VpnNetworks({scope,open,edit,change}:{
           })}</TableBody>
         </Table>
       </div>}
+    {editing && <NetworkEditor scope={scope} initial={editing} openGateways={openGateways} close={()=>edit(undefined)}/>}
+    {action && <Publish scope={scope} {...action} onClose={()=>setAction(undefined)}/>}
     {groups.length>=vpnNetworkLimit && <p className="notice">每个主网最多创建 {vpnNetworkLimit} 个 VPN 网络。</p>}
   </section>
 }

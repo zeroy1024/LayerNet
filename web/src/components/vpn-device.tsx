@@ -14,7 +14,7 @@ import {allowedIpsHelp, portalLabel} from './vpn-networks'
 import {Profile, profileUnavailable} from './vpn-profile'
 
 // A device belongs either to a VPN network or directly to a gateway.
-// Capture that owner when opening the action, including from filtered lists.
+// Capture the owner alongside the device so an edit stays scoped to its original address pool.
 export type DeviceAction = {
   kind:'edit'|'toggle'|'delete'|'profile'|'switch'
   entry:VpnNetwork|Portal
@@ -34,14 +34,13 @@ export function DeviceSwitch({scope,entry,client,atCapacity,open,name}:DeviceCon
   </>
 }
 
-export function DeviceActions({scope,entry,client,portal,open,details}:DeviceControls & {details?:()=>void}) {
+export function DeviceActions({scope,entry,client,portal,open}:DeviceControls) {
   const reason=profileUnavailable(scope,portal,client,'portal_ids' in entry ? entry : undefined)
   const run=(kind:DeviceAction['kind'])=>open({kind,entry,client})
   return <>
     <Actions name={client.name} disabled={!!scope.unavailable} edit={()=>run('edit')} remove={()=>run('delete')}>
       <TableAction action="profile" disabled={!!reason || !!scope.unavailable} hint={reason || undefined}
         aria-describedby={reason?'vpn-disabled-'+client.id:undefined} onClick={()=>run('profile')}/>
-      {details && <TableAction action="details" onClick={details}/>}
     </Actions>
     {reason && <small id={'vpn-disabled-'+client.id} className="micro">{reason}</small>}
   </>
@@ -116,7 +115,7 @@ export function DeviceDialog({scope,action,close}:{scope:Scope;action:DeviceActi
   const routesError=vpnRoutesError(network.cidr,policy,client.allowed_ips??[])
   const profileChanged=saved && (saved.ip!==client.ip || (saved.allowed_ips??[]).join()!==(client.allowed_ips??[]).join())
   const limitError=!destination?'请选择已关联的接入网关。':
-    client.enabled && (editingLoads.get(destination.id)??0)>=portalLimit ? '此网关已有 64 台启用设备，请更换网关或停用设备。':''
+    client.enabled && (editingLoads.get(destination.id)??0)>=portalLimit ? '此网关已有 '+portalLimit+' 台启用设备，请更换网关或停用设备。':''
   return <Publish {...review} title={saved ? '编辑设备' : '添加设备'}
     direct={!gatewayChanged && ((!client.enabled && !saved?.enabled) || !!saved && saved.enabled===client.enabled && !profileChanged)}
     stop={saved?.enabled && !client.enabled} disabled={!!(nameError || ipError || routesError || limitError)}>
