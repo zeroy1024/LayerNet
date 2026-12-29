@@ -87,7 +87,11 @@ async fn main() -> Result<()> {
         Some("restore") => return maintenance::restore_offline().await,
         Some("stage-import") => return staging::stage().await,
         Some("--version") => {
-            println!("LayerNet {} · EasyTier 2.7.2", env!("CARGO_PKG_VERSION"));
+            println!(
+                "LayerNet {} · EasyTier {}",
+                env!("CARGO_PKG_VERSION"),
+                layernet_easytier::ET_VERSION
+            );
             return Ok(());
         }
         Some(_) => anyhow::bail!("未知命令，未启动服务"),
@@ -153,7 +157,7 @@ async fn main() -> Result<()> {
         result = layernet_easytier::run(et,Arc::new(control.clone())) => result.context("ET 管理服务异常"),
         _ = shutdown_signal() => Ok(()),
     };
-    if let Some(service) = control.gateway_service() {
+    if let Some(service) = control.gateway.service() {
         service.shutdown().await;
     }
     control.db.close().await;

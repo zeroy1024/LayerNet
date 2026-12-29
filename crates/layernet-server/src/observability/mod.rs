@@ -399,7 +399,7 @@ pub async fn run(c: Control, backup_limit: Option<i64>) {
             .ok()
             .and_then(Result::ok);
         let probe_ms = t.elapsed().as_micros().div_ceil(1000) as u64;
-        let gateway = c.gateway_service();
+        let gateway = c.gateway.service();
         let gateway_instances = if let Some(service) = &gateway {
             timeout(Duration::from_millis(500), service.instance_count())
                 .await

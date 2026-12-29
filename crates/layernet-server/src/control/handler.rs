@@ -9,7 +9,7 @@ use uuid::Uuid;
 #[async_trait]
 impl Handler for Control {
     fn remote_management(&self) -> bool {
-        !self.management_listen.ip().is_loopback()
+        !self.gateway.listen().ip().is_loopback()
     }
     fn heartbeat_seen(&self) {
         self.monitor.heartbeat();
@@ -19,7 +19,7 @@ impl Handler for Control {
     }
 
     fn gateway(&self) -> Option<Arc<Gateway>> {
-        self.gateway_service()
+        self.gateway.service()
     }
 
     fn changes(&self) -> tokio::sync::broadcast::Receiver<Arc<[String]>> {

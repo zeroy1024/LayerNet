@@ -41,11 +41,10 @@ pub fn random_key() -> String {
 pub struct Control {
     pub(crate) backups: Arc<crate::maintenance::Backups>,
     pub(crate) monitor: crate::observability::Monitor,
-    pub entry: tokio::sync::watch::Sender<crate::gateway::Entry>,
+    pub(crate) gateway: crate::gateway::GatewayManager,
     pub(crate) db: Database,
     pub(crate) history: crate::history::Cache,
 
-    pub management_listen: SocketAddr,
     // Only live connections may attest a persisted revision after restart.
     pub(crate) sessions: Arc<SessionRegistry>,
     pub auth: Auth,
@@ -58,10 +57,8 @@ impl Control {
             backups: Default::default(),
             monitor: Default::default(),
             history: Default::default(),
-            entry: tokio::sync::watch::Sender::new(Default::default()),
+            gateway: crate::gateway::GatewayManager::new(management_addr),
             db: storage,
-            management_listen: management_addr,
-
             sessions: Default::default(),
             auth,
             notifications: Default::default(),

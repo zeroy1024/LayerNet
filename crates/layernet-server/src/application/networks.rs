@@ -57,7 +57,7 @@ pub(crate) async fn delete(c: &Control, net: &str, revision: i64) -> ApiResult<(
 pub(crate) async fn preview_import(c: &Control, plan: Blueprint) -> ApiResult<Preview> {
     let mut warnings = plan.validate()?;
     if !plan.nodes.is_empty() {
-        c.enrollment_address()?;
+        c.gateway.enrollment_address()?;
     }
     duplicate_check(c, &plan).await?;
     warnings.push("仅创建独立网络与新凭据，不会连接或接管旧节点。".into());
@@ -80,7 +80,7 @@ pub(crate) async fn import_network(c: &Control, plan: Blueprint) -> ApiResult<Va
     let address = if plan.nodes.is_empty() {
         String::new()
     } else {
-        c.enrollment_address()?
+        c.gateway.enrollment_address()?
     };
     let (id, tokens) = c.import(plan, "从离线草稿创建独立网络").await?;
     let net = c.network(&id).await?;

@@ -1,7 +1,7 @@
 use super::*;
 use crate::error::ApiError;
 use layernet_core::engine::Observed;
-use layernet_easytier::{Handler, gateway::Gateway};
+use layernet_easytier::Handler;
 use std::collections::HashMap;
 
 pub(crate) async fn fixture() -> (Control, String, String) {
@@ -64,9 +64,13 @@ async fn startup_rejects_obsolete_policy_without_rewriting_it() {
 #[tokio::test]
 async fn failed_role_change_resamples_the_authorized_identity_after_rollback() {
     let (c, token, id) = fixture().await;
-    c.entry.send_modify(|entry| {
-        entry.gateway = Some(Arc::new(Gateway::new("lab.test:22020", false).unwrap()))
-    });
+    c.save_entry(crate::gateway::GatewaySettings {
+        address: "lab.test:22020".into(),
+        enabled: true,
+        ..Default::default()
+    })
+    .await
+    .unwrap();
     sqlx::query("INSERT INTO nodes(id,network_id,name,ip,token_digest) VALUES($1,'a','Other','10.42.0.2',$2)")
             .bind(Uuid::new_v4().to_string()).bind(token_hash(&random_key())).execute(c.db.test_pool()).await.unwrap();
     c.prepare().await.unwrap();
@@ -667,4 +671,57 @@ async fn refresh_keeps_the_original_transport_shutdown_handle() {
     let active = c.sessions.lock().await.remove(&session).unwrap();
     active.close();
     assert!(signal.try_recv().is_ok());
+}
+
+#[tokio::test]
+async fn only_persisted_gateway_changes_invalidate_cached_targets() {
+    use crate::gateway::GatewaySettings;
+    let (c, token, id) = fixture().await;
+    let (machine, session) = (Uuid::new_v4(), Uuid::new_v4());
+    let mut changes = c.changes();
+    let settings = GatewaySettings {
+        address: "first.test:22020".into(),
+        enabled: true,
+        ..Default::default()
+    };
+    c.save_entry(settings).await.unwrap();
+    let initial = c
+        .desired(&token, machine, session, "2.7.2", None)
+        .await
+        .unwrap();
+    let revision = c.network("a").await.unwrap().revision;
+    let original = c.gateway.service().unwrap();
+    let next = GatewaySettings {
+        address: "second.test:22020".into(),
+        enabled: true,
+        revision: 1,
+        ..Default::default()
+    };
+    sqlx::query("CREATE TRIGGER reject_gateway BEFORE UPDATE ON gateway_settings BEGIN SELECT RAISE(ABORT,'rollback'); END;")
+        .execute(c.db.test_pool()).await.unwrap();
+    assert!(matches!(
+        c.save_entry(next.clone()).await,
+        Err(ApiError::Database)
+    ));
+    assert!(Arc::ptr_eq(&original, &c.gateway.service().unwrap()));
+    assert!(c.sessions.lock().await[&session].cached.is_some());
+    sqlx::query("DROP TRIGGER reject_gateway")
+        .execute(c.db.test_pool())
+        .await
+        .unwrap();
+
+    c.save_entry(next).await.unwrap();
+    assert!(!Arc::ptr_eq(&original, &c.gateway.service().unwrap()));
+    assert!(c.sessions.lock().await[&session].cached.is_none());
+    assert_eq!(c.network("a").await.unwrap().revision, revision);
+    let node = c.node("a", &id).await.unwrap();
+    assert!(node.online);
+    assert_eq!(node.revision, initial.revision);
+    let refreshed = c
+        .desired(&token, machine, session, "2.7.2", None)
+        .await
+        .unwrap();
+    assert_eq!(refreshed.revision, initial.revision);
+    assert!(refreshed.identity_keys == initial.identity_keys);
+    assert!(changes.try_recv().is_err());
 }

@@ -61,7 +61,7 @@ impl Control {
             {
                 // Never revive an old full-member key on a later promotion.
                 tx.forget_member_key(net, id).await?;
-                if let Some(service) = self.gateway_service() {
+                if let Some(service) = self.gateway.service() {
                     // Reauthenticate on the next heartbeat even on rollback.
                     // The revocation can outlive a cancelled SQL transaction.
                     if let Some(active) = sessions

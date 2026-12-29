@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use std::collections::HashMap;
 
 pub(super) async fn read_gateway(State(c): State<Control>) -> Json<Value> {
-    Json(c.entry.borrow().status(c.management_listen))
+    Json(c.gateway.status())
 }
 pub(super) async fn update_gateway(
     State(c): State<Control>,
@@ -43,8 +43,8 @@ pub(super) async fn control_events(State(c): State<Control>) -> ApiResult<Json<V
 pub(super) async fn status(State(c): State<Control>) -> ApiResult<Json<Value>> {
     let count = c.db.revision_count().await?;
     Ok(Json(
-        json!({"version":env!("CARGO_PKG_VERSION"),"management_addr":c.entry.borrow().address(c.management_listen),"management_listen":c.management_listen.to_string(),
-        "online":c.sessions.lock().await.len(),"revisions":count,"et":"2.7.2","sqlite":c.db.is_sqlite(),"runtime":c.monitor.snapshot()}),
+        json!({"version":env!("CARGO_PKG_VERSION"),"management_addr":c.gateway.address(),"management_listen":c.gateway.listen().to_string(),
+        "online":c.sessions.lock().await.len(),"revisions":count,"et":layernet_easytier::ET_VERSION,"sqlite":c.db.is_sqlite(),"runtime":c.monitor.snapshot()}),
     ))
 }
 pub(crate) async fn metrics(State(c): State<Control>) -> ApiResult<String> {

@@ -18,7 +18,7 @@ pub(crate) struct CreateNode {
 }
 
 pub(crate) async fn create(c: &Control, net: &str, d: CreateNode) -> ApiResult<Value> {
-    let address = c.enrollment_address()?;
+    let address = c.gateway.enrollment_address()?;
     let mut tx = c.db.begin().await?;
     let (rev, mut draft) = tx.blueprint(net).await?;
     if d.revision.is_some_and(|expected| expected != rev) {
@@ -41,7 +41,7 @@ pub(crate) async fn create(c: &Control, net: &str, d: CreateNode) -> ApiResult<V
 }
 
 pub(crate) async fn rotate(c: &Control, net: &str, id: &str, revision: i64) -> ApiResult<Value> {
-    let address = c.enrollment_address()?;
+    let address = c.gateway.enrollment_address()?;
     let token = random_key();
     lifecycle(c, net, id, revision, Lifecycle::Rotate(&token)).await?;
     c.enroll(net, id, token, &address).await
@@ -118,7 +118,7 @@ async fn lifecycle(
     }
     tx.save_policy(net, &bp.policy).await?;
     tx.record(net, &summary).await?;
-    let retire = c.gateway_service().is_some() && !tx.has_managed_nodes(net).await?;
+    let retire = c.gateway.service().is_some() && !tx.has_managed_nodes(net).await?;
     // Hold the same lock as authenticate() across invalidation and commit.
     // A failed/cancelled transaction may disconnect a peer, but a committed
     // revocation can never leave an old handle admitted.
@@ -127,7 +127,7 @@ async fn lifecycle(
     {
         active.close();
     }
-    if let Some(gateway) = c.gateway_service() {
+    if let Some(gateway) = c.gateway.service() {
         gateway.revoke(net, id).await;
         if retire {
             gateway.remove(net).await;

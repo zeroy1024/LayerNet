@@ -101,7 +101,7 @@ impl Control {
             .await?;
         }
         tx.commit().await?;
-        if let Some(service) = self.gateway_service() {
+        if let Some(service) = self.gateway.service() {
             service.authorize(&desired).await?;
         }
         if first {

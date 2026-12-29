@@ -19,9 +19,9 @@ pub struct GatewaySettings {
 }
 
 #[derive(Clone, Default)]
-pub struct Entry {
-    pub settings: GatewaySettings,
-    pub gateway: Option<Arc<Gateway>>,
+struct Entry {
+    settings: GatewaySettings,
+    gateway: Option<Arc<Gateway>>,
 }
 
 impl GatewaySettings {
@@ -69,24 +69,54 @@ impl Entry {
     }
 }
 
-impl Control {
-    pub fn gateway_service(&self) -> Option<Arc<Gateway>> {
-        self.entry.borrow().gateway.clone()
+/// The settings and their live instance are replaced as a unit. Keep the
+/// sender private so readers cannot replace a runtime or hold a borrow across I/O.
+#[derive(Clone)]
+pub(crate) struct GatewayManager {
+    listen: SocketAddr,
+    current: tokio::sync::watch::Sender<Entry>,
+}
+
+impl GatewayManager {
+    pub fn new(listen: SocketAddr) -> Self {
+        Self {
+            listen,
+            current: tokio::sync::watch::Sender::new(Entry::default()),
+        }
     }
 
+    pub fn listen(&self) -> SocketAddr {
+        self.listen
+    }
+    pub fn service(&self) -> Option<Arc<Gateway>> {
+        self.current.borrow().gateway.clone()
+    }
+    pub fn address(&self) -> Option<String> {
+        self.current.borrow().address(self.listen)
+    }
+    pub fn status(&self) -> Value {
+        self.current.borrow().status(self.listen)
+    }
     pub fn enrollment_address(&self) -> ApiResult<String> {
-        self.entry
-            .borrow()
-            .address(self.management_listen)
+        self.address()
             .ok_or(ApiError::Conflict("请先在「系统 → Gateway」填写接入地址"))
     }
 
+    async fn replace(&self, next: Entry) {
+        let previous = self.current.send_replace(next);
+        if let Some(service) = previous.gateway {
+            service.shutdown().await;
+        }
+    }
+}
+
+impl Control {
     pub async fn load_entry(&self) -> anyhow::Result<()> {
         let settings = self.db.gateway_settings().await?;
         let entry = settings
             .build()
             .map_err(|_| anyhow::anyhow!("接入设置无效，请检查数据库"))?;
-        self.entry.send_replace(entry);
+        self.gateway.current.send_replace(entry);
         Ok(())
     }
 
@@ -94,21 +124,18 @@ impl Control {
         // Serialize changes with node authentication and revocation. No client
         // receives authorization on a new Gateway from a stale cached heartbeat.
         let _guard = self.sessions.change().await;
-        let revision = self.entry.borrow().settings.revision;
+        let revision = self.gateway.current.borrow().settings.revision;
         if settings.revision != revision {
             return Err(STALE);
         }
         let mut next = settings.build()?;
-        if next.settings == self.entry.borrow().settings {
-            return Ok(next.status(self.management_listen));
+        if next.settings == self.gateway.current.borrow().settings {
+            return Ok(next.status(self.gateway.listen));
         }
         next.settings.revision = revision.checked_add(1).ok_or(ApiError::Database)?;
-        let status = next.status(self.management_listen);
+        let status = next.status(self.gateway.listen);
         self.db.save_gateway(&next.settings).await?;
-        let previous = self.entry.send_replace(next);
-        if let Some(service) = previous.gateway {
-            service.shutdown().await;
-        }
+        self.gateway.replace(next).await;
         for session in self.sessions.lock().await.values_mut() {
             session.invalidate();
         }
@@ -123,8 +150,8 @@ mod tests {
     #[tokio::test]
     async fn gateway_settings_require_valid_address_and_persist() {
         let (mut c, _, _) = crate::control::tests::fixture().await;
-        c.management_listen = "0.0.0.0:22020".parse().unwrap();
-        assert!(c.enrollment_address().is_err());
+        c.gateway.listen = "0.0.0.0:22020".parse().unwrap();
+        assert!(c.gateway.enrollment_address().is_err());
         for address in [
             "",
             "127.0.0.1:22020",
@@ -164,15 +191,15 @@ mod tests {
             c.save_entry(request).await,
             Err(ApiError::Conflict(_))
         ));
-        let original = c.gateway_service().unwrap();
-        let unchanged = c.entry.borrow().settings.clone();
+        let original = c.gateway.service().unwrap();
+        let unchanged = c.gateway.current.borrow().settings.clone();
         c.save_entry(unchanged).await.unwrap();
-        assert!(Arc::ptr_eq(&original, &c.gateway_service().unwrap()));
-        c.entry.send_replace(Entry::default());
+        assert!(Arc::ptr_eq(&original, &c.gateway.service().unwrap()));
+        c.gateway.current.send_replace(Entry::default());
         c.load_entry().await.unwrap();
-        assert_eq!(c.enrollment_address().unwrap(), "example.com:443");
+        assert_eq!(c.gateway.enrollment_address().unwrap(), "example.com:443");
         assert_eq!(
-            c.gateway_service().unwrap().address(),
+            c.gateway.service().unwrap().address(),
             "tcp://example.com:443"
         );
     }

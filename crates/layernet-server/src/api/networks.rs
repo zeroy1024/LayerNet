@@ -16,8 +16,9 @@ use axum::{
 use serde_json::{Value, json};
 
 pub(super) async fn list(State(c): State<Control>) -> ApiResult<Json<Value>> {
-    let mut inventory = json!({"networks":c.overview().await?,"management_addr":c.entry.borrow().address(c.management_listen)});
-    if let Some(service) = c.gateway_service() {
+    let mut inventory =
+        json!({"networks":c.overview().await?,"management_addr":c.gateway.address()});
+    if let Some(service) = c.gateway.service() {
         inventory["gateway"] =
             json!({"address":service.address(),"relay_data":service.relay_data()});
     }
