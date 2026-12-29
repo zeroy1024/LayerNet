@@ -70,6 +70,7 @@ main > [data-slot=tabs-content] {
 }
 [data-slot=dropdown-menu-item][data-highlighted] { background: var(--ice); color: var(--blue); }
 [data-slot=dropdown-menu-item][data-variant=destructive] { color: var(--red); }
+[data-slot=dropdown-menu-item][data-variant=destructive][data-highlighted] { background: var(--danger-bg); }
 [data-slot=dropdown-menu-item][data-disabled] { color: var(--muted); cursor: not-allowed; }
 @media (max-width: 1100px) {
   .topbar [data-slot=tabs-list] { gap: var(--s4); }

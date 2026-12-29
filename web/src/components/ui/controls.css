@@ -29,16 +29,20 @@ button:is([data-variant=secondary],[data-variant=ghost],[data-variant=outline]):
   background: var(--pressed);
 }
 :where(button):is([data-slot=button],[data-slot=tooltip-trigger])[data-variant=link] { color: var(--blue); padding: 0 var(--s1); gap: var(--s1); }
-:where(button):is([data-slot=button],[data-slot=tooltip-trigger])[data-variant=destructive] { color: var(--red); }
 :where(button):is([data-slot=button],[data-slot=tooltip-trigger])[data-size^=icon] {
   width: var(--control-height); height: var(--control-height);
-  padding: 0; color: var(--sub); flex-shrink: 0;
+  padding: 0; flex-shrink: 0;
 }
 :where(button):is([data-slot=button],[data-slot=tooltip-trigger])[data-size^=icon] svg { width: var(--icon-action); height: var(--icon-action); }
-:where(button):is([data-slot=button],[data-slot=tooltip-trigger])[data-size^=icon]:hover { color: var(--blue); background: var(--ice); }
-:where(button):is([data-slot=button],[data-slot=tooltip-trigger]).remove:hover { color: var(--red); background: var(--danger-bg); }
+:where(button[data-variant=ghost]):is([data-slot=button],[data-slot=tooltip-trigger])[data-size^=icon] { color: var(--sub); }
+:where(button[data-variant=ghost]):is([data-slot=button],[data-slot=tooltip-trigger])[data-size^=icon]:hover { color: var(--blue); background: var(--ice); }
+button[data-variant=destructive] { color: var(--red); background: var(--danger-bg); }
+button[data-variant=destructive]:hover { background: var(--danger-hover); }
+button[data-variant=destructive][data-size^=icon] { background: transparent; }
+button[data-variant=destructive][data-size^=icon]:is(:hover,:focus-visible) { background: var(--danger-bg); }
 :where(button):is([data-slot=button],[data-slot=tooltip-trigger])[data-disabled] { opacity: .55; }
 :where(button):is([data-slot=button],[data-slot=tooltip-trigger]):focus-visible, [data-slot=label]:has([type=file]:focus-visible) { outline: 2px solid var(--ring); outline-offset: 0; }
+button[data-variant=destructive]:focus-visible { outline-color: var(--red); }
 [data-slot=field] { min-width: 0; gap: var(--field-space); }
 [data-slot=field-label] {
   display: grid; width: 100%; min-width: 0;

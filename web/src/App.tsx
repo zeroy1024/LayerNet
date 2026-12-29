@@ -246,7 +246,7 @@ function Workspace() {
   const attention = alertHint && <Circle aria-hidden className="attention"/>
   const railAction = collapsed ? '展开侧栏' : '收起侧栏'
   const contentWidth = view==='connections' && (section==='topology' || section==='matrix') ? 'full'
-    : view==='network' ? 'network-settings' : view==='system' ? 'settings' : undefined
+    : view==='network' || view==='system' ? 'settings' : undefined
 
   return (
     <Tabs className="workspace" data-single-view={group.pages.length===1 || undefined} value={pageKey(page)} onValueChange={value=>{

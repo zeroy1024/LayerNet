@@ -233,7 +233,7 @@ export function CreateNode({network, rotate, onClose, onSuccess, unavailable, re
       {error && <Alert variant="destructive"><CircleAlert/><AlertDescription>{error}</AlertDescription></Alert>}
       <AlertDialogFooter>
         <AlertDialogCancel disabled={pending}>取消</AlertDialogCancel>
-        <AlertDialogAction type="button" disabled={blocked} onClick={()=>void submit(()=>api.rotate(base.network,original))}>
+        <AlertDialogAction type="button" variant={original.revoked?'default':'destructive'} disabled={blocked} onClick={()=>void submit(()=>api.rotate(base.network,original))}>
           {original.revoked ? pending?'授权中…':'确认重新授权' : pending?'轮换中…':'确认轮换'}
         </AlertDialogAction>
       </AlertDialogFooter>

@@ -93,7 +93,7 @@ export function Actions({name, edit, remove, disabled, disableRemove, children}:
       <TooltipContent>编辑</TooltipContent>
     </Tooltip>
     <Tooltip>
-      <TooltipTrigger render={<Button variant="ghost" size="icon" className="remove" disabled={disabled || disableRemove} aria-label={'删除 ' + name} onClick={remove}/>}>
+      <TooltipTrigger render={<Button variant="destructive" size="icon" disabled={disabled || disableRemove} aria-label={'删除 ' + name} onClick={remove}/>}>
         <Trash2/>
       </TooltipTrigger>
       <TooltipContent>删除</TooltipContent>

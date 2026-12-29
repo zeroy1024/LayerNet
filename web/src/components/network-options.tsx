@@ -210,7 +210,7 @@ export function NetworkDns({scope,configure}:{scope:Scope;configure?:(id?:string
             <div className="min-w-0 wrap-anywhere"><h4 className="mono font-semibold">{z.origin}</h4><p className="hint">{z.records.length} 条记录 · 默认 TTL {z.ttl===undefined?'跟随客户端':z.ttl+' 秒'}</p></div>
             <div className="flex gap-1">
               <Button variant="secondary" aria-label={'编辑区域 '+z.origin} onClick={()=>setEdit({kind:'zone',index:i,zone:z})}><Pencil/>编辑</Button>
-              <Button variant="ghost" size="icon" aria-label={'删除区域 '+z.origin} onClick={()=>setEdit({kind:'zone',index:i,zone:z,remove:true})}><Trash2/></Button>
+              <Button variant="destructive" size="icon" aria-label={'删除区域 '+z.origin} onClick={()=>setEdit({kind:'zone',index:i,zone:z,remove:true})}><Trash2/></Button>
             </div>
           </div>
           {z.records.length>0&&<div className="table-wrap">
@@ -235,7 +235,7 @@ export function NetworkDns({scope,configure}:{scope:Scope;configure?:(id?:string
         <Field><FieldLabel><span>默认 TTL（秒）</span><Input type="number" min={0} max={4294967295} placeholder="可选" value={zone.zone.ttl??''} onChange={e=>update({ttl:ttl(e.target.value)})}/></FieldLabel></Field>
         <div className="split-line"><h3>解析记录</h3><Button variant="link" type="button" onClick={()=>update({records:[...zone.zone.records,{kind:'A',name:'',value:''}]})}><Plus/>添加记录</Button></div>
         {zone.zone.records.map((r,i)=><div className="grid gap-3 border-t pt-3" key={i}>
-          <div className="split-line"><strong>记录 {i+1}</strong><Button type="button" variant="ghost" size="icon" aria-label={'删除记录 '+(i+1)} onClick={()=>update({records:zone.zone.records.filter((_,j)=>j!==i)})}><Trash2/></Button></div>
+          <div className="split-line"><strong>记录 {i+1}</strong><Button type="button" variant="destructive" size="icon" aria-label={'删除记录 '+(i+1)} onClick={()=>update({records:zone.zone.records.filter((_,j)=>j!==i)})}><Trash2/></Button></div>
           <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
             <Field><FieldLabel><span>名称</span><Input required placeholder="nas 或 @" value={r.name} onChange={e=>changeRecord(i,{name:e.target.value.trim()})}/></FieldLabel></Field>
             <Field><FieldLabel htmlFor={'record-kind-'+i}>记录类型</FieldLabel>

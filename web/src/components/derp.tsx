@@ -98,7 +98,7 @@ export function DerpPage({scope,openSecurity}:{scope:Scope;openSecurity?:()=>voi
             </Label></TableCell>
             <TableCell data-label="操作" data-kind="actions"><div className="entity-actions">
               <Button variant="ghost" size="icon" disabled={locked} aria-label={'编辑 '+entry.url} onClick={()=>setEdit({kind:'update',entry})}><Pencil/></Button>
-              <Button variant="ghost" size="icon" disabled={locked} className="remove" aria-label={'删除 '+entry.url} onClick={()=>setEdit({kind:'remove',entry})}><Trash2/></Button>
+              <Button variant="destructive" size="icon" disabled={locked} aria-label={'删除 '+entry.url} onClick={()=>setEdit({kind:'remove',entry})}><Trash2/></Button>
             </div></TableCell>
           </TableRow>)}</TableBody>
         </Table>

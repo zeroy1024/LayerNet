@@ -170,8 +170,7 @@ main {
   justify-self: center; max-width: calc(var(--body-width) + 2 * var(--gutter));
   padding: var(--section-space) calc(var(--gutter) + var(--safe-right)) calc(var(--bottom) + var(--safe-bottom) + var(--section-space)) var(--gutter);
 }
-main[data-width=network-settings] { --body-width: 60rem; }
-main[data-width=settings] { --body-width: 70rem; }
+main[data-width=settings] { --body-width: 60rem; }
 main[data-width=full] { max-width: none; }
 .heading, .feature-head {
   display: flex; align-items: center; justify-content: space-between;

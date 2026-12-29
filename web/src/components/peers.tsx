@@ -154,7 +154,7 @@ function PeerEditor({nodes,rows,change,error,busy=false,secure,focus}:PeerProps)
             onChange={e=>update(i,{...row,publicKey:e.target.value})}/>}
         </div>
         <Tooltip disabled={busy}>
-          <TooltipTrigger render={<Button type="button" variant="ghost" size="icon" disabled={busy}
+          <TooltipTrigger render={<Button type="button" variant="destructive" size="icon" disabled={busy}
             aria-label={'移除对端 '+(i+1)} onClick={()=>change(rows.filter((_,index)=>i!==index))}/>}>
             <Trash2/>
           </TooltipTrigger>

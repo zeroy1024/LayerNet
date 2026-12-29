@@ -31,7 +31,9 @@ const views = [
   ['network&section=security', /接入安全/],
   ['network&section=engine', /引擎默认/],
   ['firewall&section=check', /访问检查/],
+  ['system&section=gateway', /^Gateway$/],
   ['system&section=account', /账户与安全/],
+  ['system&section=appearance', /界面外观/],
   ['system&section=maintenance', /系统维护/],
   ['import', /导入网络|选择网络草稿/],
   ['system', /控制面|系统设置/],
@@ -368,6 +370,16 @@ async function review(page, origin, width, height, touch) {
         assert.equal(await group.getAttribute('aria-expanded'),'true')
         await layout(page)
       }
+      if (view==='system&section=gateway') {
+        const address = main.getByRole('textbox',{name:'接入地址'})
+        const original = await address.inputValue()
+        await address.fill(original==='gateway.example.test:443'?'gateway.example.test:8443':'gateway.example.test:443')
+        await button(main,'保存设置').waitFor()
+        await layout(page)
+        await activate(button(main,'取消'),touch)
+        assert.ok(await address.inputValue()===original,'取消后应恢复接入地址')
+        assert.equal(await button(main,'保存设置').count(),0)
+      }
       if (view==='system&section=maintenance') {
         await activate(button(main,/系统日志/),touch)
         await main.getByText('控制面启动',{exact:true}).waitFor()
@@ -430,7 +442,7 @@ async function review(page, origin, width, height, touch) {
     await selectTab('账户与安全')
     await main.getByText('管理员认证',{exact:true}).waitFor()
     await selectTab('界面外观')
-    await main.getByRole('combobox',{name:'外观'}).waitFor()
+    await button(main,'跟随系统').waitFor()
     await activate(button(nav,'概览'),touch)
     await page.getByRole('tab',{name:'网络概览',selected:true}).waitFor()
     await choose(page,'切换网络','管理全部网络',{touch})
@@ -447,7 +459,8 @@ async function review(page, origin, width, height, touch) {
   step = width+'px · 跟随系统外观'
   await page.goto(url('system'))
   await selectTab('界面外观')
-  await choose(page,'外观','跟随系统',{touch})
+  await activate(button(main,'跟随系统'),touch)
+  assert.equal(await button(main,'跟随系统').getAttribute('aria-pressed'),'true')
   await page.emulateMedia({colorScheme:'dark'})
   await lightButton.waitFor()
   await page.emulateMedia({colorScheme:'light'})

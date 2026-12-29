@@ -1,6 +1,3 @@
-.gateway-options {
-  padding: var(--card-inset); border-radius: var(--radius-lg); background: var(--group-fill);
-}
 .pool-usage {
   display: grid;
   gap: var(--s2);
@@ -69,12 +66,12 @@
   .advanced-section .algorithm-line [data-slot=select-trigger] { width: 100%; min-width: 0; }
   .advanced-section .advanced-input .split-line { gap: var(--s2); }
 }
-/* Network settings share the same control column. Drawers keep their compact controls. */
-main[data-width=network-settings] .feature-head { margin-bottom: var(--section-space); }
+/* Network and system settings share a control column. Drawers keep their compact controls. */
+main[data-width=settings] .feature-head { margin-bottom: var(--section-space); }
 .settings-group > .heading { margin-bottom: var(--group-space); }
-.settings-group > .heading:has(+ :is(.settings-row,.config-flags)) { margin-bottom: var(--s1); }
+.settings-group > .heading:has(+ :is(.settings-row,.settings-values,.config-flags)) { margin-bottom: var(--s1); }
 .settings-group > .heading small { margin-left: var(--s1); font-size: var(--type-label); }
-:is(.settings-group,.network-editor) + .settings-group, .network-editor + .derp {
+:is(.settings-group,.network-editor,.settings-changes) + .settings-group, .network-editor + .derp {
   margin-top: var(--section-space); padding-top: var(--section-space);
   border-top: 1px solid var(--line);
 }
@@ -91,12 +88,22 @@ main[data-width=network-settings] .feature-head { margin-bottom: var(--section-s
   padding-bottom: 0; border-bottom: none;
 }
 .settings-row > [data-slot=input], .network-editor .advanced-input > [data-slot=input] { max-width: 26rem; }
-.settings-row > [type=number], .network-editor .advanced-input > [type=number],
+.settings-row > [type=number], .settings-row > [data-slot=select-trigger], .network-editor .advanced-input > [type=number],
 .network-editor .config-flags [data-slot=select-trigger] { width: min(100%,14rem); }
 :is(.settings-row,.network-editor .advanced-input) > :is([data-slot=field-description],[data-slot=field-error]) {
   grid-column: 2; margin-block: 0;
 }
 .settings-row .hint { margin-top: var(--s1); }
+.settings-row > :is(.hint,.notice) { grid-column: 2; margin: 0; }
+.settings-values dd { text-align: left; overflow-wrap: anywhere; }
+.appearance-modes button svg { width: var(--icon-sm); height: var(--icon-sm); }
+.maintenance-page { display: flex; flex-direction: column; }
+/* Keep the policy actions after the fields in tab order and pinned below the snapshot list. */
+.maintenance-page > .settings-changes { order: 1; }
+.maintenance-log [data-slot=collapsible-trigger] { color: var(--ink); }
+.maintenance-log [data-slot=collapsible-trigger]:hover { color: var(--blue); }
+.maintenance-log dt { min-width: 0; flex-shrink: 1; overflow-wrap: anywhere; }
+.maintenance-log dd { flex-shrink: 0; font-size: var(--type-label); }
 .settings-row .split-line { gap: var(--s1) var(--s3); }
 .settings-group > .config-flags:has(+ .settings-row) {
   padding-bottom: var(--s3); border-bottom: 1px solid var(--faint);
@@ -126,6 +133,17 @@ main[data-width=network-settings] .feature-head { margin-bottom: var(--section-s
 .network-editor:has(~ .settings-changes) [data-slot=field] { scroll-margin-bottom: var(--s24); }
 @media (max-width: 640px) {
   .settings-group .settings-row, .network-editor .advanced-input { grid-template-columns: minmax(0,1fr); }
+  .settings-group .settings-compact, .settings-values .settings-row {
+    grid-template-columns: minmax(0,1fr) auto; gap: var(--s2) var(--s3);
+  }
+  .settings-values .settings-row { grid-template-columns: auto minmax(0,1fr); }
+  .settings-values dd { text-align: right; }
+  .settings-compact > [data-slot=select-trigger] { width: 8.5rem; }
+  .settings-row > :is(.hint,.notice) { grid-column: 1 / -1; }
+  .appearance-modes.select-group { width: 100%; }
+  .appearance-modes.select-group button { flex: 1 1 auto; gap: var(--s1); padding-inline: var(--s1); }
+  .maintenance-log dl > div { display: grid; grid-template-columns: minmax(0,1fr); gap: var(--s1); }
+  .maintenance-log dd { text-align: left; }
   :is(.settings-row,.network-editor .advanced-input) > :is([data-slot=field-description],[data-slot=field-error]) { grid-column: 1; }
   .settings-row > [data-slot=input], .network-editor .advanced-input > [data-slot=input] { width: 100%; max-width: none; }
   .network-editor .config-flags .setting-line { grid-template-columns: minmax(0,1fr) auto; gap: var(--s2); }

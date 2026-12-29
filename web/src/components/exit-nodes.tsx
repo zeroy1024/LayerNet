@@ -76,7 +76,7 @@ function ExitProviders({scope}:Props) {
             <TableCell data-label="操作" data-kind="actions"><div className="entity-actions">
               {custom && defaultOn && <Button variant="link" aria-label={'恢复 '+node.name+' 的出口继承'}
                 onClick={()=>setEditor({kind:'inherit',node})}><RotateCcw/>恢复继承</Button>}
-              <Button variant="ghost" aria-label={'停用 '+node.name+' 出口'} onClick={()=>setEditor({kind:'stop',node})}>
+              <Button variant="destructive" aria-label={'停用 '+node.name+' 出口'} onClick={()=>setEditor({kind:'stop',node})}>
                 <Power/>停用
               </Button>
             </div></TableCell>
@@ -125,7 +125,7 @@ function ProviderEditor({scope,editor,candidates,onClose}:Props & {
   const detail = hasReferences && <p className="notice">影响 {impacted.length} 台使用节点{impacted.length?' · '+impacted.map(n=>n.name).join('、'):''}
     {exitOrder(policy).some(ip=>stoppedIps.has(ip)) && '，含网络默认出口列表'}。</p>
   return <Publish title={title} scope={scope} description={description+' '+action+warning}
-    reviewDetails={detail} disabled={!changed} draft={draft} danger={!willProvide && hasReferences} onClose={onClose}>
+    reviewDetails={detail} disabled={!changed} draft={draft} danger={editor.kind==='stop' || (!willProvide && hasReferences)} onClose={onClose}>
     {isDefault ? <>
       <Label className="split-line">默认允许节点提供出口<Switch checked={enabled} onCheckedChange={setEnabled}/></Label>
       <p className="hint">影响新节点和继承此设置的节点。其他节点仍需单独选择使用哪些出口。</p>
@@ -276,7 +276,7 @@ function ConsumerEditor({scope,node,onClose}:Props & {node?:NetworkNode;onClose:
                 aria-label={'上移 '+label} onClick={()=>move(index,-1)}><ArrowUp/></Button>
               <Button type="button" variant="ghost" size="icon" disabled={index===order.length-1}
                 aria-label={'下移 '+label} onClick={()=>move(index,1)}><ArrowDown/></Button>
-              <Button type="button" variant="ghost" size="icon" className="remove"
+              <Button type="button" variant="destructive" size="icon"
                 aria-label={'移除 '+label} onClick={()=>setOrder(order.filter(v=>v!==ip))}><X/></Button>
             </div>
           </li>

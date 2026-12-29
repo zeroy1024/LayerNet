@@ -1,7 +1,8 @@
 import {useRef, type ReactNode} from 'react'
 import {Circle, RotateCcw, Search, X} from 'lucide-react'
-import {Button, HelpTip, InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput} from '@/components/ui'
+import {Button, FieldLabel, HelpLabel, HelpTip, InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, Label, Switch} from '@/components/ui'
 import {preventRepeat} from '@/lib/use-review-step'
+import './settings.css'
 
 export function SettingsGroup({title, count, help, actions, children}:{
   title:string
@@ -20,6 +21,27 @@ export function SettingsGroup({title, count, help, actions, children}:{
     </div>
     {children}
   </section>
+}
+
+export function SettingsSwitch({id, label, help, checked, disabled, onChange, children}:{
+  id:string
+  label:string
+  help?:string
+  checked:boolean
+  disabled:boolean
+  onChange:(checked:boolean)=>void
+  children?:ReactNode
+}) {
+  return <div className="settings-row settings-compact">
+    {help ? <HelpLabel htmlFor={id} label={label} descriptionId={id+'-help'} help={help}/>
+      : <FieldLabel htmlFor={id}>{label}</FieldLabel>}
+    <Label className="status justify-self-start">
+      <Switch id={id} aria-label={label} aria-describedby={help?id+'-help':undefined}
+        checked={checked} disabled={disabled} onCheckedChange={onChange}/>
+      {checked?'已开启':'已关闭'}
+    </Label>
+    {children}
+  </div>
 }
 
 export function SettingsSearch({label, placeholder, value, onChange}:{
@@ -42,6 +64,35 @@ export function SettingsSearch({label, placeholder, value, onChange}:{
   </InputGroup>
 }
 
+function SettingsBar({message, invalid, children}:{message:ReactNode;invalid:boolean;children:ReactNode}) {
+  return <div className="floating-bar settings-changes" onKeyDownCapture={preventRepeat}>
+    <span className="floating-bar-status" role="status">
+      <Circle aria-hidden className={'dot '+(invalid?'red':'blue')}/>
+      {message}
+    </span>
+    <div className="flex flex-wrap items-center gap-2 shrink-0">{children}</div>
+  </div>
+}
+
+export function SettingsSaveBar({summary, action, saving, reload, disabled, reset, save}:{
+  summary:string
+  action:string
+  saving:boolean
+  reload?:string
+  disabled?:boolean
+  reset:()=>void
+  save?:()=>void
+}) {
+  return <SettingsBar invalid={!!reload||!!disabled} message={
+    <span className="settings-change-summary">{reload?'配置已更新，请载入最新版本':summary}</span>
+  }>
+    <Button type="button" variant="ghost" disabled={saving} onClick={reset}><RotateCcw/>{reload||'取消'}</Button>
+    <Button type={save?'button':'submit'} disabled={saving||!!reload||disabled} onClick={save}>
+      {saving?'正在保存…':action}
+    </Button>
+  </SettingsBar>
+}
+
 export function SettingsChanges({formId, changes, error, canReview, reset}:{
   formId:string
   changes:string[]
@@ -50,16 +101,10 @@ export function SettingsChanges({formId, changes, error, canReview, reset}:{
   reset:()=>void
 }) {
   if (!changes.length && !error) return null
-  return <div className="floating-bar settings-changes" onKeyDownCapture={preventRepeat}>
-    <span className="floating-bar-status" role="status">
-      <Circle aria-hidden className={'dot '+(error?'red':'blue')}/>
-      {error || <span className="settings-change-summary">
-        <strong>{changes.length}</strong> 项未发布<span>修改：{changes.slice(0,2).join('；')}{changes.length>2?' 等':''}</span>
-      </span>}
-    </span>
-    <div className="flex flex-wrap items-center gap-2 shrink-0">
-      <Button type="button" variant="ghost" onClick={reset}><RotateCcw/>放弃更改</Button>
-      <Button type="submit" form={formId} disabled={!canReview}>{changes.length?'预览变更（'+changes.length+'）':'预览变更'}</Button>
-    </div>
-  </div>
+  return <SettingsBar invalid={!!error} message={error || <span className="settings-change-summary">
+    <strong>{changes.length}</strong> 项未发布<span>修改：{changes.slice(0,2).join('；')}{changes.length>2?' 等':''}</span>
+  </span>}>
+    <Button type="button" variant="ghost" onClick={reset}><RotateCcw/>放弃更改</Button>
+    <Button type="submit" form={formId} disabled={!canReview}>{changes.length?'预览变更（'+changes.length+'）':'预览变更'}</Button>
+  </SettingsBar>
 }

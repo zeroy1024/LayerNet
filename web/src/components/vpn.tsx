@@ -70,7 +70,7 @@ export function Vpn({scope,selected,networkId,section,openNetwork,openNode,openP
             {group.enabled?'启用':'停用'}
           </Label>
           <Button variant="secondary" onClick={()=>setEditingNetwork(true)}><Pencil/>编辑 VPN 网络</Button>
-          <Button variant="ghost" className="remove" onClick={()=>changeNetwork(true)}><Trash2/>删除 VPN 网络</Button>
+          <Button variant="destructive" onClick={()=>changeNetwork(true)}><Trash2/>删除 VPN 网络</Button>
         </div>
       </>}
       {direct && <Button variant="link" onClick={()=>openNode(direct.node_id)}>节点详情<ChevronRight/></Button>}

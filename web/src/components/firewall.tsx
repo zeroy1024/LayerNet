@@ -2,7 +2,7 @@ import {useId, useRef, useState, type FormEvent} from 'react'
 import {addressNumber} from '@/lib/network-fields'
 import {
   addressListError, addressLookup, allowsPorts, hiddenBy, objectIdOf, objectRef,
-  parseAddresses, portsError, protocolLabel, protocolsError, resolveObjects,
+  parseAddresses, portsError, PROTOCOL_LABELS, protocolLabel, protocolsError, resolveObjects,
   ruleProtocols, sortProtocols, transport, uncoveredEntrances,
 } from '@/lib/firewall'
 import {preventRepeat} from '@/lib/use-review-step'
@@ -10,7 +10,7 @@ import {DndContext, closestCenter, KeyboardSensor, PointerSensor, useDndContext,
 import {SortableContext, arrayMove, useSortable, sortableKeyboardCoordinates, verticalListSortingStrategy} from '@dnd-kit/sortable'
 import {CSS} from '@dnd-kit/utilities'
 import {
-  Check, Circle, CircleAlert, ChevronDown, ChevronRight, ChevronUp, GripVertical, ListChecks, Plus, RotateCcw, Search, ShieldCheck, X,
+  Circle, CircleAlert, ChevronDown, ChevronRight, ChevronUp, GripVertical, ListChecks, Plus, RotateCcw, Search, ShieldCheck, X,
 } from 'lucide-react'
 import {message} from '../api'
 import {policyApi, type Action, type AddressObject, type Decision, type Protocol, type Rule, type TestFlow} from '../policy'
@@ -23,7 +23,7 @@ import {
   Combobox, ComboboxInput, ComboboxContent, ComboboxEmpty, ComboboxList, ComboboxItem, ComboboxTrigger, ComboboxValue,
   Collapsible, CollapsibleContent, CollapsibleTrigger,
   Switch, Table, TableHeader, TableHead, TableBody, TableRow, TableCell,
-  ToggleGroup, ToggleGroupItem, Tooltip, HintTrigger, TooltipContent, TooltipTrigger,
+  Tooltip, HintTrigger, TooltipContent, TooltipTrigger,
 } from '@/components/ui'
 import '../resources.css'
 
@@ -162,7 +162,7 @@ function RuleEndpointField({label, objectIds, text, objects, lookup, changeObjec
     {objectIds.length > 0 && <div className="acl-chips">
       {objectIds.map(oid => <Badge key={oid} variant="secondary" className="acl-chip">
         <span>{byId.get(oid)?.name ?? '未知对象'}</span>
-        <Button type="button" variant="ghost" size="icon-xs" aria-label={'移除对象 ' + (byId.get(oid)?.name ?? oid)}
+        <Button type="button" variant="destructive" size="icon-xs" aria-label={'移除对象 ' + (byId.get(oid)?.name ?? oid)}
           onClick={() => changeObjects(objectIds.filter(x => x !== oid))}>
           <X/>
         </Button>
@@ -454,16 +454,14 @@ export function Firewall({scope, section, openSection}: {scope: Scope; section: 
       onPublished: () => setDraft(null),
     })
   }
-  function updateProtocols(next: string[]) {
+  function updateProtocols(next: Protocol[]) {
     if (!editor || !next.length) return
     const addedAny = next.includes('any') && !editor.protocols.includes('any')
-    const chosen = (addedAny ? ['any'] : next.filter(p => p !== 'any')) as Protocol[]
-    if (!chosen.length) return
-    const sorted = sortProtocols(chosen)
+    const protocols: Protocol[] = addedAny ? ['any'] : next.filter(p => p !== 'any')
     setEditor({
       ...editor,
-      protocols: sorted,
-      ...(allowsPorts(sorted) ? {} : {source_ports: '', ports: ''}),
+      protocols,
+      ...(allowsPorts(protocols) ? {} : {source_ports: '', ports: ''}),
     })
   }
   const candidate: Rule | undefined = editor && {
@@ -600,17 +598,17 @@ export function Firewall({scope, section, openSection}: {scope: Scope; section: 
       <div className="acl-endpoint">
         <Field data-invalid={!!protoError}>
           <HelpLabel htmlFor="rule-protocol" label="协议" descriptionId={protocolHelpId}
-            help="可多选 TCP、UDP、ICMP，或单独选择任意协议。仅在全选 TCP / UDP 时可指定端口。"/>
-          <ToggleGroup id="rule-protocol" multiple spacing={1} className="acl-protocols"
-            aria-label="协议" aria-invalid={!!protoError}
-            aria-describedby={protoError ? protocolHelpId + ' rule-protocol-error' : protocolHelpId}
-            value={editor.protocols}
-            onValueChange={updateProtocols}>
-            <ToggleGroupItem value="any"><Check aria-hidden/>任意</ToggleGroupItem>
-            <ToggleGroupItem value="tcp"><Check aria-hidden/>TCP</ToggleGroupItem>
-            <ToggleGroupItem value="udp"><Check aria-hidden/>UDP</ToggleGroupItem>
-            <ToggleGroupItem value="icmp"><Check aria-hidden/>ICMP</ToggleGroupItem>
-          </ToggleGroup>
+            help="可多选，匹配其中任一协议即可。「任意」与其他协议互斥。选中「任意」或 ICMP 会清空源端口和目标端口。"/>
+          <Select<Protocol, true> multiple items={PROTOCOL_LABELS} value={editor.protocols} onValueChange={updateProtocols}>
+            <SelectTrigger id="rule-protocol" aria-invalid={!!protoError}
+              aria-describedby={protoError ? protocolHelpId + ' rule-protocol-error' : protocolHelpId}>
+              <SelectValue>{protocolLabel(editor.protocols)}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {Object.entries(PROTOCOL_LABELS).map(([value, label]) =>
+                <SelectItem key={value} value={value}>{label}</SelectItem>)}
+            </SelectContent>
+          </Select>
           {protoError && <FieldError id="rule-protocol-error">{protoError}</FieldError>}
         </Field>
         <Field><FieldLabel htmlFor="rule-action">动作</FieldLabel>

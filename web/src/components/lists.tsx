@@ -243,7 +243,7 @@ function MemberMenu({node,rotate,revoke,remove}:MenuProps) {
       <Ellipsis/>
     </DropdownMenuTrigger>
     <DropdownMenuContent align="end" className="resource-actions">
-      <DropdownMenuItem disabled={node.online} aria-label={rotateLabel+' '+node.name}
+      <DropdownMenuItem variant={node.revoked?'default':'destructive'} disabled={node.online} aria-label={rotateLabel+' '+node.name}
         aria-describedby={node.online?'offline-'+node.id:undefined}
         onClick={()=>{action.current='rotate'}}><KeyRound/>{rotateLabel}</DropdownMenuItem>
       {revoke && !node.revoked && <DropdownMenuItem variant="destructive" aria-label={'撤销授权 '+node.name}
@@ -321,7 +321,7 @@ function MemberRow({network, node, info, direct, open, openResource, rotate, rev
           </TooltipTrigger>
           <TooltipContent>节点配置</TooltipContent>
         </Tooltip>
-        {waitingView && <Button variant="secondary" disabled={node.online} aria-label={'轮换凭据 '+node.name}
+        {waitingView && <Button variant="destructive" disabled={node.online} aria-label={'轮换凭据 '+node.name}
           onClick={()=>rotate(node)}><KeyRound/>轮换凭据</Button>}
         <MemberMenu node={node} rotate={rotate} revoke={revoke} remove={remove}/>
       </div>

@@ -26,7 +26,6 @@ import { policyApi, type Policy } from '../policy'
 import { useOverlay } from '@/lib/use-overlay'
 import { preventRepeat, useReviewStep } from '@/lib/use-review-step'
 import { SettingsChanges, SettingsGroup, SettingsSearch } from './settings-controls'
-import './settings.css'
 
 const ipNumber = (value:string) => addressNumber(value) ?? NaN
 

@@ -18,7 +18,7 @@ import {
   Alert, Badge, Button, Checkbox, Collapsible, CollapsibleTrigger, CollapsibleContent, Dialog,
   DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, Empty, EmptyHeader,
   EmptyTitle, EmptyMedia, Field, FieldLabel, Input, Label, Sheet, SheetContent, SheetHeader,
-  SheetTitle, SheetDescription, SheetFooter, Select, SelectTrigger, SelectValue, SelectContent, SelectItem,
+  SheetTitle, SheetDescription, SheetFooter,
   Table, TableHeader,
   TableHead, TableBody, TableRow, TableCell, AlertDescription, Textarea,
   ToggleGroup, ToggleGroupItem,
@@ -774,27 +774,30 @@ function EnrollmentList({entries}:{entries:Enrollment[]}){
   })
 }
 
-const appearances: {value:Theme; label:string}[] = [
-  {value:'system',label:'跟随系统'}, {value:'light',label:'浅色'}, {value:'dark',label:'深色'},
-]
+const appearances = [
+  {value:'system',label:'跟随系统',icon:Monitor},
+  {value:'light',label:'浅色',icon:Sun},
+  {value:'dark',label:'深色',icon:Moon},
+] as const
 
 function Appearance(){
   const {theme,dark}=useTheme()
-  const Icon=theme==='system'?Monitor:dark?Moon:Sun
   return <section className="block-section">
     <Header title="界面外观" help="偏好保存在当前浏览器中，同步到其他已打开的 LayerNet 页面。"/>
-    <Field className="max-w-sm">
-      <div className="split-line">
-        <FieldLabel htmlFor="appearance">外观</FieldLabel>
-        <span className="status subtle"><Icon className="size-4"/>当前为{dark?'深色':'浅色'}</span>
+    <div className="settings-group">
+      <div className="settings-row">
+        <span id="appearance">颜色主题</span>
+        <div className="split-line">
+          <ToggleGroup className="select-group appearance-modes" aria-labelledby="appearance" value={[theme]} spacing={1}
+            onValueChange={([next])=>{if(next)setTheme(next as Theme)}}>
+            {appearances.map(({value,label,icon:Icon})=><ToggleGroupItem key={value} value={value}>
+              <Icon aria-hidden/>{label}
+            </ToggleGroupItem>)}
+          </ToggleGroup>
+          {theme==='system' && <span role="status" className="subtle">当前为{dark?'深色':'浅色'}</span>}
+        </div>
       </div>
-      <Select<Theme> items={appearances} value={theme} onValueChange={value=>{if(value)setTheme(value)}}>
-        <SelectTrigger id="appearance"><SelectValue/></SelectTrigger>
-        <SelectContent>
-          {appearances.map(({value,label})=><SelectItem key={value} value={value}>{label}</SelectItem>)}
-        </SelectContent>
-      </Select>
-    </Field>
+    </div>
   </section>
 }
 

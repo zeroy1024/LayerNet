@@ -177,7 +177,7 @@ export function VpnGateways({scope, openNetwork, openNode, openPortal}:{
                   <TooltipContent>编辑网关</TooltipContent>
                 </Tooltip>
                 <Tooltip>
-                  <TooltipTrigger render={<Button variant="ghost" size="icon" className="remove"
+                  <TooltipTrigger render={<Button variant="destructive" size="icon"
                     disabled={!!scope.unavailable || !!linked.length} aria-label={'删除网关 '+name}
                     onClick={()=>setAction({kind:'remove', portal:p, value:p})}/>}>
                     <Trash2/>

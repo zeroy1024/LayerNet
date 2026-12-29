@@ -5,6 +5,7 @@ import {message, request, serverNowSec, type Coordinator} from '../api'
 import {bytes,rate} from '../lib/traffic'
 import {useOverlay} from '../lib/use-overlay'
 import {Header} from './publish'
+import {SettingsGroup} from './settings-controls'
 import {ScrollPanel, Alert, AlertDescription, Button, Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, HelpTip, ToggleGroup, ToggleGroupItem} from '@/components/ui'
 import './controller.css'
 
@@ -95,12 +96,10 @@ function Trends({r}:{r?:Runtime}){
     {key:'rss',name:'常驻内存',value:size(r?.rss_bytes),help:'LayerNet 进程当前占用的物理内存。'},
     {key:'p95',name:'API 延迟 P95',value:ms(r?.http_p95_ms),help:'近一分钟内 95% 的请求返回响应头所需的时间上界，按区间估算。'},
   ] as const
-  return <section className="control-trends">
-    <div className="split-line"><h3>运行监控</h3>
-      <ToggleGroup className="select-group" aria-label="监控时段" value={[range]} spacing={1} onValueChange={([v])=>{if(v)setRange(v)}}>
-        <ToggleGroupItem value="1h">近 1 小时</ToggleGroupItem><ToggleGroupItem value="24h">24 小时</ToggleGroupItem>
-      </ToggleGroup>
-    </div>
+  return <SettingsGroup title="运行监控" actions={
+    <ToggleGroup className="select-group" aria-label="监控时段" value={[range]} spacing={1} onValueChange={([v])=>{if(v)setRange(v)}}>
+      <ToggleGroupItem value="1h">近 1 小时</ToggleGroupItem><ToggleGroupItem value="24h">24 小时</ToggleGroupItem>
+    </ToggleGroup>}>
     <div className="control-series">{metrics.map(m=><div key={m.key}>
       <div className="help-caption">{m.name}<HelpTip label={m.name}>{m.help}</HelpTip></div>
       <strong>{m.value}</strong>
@@ -111,14 +110,14 @@ function Trends({r}:{r?:Runtime}){
       </Suspense>
     </div>)}</div>
     {query.error&&<p className="notice" role="alert">{message(query.error)} <Button variant="link" onClick={()=>void query.refetch()}>重试</Button></p>}
-  </section>
+  </SettingsGroup>
 }
 
 type Row=[string,string|number|null|undefined]
 function Group({name,items,help}:{name:string;items:Row[];help?:string}){
-  return <section><div className="help-caption"><h3>{name}</h3>{help&&<HelpTip label={name}>{help}</HelpTip>}</div>
+  return <SettingsGroup title={name} help={help}>
     <dl>{items.map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v??'—'}</dd></div>)}</dl>
-  </section>
+  </SettingsGroup>
 }
 
 export function ControllerStatus({coordinator,events}:{coordinator?:Coordinator;events?:()=>void}){
@@ -176,10 +175,9 @@ export function ControllerStatus({coordinator,events}:{coordinator?:Coordinator;
           ['状态查询耗时',ms(r?.probe_ms)],['历史清理',r?.cleanup_ok==null?'—':r.cleanup_ok?'正常':'失败'],['最近备份',r?.backup_at?stamp(r.backup_at):'—'],['备份失败',info.sqlite?count('backup_failures'):'—'],
         ]}/>
       </div>
-      <div className="control-issues">
-        <div className="split-line"><h3>近期系统事件</h3>{events&&<Button variant="link" onClick={events}>查看全部<ChevronRight/></Button>}</div>
+      <SettingsGroup title="近期系统事件" actions={events&&<Button variant="link" onClick={events}>查看全部<ChevronRight/></Button>}>
         <Incidents recent={!!events}/>
-      </div>
+      </SettingsGroup>
       <div className="control-grid">
         <Group name="版本与入口" help="HTTP 仅监听本机。ET 通告地址用于签发节点管理地址，可能与本机 TCP 监听地址不同。" items={[
           ['兼容客户端','EasyTier '+info.et],['ET 接入地址',info.management_addr??'未配置'],

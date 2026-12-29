@@ -231,7 +231,7 @@ export function NodeDetail({coordinator,network,node,showDetail,open,openResourc
       </span>
       <div className="flex flex-wrap items-center gap-2 shrink-0">
         {canActivate && <Button variant="destructive" onClick={()=>setActivating(true)}>确认接管并开启同步</Button>}
-        {!node.online && <Button variant="secondary" onClick={()=>rotate(node)}><KeyRound/>轮换凭据</Button>}
+        {!node.online && <Button variant="destructive" onClick={()=>rotate(node)}><KeyRound/>轮换凭据</Button>}
       </div>
     </div>}
     {node.error && <Alert variant="destructive"><CircleAlert/><AlertDescription className="node-alert-row">

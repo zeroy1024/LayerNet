@@ -219,6 +219,14 @@ export async function vpnNetworks(context,origin,shots) {
     await save()
     const row=table('VPN 设备').getByRole('row').filter({hasText:'手机'})
     await expect(row).toContainText('10.42.0.0/24')
+    const removeNetwork=button('删除 VPN 网络')
+    await expect(removeNetwork).toHaveAttribute('data-variant','destructive')
+    const dangerColor=await removeNetwork.evaluate(el=>getComputedStyle(el).color)
+    const removeDevice=button('删除 手机',row)
+    await expect(removeDevice).toHaveCSS('color',dangerColor)
+    await removeDevice.hover()
+    await expect(removeDevice).toHaveCSS('color',dangerColor)
+    await expect(button('编辑 手机',row)).not.toHaveCSS('color',dangerColor)
     const saved=policy.vpn_networks[0].clients[0]
     assert.equal(saved.portal_id,gateways[0].id)
     await button('编辑 VPN 网络').click()
@@ -292,7 +300,11 @@ export async function vpnNetworks(context,origin,shots) {
     await detail(home)
     // Only the first network has a device on this shared gateway.
     const unchanged=policy.vpn_networks[0]
-    await button('解除关联 '+nodes[1].name).click()
+    const detach=button('解除关联 '+nodes[1].name)
+    await expect(detach).toHaveCSS('color',dangerColor)
+    await detach.click()
+    await expect(button('确认发布',dialog)).toHaveCSS('color',dangerColor)
+    await expect(button('取消',dialog)).not.toHaveCSS('color',dangerColor)
     await confirm()
     assert.deepEqual(policy.vpn_networks,[unchanged,home])
     assert.deepEqual(policy.vpn,gateways)
@@ -364,17 +376,20 @@ export async function vpnNetworks(context,origin,shots) {
     await expect(dialog.locator('dl div').filter({hasText:'VPN 设备'})).toContainText('2 / 2 启用')
     assert.deepEqual(imported.policy.vpn_networks,policy.vpn_networks)
     assert.deepEqual(imported.policy.firewall,policy.firewall)
-    // The smallest desktop layout must fit both a long client name and a
-    // long selected gateway. Disabling a device does not release its binding.
+    // Check both desktop table densities with long names and a visible delete action.
+    // Disabling a device does not release its binding.
     await page.goto('about:blank')
     const longName='OfficeLaptop'.repeat(4)
     Object.assign(policy.vpn_networks[0].clients[0],{name:longName,enabled:false})
     policy.vpn[1].name='HongKong-Gateway-'.repeat(2)
     net.revision++
-    await page.setViewportSize({width:961,height:740})
     await go('vpn&vpn_network='+travel.id)
     await expect(button(longName)).toBeVisible()
-    await detail(travel)
+    for (const width of [961,1201]) {
+      await page.setViewportSize({width,height:740})
+      await detail(travel)
+      await expect(button('删除 '+longName)).toBeInViewport({ratio:1})
+    }
     await expect(button('配置文件')).toBeDisabled()
     await expect(button('解除关联 '+nodes[1].name)).toBeDisabled()
     assert.deepEqual(errors,[])

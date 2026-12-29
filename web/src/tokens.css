@@ -222,6 +222,7 @@
   --popover-foreground: var(--ink);
   --warning-bg: var(--ln-orange-3);
   --danger-bg: var(--ln-red-3);
+  --danger-hover: var(--ln-red-4);
   --success-bg: var(--ln-green-3);
   --group-fill: color-mix(in srgb,var(--field) 55%,var(--surface));
   --action-fill: var(--ln-arcoblue-4);
@@ -237,6 +238,7 @@
 :root.dark {
   --warning-bg: var(--ln-orange-4);
   --danger-bg: var(--ln-red-4);
+  --danger-hover: var(--ln-red-5);
   --success-bg: var(--ln-green-4);
   --action-fill: var(--ln-arcoblue-5);
   --field-accent-hover: var(--ln-arcoblue-5);

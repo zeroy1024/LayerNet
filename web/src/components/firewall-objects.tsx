@@ -256,7 +256,7 @@ export function FirewallObjects({scope, openSection}: {scope: Scope; openSection
         {editor.children.length > 0 && <div className="acl-chips">
           {editor.children.map(id => <Badge key={id} variant="secondary" className="acl-chip">
             <span>{byId.get(id)?.name ?? '未知对象'}</span>
-            <Button type="button" variant="ghost" size="icon-xs" aria-label={'移除子对象 ' + (byId.get(id)?.name ?? id)}
+            <Button type="button" variant="destructive" size="icon-xs" aria-label={'移除子对象 ' + (byId.get(id)?.name ?? id)}
               onClick={() => setEditor({...editor, children: editor.children.filter(c => c !== id)})}>
               <X/>
             </Button>

@@ -62,6 +62,7 @@ export function VpnNodes({scope, group, openGateways}:Props) {
     const next = {...group, portal_ids:group.portal_ids.filter(id=>id!==portal.id)}
     setAction({
       title:'解除关联',
+      danger:true,
       description:'从 '+vpnNetworkLabel(group)+' 解除接入网关 '+portalLabel(network, portal)+'。网关配置、其他 VPN 网络关联保持不变。',
       draft:{...policy, vpn_networks:upsert(policy.vpn_networks??[], next)},
     })
@@ -107,7 +108,7 @@ export function VpnNodes({scope, group, openGateways}:Props) {
             <TableCell data-label="操作" data-kind="actions">
               <div className="entity-actions">
                 <Button variant="link" aria-label={'管理网关 '+name} onClick={()=>openGateways(p.id)}><Settings2/>管理网关</Button>
-                <Button variant="ghost" aria-label={'解除关联 '+name} disabled={!!count} onClick={()=>detach(p)}><Unlink/>解除关联</Button>
+                <Button variant="destructive" aria-label={'解除关联 '+name} disabled={!!count} onClick={()=>detach(p)}><Unlink/>解除关联</Button>
               </div>
               {!!count && <small className="micro">请先转移或移除本网络的设备</small>}
             </TableCell>
