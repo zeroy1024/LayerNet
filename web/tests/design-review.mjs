@@ -374,21 +374,18 @@ async function review(page, origin, width, height, touch) {
         const address = main.getByRole('textbox',{name:'接入地址'})
         const original = await address.inputValue()
         await address.fill(original==='gateway.example.test:443'?'gateway.example.test:8443':'gateway.example.test:443')
-        await button(main,'保存设置').waitFor()
+        await button(main,/^(保存设置|预览变更)$/).waitFor()
         await layout(page)
         await activate(button(main,'取消'),touch)
         assert.ok(await address.inputValue()===original,'取消后应恢复接入地址')
-        assert.equal(await button(main,'保存设置').count(),0)
+        assert.equal(await button(main,/^(保存设置|预览变更)$/).count(),0)
       }
       if (view==='system&section=maintenance') {
         await activate(button(main,/系统日志/),touch)
         await main.getByText('控制面启动',{exact:true}).waitFor()
         await layout(page)
-        await activate(button(main,'创建备份'),touch)
-        await page.getByRole('alertdialog').waitFor()
-        await layout(page,true)
-        await activate(button(page.getByRole('alertdialog'),'取消'),touch)
-        await page.getByRole('alertdialog').waitFor({state:'hidden'})
+        // Creation now writes immediately. This preview must remain read-only.
+        assert.ok(await button(main,'创建备份').isEnabled())
       }
       if (view==='activity') {
         await activate(button(main,/异常告警/),touch)

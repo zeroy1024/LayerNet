@@ -1,3 +1,4 @@
+import {ReviewChanges} from './review'
 import {useId, useState} from 'react'
 import {ChevronRight, RotateCcw} from 'lucide-react'
 import type {NetworkNode} from '../api'
@@ -72,13 +73,12 @@ export function BatchConfig({scope, nodes, onClose, onPublished}:{
     ...activeCore.map(o => o.name + ' → ' + describeChoice(core[o.id]!)),
     ...activeAdv.map(o => o.name + ' → ' + describeChoice(adv[o.id]!)),
   ]
-  const description = '目标节点（' + nodes.length + ' 台）：' + nodes.map(n => n.name).join('、') +
-    (summaryParts.length ? '。变更：' + summaryParts.join('；') : '')
-
   const port = scope.policy.listen_port ?? 11010
 
   return <Publish scope={scope} title={'批量修改节点配置（' + nodes.length + ' 台）'}
-    description={description} draft={draft} resetMtu={resetMtu.length ? resetMtu : undefined} disabled={!changed}
+    description="" facts={[['目标节点',nodes.map(n=>n.name).join('、')]]}
+    reviewDetails={<ReviewChanges changes={summaryParts}/>}
+    draft={draft} resetMtu={resetMtu.length ? resetMtu : undefined} disabled={!changed}
     onClose={onClose} onPublished={onPublished}>
     <div className="split-line wrap">
       <p className="hint min-w-0">已选：{nodes.slice(0,5).map(n=>n.name).join('、')}{nodes.length>5?' 等 '+nodes.length+' 台节点':''}</p>

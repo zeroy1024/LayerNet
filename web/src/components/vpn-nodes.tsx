@@ -1,5 +1,6 @@
+import {TableAction} from '@/components/table-action'
 import {useId, useState} from 'react'
-import {ChevronRight, Link2, Server, Settings2, Unlink} from 'lucide-react'
+import {ChevronRight, Link2, Server, Settings2} from 'lucide-react'
 import type {Portal, VpnNetwork} from '../policy'
 import {portalLimit, portalLoads, vpnBindings, vpnNetworkLabel} from '@/lib/vpn'
 import {
@@ -27,10 +28,9 @@ function AttachGateway({scope, group, available, close}:{
   const draft = chosen
     ? {...policy, vpn_networks:upsert(policy.vpn_networks??[], {...group, portal_ids:[...group.portal_ids, chosen.id]})}
     : policy
-  const summary = chosen
-    ? [vpnNetworkLabel(group), '关联接入网关 ' + portalLabel(network, chosen), 'UDP ' + chosen.listen_port, chosen.endpoint].filter(Boolean).join(' · ')
-    : ''
-  return <Publish scope={scope} title="关联接入网关" description={summary} draft={draft} fast
+  return <Publish scope={scope} title="关联接入网关" description="" draft={draft} direct
+    facts={chosen && [['VPN 网络',vpnNetworkLabel(group)],['接入网关',portalLabel(network,chosen)],
+      ['监听端口','UDP '+chosen.listen_port],['外部地址',chosen.endpoint || '未指定']]}
     disabled={!chosen} onClose={close}>
     <p className="hint">{vpnNetworkLabel(group)}</p>
     <Field>
@@ -63,7 +63,8 @@ export function VpnNodes({scope, group, openGateways}:Props) {
     setAction({
       title:'解除关联',
       danger:true,
-      description:'从 '+vpnNetworkLabel(group)+' 解除接入网关 '+portalLabel(network, portal)+'。网关配置、其他 VPN 网络关联保持不变。',
+      facts:[['VPN 网络',vpnNetworkLabel(group)],['接入网关',portalLabel(network,portal)]],
+      description:'网关配置、其他 VPN 网络关联保持不变。',
       draft:{...policy, vpn_networks:upsert(policy.vpn_networks??[], next)},
     })
   }
@@ -107,8 +108,9 @@ export function VpnNodes({scope, group, openGateways}:Props) {
             <TableCell data-label="节点同步">{node && <State node={node}/>}</TableCell>
             <TableCell data-label="操作" data-kind="actions">
               <div className="entity-actions">
-                <Button variant="link" aria-label={'管理网关 '+name} onClick={()=>openGateways(p.id)}><Settings2/>管理网关</Button>
-                <Button variant="destructive" aria-label={'解除关联 '+name} disabled={!!count} onClick={()=>detach(p)}><Unlink/>解除关联</Button>
+                <TableAction action="settings" label="管理网关" target={name} onClick={()=>openGateways(p.id)}/>
+                <TableAction action="detach" target={name} disabled={!!count} onClick={()=>detach(p)}
+                  hint={count?'请先转移或移除本网络的设备':undefined}/>
               </div>
               {!!count && <small className="micro">请先转移或移除本网络的设备</small>}
             </TableCell>

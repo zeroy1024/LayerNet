@@ -1,5 +1,6 @@
+import {TableAction} from '@/components/table-action'
 import {useId, useState} from 'react'
-import {ChevronRight, Pencil, Plus, Search, Settings2} from 'lucide-react'
+import {ChevronRight, Plus, Search, Settings2} from 'lucide-react'
 import type {NetworkNode} from '../api'
 import {effectiveSettings, setAdvanced, type Advanced, type Policy} from '../policy'
 import {forwardingSource} from '@/lib/forwarding'
@@ -90,7 +91,7 @@ export function RouteReceive({scope}:{scope:Scope}) {
             <TableCell data-label="配置来源" className={source==='继承'?'sub':'blue'}>{source}</TableCell>
             <TableCell data-label="节点同步"><State node={node}/></TableCell>
             <TableCell data-kind="actions" data-label="操作">
-              <Button variant="ghost" aria-label={'编辑 '+node.name+' 路由接收'} onClick={()=>setEditor({node})}><Pencil/>编辑</Button>
+              <TableAction action="edit" target={node.name+' 路由接收'} onClick={()=>setEditor({node})}/>
             </TableCell>
           </TableRow>
         })}</TableBody>
@@ -140,14 +141,15 @@ function ReceiveEditor({scope,node,onClose}:{scope:Scope;node?:NetworkNode;onClo
   const draft = setAdvanced(policy,node?.id,receivePatch(mode,ids,extras))
   const next = node ? effectiveSettings(draft,node.id).advanced : draft.defaults.advanced
   const label = node?.name ?? '网络默认'
-  const description = (initialMode==='inherit' ? '继承网络默认 · ':'')+summary(policy,current)+' → '+
-    (mode==='inherit' ? '继承网络默认 · ':'')+summary(draft,next)
+  const before = (initialMode==='inherit' ? '继承网络默认 · ':'')+summary(policy,current)
+  const after = (mode==='inherit' ? '继承网络默认 · ':'')+summary(draft,next)
   const paused = mode==='selected' && active.length+missing.length<ids.length
   const removed = mode!=='selected' && !!(own?.routes?.length || own?.route_ids?.length)
   const vpn = policy.vpn_networks?.filter(n=>n.enabled) ?? []
 
-  return <Publish scope={scope} title={label+' · 路由接收'} draft={draft} description={description}
-    fast={!removed} onClose={onClose} disabled={!changed || !!error}
+  return <Publish scope={scope} title={label+' · 路由接收'} draft={draft} description=""
+    facts={[['当前接收',before],['变更后',after]]}
+    onClose={onClose} disabled={!changed || !!error}
     reviewDetails={removed && <p className="notice">将清除先前单独设置的路由选择和额外网段。</p>}>
     <Field>
       <HelpLabel htmlFor={id} label="接收策略" descriptionId={id+'-mode'}

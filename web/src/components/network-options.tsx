@@ -1,8 +1,10 @@
+import {ReviewChanges} from './review'
+import {EnableSwitch} from './confirm-action'
 import {useState} from 'react'
 import {Pencil, Plus, ShieldCheck, Trash2} from 'lucide-react'
 import {serverNowMs, type NetworkNode} from '../api'
 import {dnsKinds, type Dns, type Zone, type DnsRecord, type Grant, type NetworkOptions} from '@/lib/network-options'
-import {Button, HelpLabel, Field, FieldLabel, Input, Label, Select, SelectTrigger, SelectValue, SelectContent, SelectItem, Switch,
+import {Button, HelpLabel, Field, FieldLabel, Input, Label, Select, SelectTrigger, SelectValue, SelectContent, SelectItem, Checkbox,
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow} from '@/components/ui'
 import {Header, Publish, type Scope} from './publish'
 import {SettingsGroup} from './settings-controls'
@@ -48,15 +50,15 @@ export function NodeIdentityEditor({scope,node,onClose}:{scope:Scope;node:Networ
     onClose={onClose} danger={!limited} disabled={publishDisabled}>
     <section className="grid gap-4">
       <h3>{node.name}</h3>
-      <Label className="split-line">使用限时凭证<Switch checked={limited} onCheckedChange={setLimited}/></Label>
+      <Label className="split-line">使用限时凭证<Checkbox checked={limited} onCheckedChange={setLimited}/></Label>
       {hasEnabledVpn&&<p role="alert" className="notice">此节点已启用 WireGuard 接入网关，不能改为凭证节点。请先停用对应网关或改用正式节点。</p>}
       {wouldExhaustAdmins&&<p role="alert" className="notice">每个网络至少需要保留一个持有网络密钥的正式节点。</p>}
       {limited?<><Field><FieldLabel><span>到期时间（本地时间）</span>
         <Input type="datetime-local" step={1} required value={expiry} aria-invalid={!!expired} onChange={e=>setExpiry(e.target.value)}/>
       </FieldLabel></Field>
       {expired&&<p role="alert" className="notice">请选择有效且不超过 9999 年的未来到期时间。</p>}
-      <Label className="split-line">允许中继<Switch checked={grant.allow_relay} onCheckedChange={allow_relay=>setGrant({...grant,allow_relay})}/></Label>
-      <Label className="split-line">允许重复使用凭证<Switch checked={grant.reusable} onCheckedChange={reusable=>setGrant({...grant,reusable})}/></Label>
+      <Label className="split-line">允许中继<Checkbox checked={grant.allow_relay} onCheckedChange={allow_relay=>setGrant({...grant,allow_relay})}/></Label>
+      <Label className="split-line">允许重复使用凭证<Checkbox checked={grant.reusable} onCheckedChange={reusable=>setGrant({...grant,reusable})}/></Label>
       <p className="hint">限时凭证到期后无法新建连接。凭证节点无法使用 Gateway，请确保有可达的手动对端。切换身份不会撤销该节点已取得的网络密钥。</p></>:
         <p className="hint">正式节点会收到网络密钥，可验证凭证节点。请仅将可信节点设为正式节点。</p>}
     </section>
@@ -141,7 +143,7 @@ export function NetworkDns({scope,configure}:{scope:Scope;configure?:(id?:string
   let draft=policy
   let publishDisabled=false
   if (edit?.kind==='magic') {
-    title=edit.enabled?'开启网络默认 Magic DNS':'关闭网络默认 Magic DNS'
+    title=edit.enabled?'启用网络默认 Magic DNS':'停用网络默认 Magic DNS'
     description=edit.enabled
       ? '继承默认配置的节点将启用 Magic DNS，自动解析网络主机名与下方自定义 DNS 区域。'
       : '继承默认配置的节点将关闭 Magic DNS；已独立设置的节点不受影响。'
@@ -149,7 +151,7 @@ export function NetworkDns({scope,configure}:{scope:Scope;configure?:(id?:string
     publishDisabled=edit.enabled===magicDefault
   } else if (edit?.kind==='domain') {
     next.domain=edit.value.trim()||undefined
-    description='默认域名 · '+(next.domain||'跟随 EasyTier 默认值')
+    description='应用于启用 Magic DNS 的节点。'
     draft=withOptions(scope,{...options,dns:next.domain||next.zones?next:undefined})
     publishDisabled=JSON.stringify(next)===JSON.stringify(dns)
   } else if (zone) {
@@ -158,7 +160,7 @@ export function NetworkDns({scope,configure}:{scope:Scope;configure?:(id?:string
     else updatedZones[zone.index]=zone.zone
     next.zones=updatedZones.length?updatedZones:undefined
     title=zone.remove?'删除 DNS 区域':zone.index===zones.length?'新增 DNS 区域':'编辑 DNS 区域'
-    description=zone.zone.origin+' · '+zone.zone.records.length+' 条记录'+(zone.remove?'将一并移除。':'')
+    description=zone.remove?'区域内的解析记录将一并移除。':'将按以下记录更新解析配置。'
     draft=withOptions(scope,{...options,dns:next.domain||next.zones?next:undefined})
     publishDisabled=JSON.stringify(next)===JSON.stringify(dns)
   }
@@ -176,11 +178,8 @@ export function NetworkDns({scope,configure}:{scope:Scope;configure?:(id?:string
           help="继承默认配置的节点可以通过节点名解析虚拟地址，并使用默认域名与自定义区域。"/>
         <div>
           <div className="split-line">
-            <Label className="status">
-              <Switch id="dns-magic-switch" aria-describedby="dns-magic-help" aria-label="Magic DNS 网络默认开关" checked={magicDefault}
-                onCheckedChange={checked=>setEdit({kind:'magic',enabled:checked})}/>
-              {magicDefault?'开启':'关闭'}
-            </Label>
+            <EnableSwitch id="dns-magic-switch" describedBy="dns-magic-help" name="Magic DNS 网络默认开关"
+              enabled={magicDefault} disabled={!!scope.unavailable} onChange={enabled=>setEdit({kind:'magic',enabled})}/>
             <span className="subtle">已开启 {enabled.length} / {network.nodes.length} 个节点 · {synced.length} 个在线已同步</span>
           </div>
           {!!overridden.length && configure && <p className="hint override-inline">
@@ -226,7 +225,13 @@ export function NetworkDns({scope,configure}:{scope:Scope;configure?:(id?:string
           </div>}
         </section>)}
     </SettingsGroup>
-    {edit&&<Publish scope={scope} title={title} description={description} danger={zone?.remove} fast={!zone?.remove}
+    {edit&&<Publish scope={scope} title={title} description={description} danger={zone?.remove}
+      facts={zone ? [['区域',zone.zone.origin,zones[zone.index]?.origin],['默认 TTL',zone.zone.ttl==null?'继承':zone.zone.ttl+' 秒']] :
+        edit.kind==='domain' ? [['默认域名',next.domain || '跟随 EasyTier 默认值',dns.domain || '跟随 EasyTier 默认值']] :
+        [['继承默认',network.nodes.length-overridden.length+' 台节点'],['独立设置',overridden.length+' 台节点']]}
+      reviewDetails={zone && <ReviewChanges title="解析记录" changes={zone.zone.records.map(record=>
+        record.name+' · '+record.kind+' · '+record.value+(record.ttl==null?'':' · TTL '+record.ttl+' 秒'))}/>}
+      stop={edit.kind==='magic' && !edit.enabled} direct={!enabled.length && !zone?.remove}
       disabled={publishDisabled} draft={draft} onClose={()=>setEdit(undefined)}>
       {edit.kind==='magic'?undefined:edit.kind==='domain'?<Field><FieldLabel><span>默认域名</span>
         <Input maxLength={253} placeholder="留空使用客户端默认值" value={edit.value} onChange={e=>setEdit({...edit,value:e.target.value})}/>

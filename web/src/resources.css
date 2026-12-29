@@ -15,8 +15,13 @@
   .vpn-trail [data-slot=breadcrumb] { width: 100%; }
 }
 .vpn-device-list .vpn-choice { width: 100%; text-align: left; }
+.policy-list button.vpn-resource-link {
+  max-width: 100%; height: auto; text-align: left; white-space: normal; overflow-wrap: anywhere;
+}
+.vpn-resource-link > span { min-width: 0; }
 @media (min-width: 961px) {
   .vpn-section .table-wrap { container-type: inline-size; }
+  .vpn-client-list .row-label strong { max-width: clamp(5rem, 11cqi, 15rem); }
   .vpn-device-list .vpn-choice { max-width: clamp(7rem, 14cqi, 13rem); }
   .vpn-device-list .row-label strong { max-width: clamp(6rem, 12cqi, 15rem); }
 }
@@ -92,6 +97,38 @@
 .acl-endpoint { display: grid; gap: var(--group-space); align-items: start; min-width: 0; }
 .acl-endpoint:has(> :nth-child(2)) { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
 .acl-endpoint > * { min-width: 0; }
+/* Keep remove buttons outside the Select trigger. Tag text and gaps open the list. */
+.acl-protocols { display: grid; grid-template-columns: minmax(0,1fr); }
+.acl-protocols [data-slot=select-trigger] { grid-area: 1 / 1; height: 100%; justify-content: flex-end; }
+.acl-protocol-tags {
+  grid-area: 1 / 1; display: flex; align-items: center; flex-wrap: wrap; gap: var(--s1);
+  padding: var(--s1) var(--s10) var(--s1) var(--s2); pointer-events: none;
+}
+.acl-protocol-tags [data-slot=badge] {
+  height: var(--s6); gap: 0; padding: 0 var(--s2); border: 1px solid var(--line);
+  border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); font-size: var(--type-label);
+}
+.acl-protocol-tags [data-slot=badge]:has(button) { padding-right: 0; }
+.acl-protocol-tags button[data-size] {
+  --remove-inset: var(--s1);
+  pointer-events: auto; width: var(--s4); height: var(--s4); min-height: 0;
+  margin-inline: var(--remove-inset); color: var(--sub); border-radius: var(--radius-sm);
+}
+.acl-protocol-tags button[data-size] svg { width: 14px; height: 14px; }
+.acl-protocol-tags button[data-size]:is(:hover,:focus-visible) { background: var(--danger-bg); color: var(--red); }
+@media (max-width: 760px) {
+  .acl-protocol-tags [data-slot=badge] { height: var(--s8); }
+  .acl-protocol-tags button[data-size] { --remove-inset: var(--s2); }
+}
+@media (pointer: coarse) {
+  .acl-protocol-tags button[data-size] { position: relative; }
+  .acl-protocol-tags button[data-size]::after {
+    content: ""; position: absolute; inset: calc(-1 * var(--remove-inset));
+  }
+}
+@media (max-width: 520px) {
+  .acl-endpoint:has(.acl-protocols) { grid-template-columns: minmax(0,1fr); }
+}
 .acl-chips { display: flex; flex-wrap: wrap; gap: var(--s1); }
 .acl-chip { gap: var(--s1); padding-right: var(--s1); }
 .acl-quick-row { display: flex; flex-wrap: wrap; gap: var(--s2); }

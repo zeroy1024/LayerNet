@@ -168,12 +168,18 @@ impl Blueprint {
     // Size limits govern new payloads. An older database must still open
     // when default fields added since its creation expand the stored policy.
     pub fn validate_change(&self) -> ApiResult<Vec<String>> {
+        self.validate_update(None)
+    }
+    fn validate_update(&self, previous: Option<&Self>) -> ApiResult<Vec<String>> {
         if encode(&self.policy)?.len() > MAX_POLICY_BYTES {
             return Err("完整策略超过 1 MiB，请减少资源或合并重复的节点设置".into());
         }
-        self.validate()
+        self.check(previous)
     }
     pub fn validate(&self) -> ApiResult<Vec<String>> {
+        self.check(None)
+    }
+    fn check(&self, previous: Option<&Self>) -> ApiResult<Vec<String>> {
         if network_name(&self.name)? != self.name || self.cidr.trim() != self.cidr {
             return Err("网络名或地址包含首尾空白".into());
         }
@@ -202,7 +208,17 @@ impl Blueprint {
             }
             assigned.insert(ip);
         }
-        validation::validate(&self.policy, &self.cidr, &self.addresses())
+        let addresses = self.addresses();
+        let baseline = previous.filter(|old| old.cidr == self.cidr && old.addresses() == addresses);
+        match baseline {
+            Some(old) => validation::validate_against(
+                &self.policy,
+                &self.cidr,
+                &addresses,
+                Some(&old.policy),
+            ),
+            None => validation::validate(&self.policy, &self.cidr, &addresses),
+        }
     }
     pub fn allocate(&self, requested: Option<&str>) -> ApiResult<String> {
         let occupied: HashSet<std::net::Ipv4Addr> = self
@@ -282,7 +298,7 @@ impl Blueprint {
                 "节点清单已经变化，不能直接回退。请先核对节点归属",
             ));
         }
-        let mut warnings = self.validate_change()?;
+        let mut warnings = self.validate_update(Some(old))?;
         let grants = &self.policy.network_options.credentials;
         let previous_grants = &old.policy.network_options.credentials;
         let derp = &self.policy.network_options.derp;
@@ -650,6 +666,46 @@ mod tests {
             cidr: "10.42.0.0/24".into(),
             mtu: 1380,
         }
+    }
+
+    #[test]
+    fn preview_only_warns_for_new_risks() {
+        let current = with_route();
+        let mut restricted = current.clone();
+        restricted.policy.firewall.default_action = "deny".into();
+        let added = restricted.preview(&current).unwrap();
+        assert!(added.warnings.iter().any(|w| w.contains("默认拒绝")));
+        let mut renamed = restricted.clone();
+        renamed.policy.routes[0].name = "Office".into();
+        assert!(renamed.preview(&restricted).unwrap().warnings.is_empty());
+        renamed.mtu -= 10;
+        let changed = renamed.preview(&restricted).unwrap();
+        assert!(changed.warnings.iter().any(|w| w.contains("重建")));
+        assert!(!changed.warnings.iter().any(|w| w.contains("默认拒绝")));
+    }
+
+    #[test]
+    fn service_advice_follows_the_edited_listener() {
+        let mut current = with_route();
+        current.policy.services.push(policy::Service {
+            id: Uuid::new_v4().to_string(),
+            node_id: current.nodes[0].id.clone(),
+            name: "Web".into(),
+            bind_ip: "0.0.0.0".into(),
+            bind_port: 28880,
+            target_ip: current.nodes[1].ip.clone(),
+            target_port: 443,
+            protocol: "tcp".into(),
+            enabled: true,
+        });
+        let mut next = current.clone();
+        next.policy.services[0].name = "Admin".into();
+        assert!(next.preview(&current).unwrap().warnings.is_empty());
+        next.policy.services[0].bind_port += 1;
+        let preview = next.preview(&current).unwrap();
+        assert!(preview.warnings.iter().any(|w| w.contains("全部 IPv4")));
+        next.policy.services[0].bind_port = 0;
+        assert!(next.preview(&current).is_err());
     }
 
     #[test]

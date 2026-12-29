@@ -1,12 +1,12 @@
 import {useState} from 'react'
-import {ArrowUpRight, ChevronRight, Pencil} from 'lucide-react'
+import {ArrowUpRight, Pencil} from 'lucide-react'
 import {serverNowSec} from '../api'
 import {useTelemetry} from '@/lib/runtime'
 import type {Route, Policy} from '../policy'
 import {useOverlay} from '@/lib/use-overlay'
 import {advertisement, prefixOf, recipients, references} from '@/lib/route-plan'
 import {
-  Button, Collapsible, CollapsibleContent, CollapsibleTrigger, HelpTip,
+  Button, HelpTip,
   Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle,
   ScrollPanel,
 } from '@/components/ui'
@@ -26,12 +26,17 @@ export function RoutePreview({scope,route,draft,remove=false}:{
   const cleared=remove ? [policy.defaults,...Object.values(policy.overrides)].filter(s=>s.advanced?.route_ids?.includes(route.id)).length
     : Number(!!policy.overrides[route.node_id]?.advanced?.route_ids?.includes(route.id))
   return <section className="route-preview">
-    {!remove && <><h3>预计接收 <small>{next.length} 台</small></h3>
-      <p className="hint">{!route.enabled ? '已停用，保留指定接收关系。' :
-        next.map(n=>n.name).join('、') || '当前没有其他节点接收此路由。'}</p></>}
-    {!!lost.length && <p className="notice">停止接收此通告 · {lost.map(n=>n.name).join('、')}</p>}
+    {!remove && route.enabled && (next.length ? <div>
+      <h3>预计 {next.length} 台节点接收此通告</h3>
+      <p className="hint">{next.map(n=>n.name).join('、')}</p>
+    </div> : <p className="hint">当前没有其他节点接收此路由。</p>)}
+    {!!lost.length && <div>
+      <h3>预计 {lost.length} 台节点停止接收此通告</h3>
+      <p className="hint">{lost.map(n=>n.name).join('、')}</p>
+    </div>}
+    {!remove && !route.enabled && <p className="hint">停用后保留指定接收关系。</p>}
     {!!cleared && <p className="notice">将同步移除 {cleared} 处对该路由的指定接收，保留其他选择及独立填写的网段。</p>}
-    {replacing && !remove && <p className="hint">勾选此路由的节点会跟随变更，手填网段保持原值。</p>}
+    {prev && prefixOf(prev)!==prefixOf(route) && !remove && <p className="hint">勾选此路由的节点会跟随变更，手填网段保持原值。</p>}
     {impacted && !!impacted.rules.length && <p className="notice">涉及 {impacted.rules.length} 条按地址匹配的防火墙规则，请核对原地址范围。</p>}
     {impacted && !!(impacted.devices.length+impacted.networks.length) &&
       <p className="notice">涉及 VPN 路由范围。请核对自定义 AllowedIPs，路由变化后需重新导入设备配置。</p>}
@@ -98,10 +103,10 @@ export function RouteDetail({scope,route,edit,dismiss,openPath,manage}:DetailPro
             {rules.map(r=><div key={r.id}><dt>防火墙</dt><dd>{r.name} · {r.action==='allow'?'允许':'拒绝'}{!r.enabled&&'（停用）'}</dd></div>)}
             {networks.map(n=><div key={n.id}><dt>VPN 网络</dt><dd>{n.name}{!n.enabled&&'（停用）'}</dd></div>)}
           </dl>
-          {devices.length>0 && <Collapsible>
-            <CollapsibleTrigger render={<Button variant="link"/>}>VPN 设备 · {devices.length} 台<ChevronRight/></CollapsibleTrigger>
-            <CollapsibleContent><dl>{devices.map(d=><div key={d.id}><dt>{d.source}</dt><dd>{d.name}{!d.active&&'（停用）'}</dd></div>)}</dl></CollapsibleContent>
-          </Collapsible>}
+          {devices.length>0 && <section>
+            <h3>VPN 设备 · {devices.length} 台</h3>
+            <dl>{devices.map(d=><div key={d.id}><dt>{d.source}</dt><dd>{d.name}{!d.active&&'（停用）'}</dd></div>)}</dl>
+          </section>}
           {!services.length && !rules.length && !networks.length && !devices.length && <p className="hint mt-3">暂无关联配置</p>}
         </section>
       </ScrollPanel>

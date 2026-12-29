@@ -208,12 +208,6 @@
 }
 .resource-actions[data-slot=dropdown-menu-content] { width: min(13rem,var(--available-width)); }
 .resource-actions p { padding: var(--s2); color: var(--sub); font-size: var(--type-caption); }
-.entity-actions [data-slot=dropdown-menu-trigger] {
-  width: var(--control-height); height: var(--control-height); color: var(--sub);
-}
-.entity-actions [data-slot=dropdown-menu-trigger]:is(:hover,[aria-expanded=true]) {
-  color: var(--blue); background: var(--ice);
-}
 @media (min-width: 961px) {
   .node-list .row-label { height: auto; text-align: left; }
   :is(.network-list,.node-list) td[data-kind=resource] button { min-width: var(--s7); }

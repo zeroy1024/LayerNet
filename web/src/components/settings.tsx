@@ -1,3 +1,4 @@
+import {TableAction} from '@/components/table-action'
 import { addressNumber, addressUsage, mtuError, mtuLimits, nameError, networkPool, occupiedAddresses } from '@/lib/network-fields'
 import { api, message, type Configuration, type Coordinator, type Network, type NetworkNode } from '../api'
 import { gatewaySummary } from '@/lib/gateway'
@@ -5,7 +6,7 @@ import { nodeInfo } from '@/lib/node-info'
 import { vpnUsage } from '@/lib/vpn'
 import { useId, useMemo, useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowUpRight, CircleAlert, Pencil, Settings2 } from 'lucide-react'
+import { ArrowUpRight, CircleAlert, Pencil } from 'lucide-react'
 import {
   advancedChanges, advancedErrors, advancedOptions, flagText, meshOptions, normalizeSettings,
 } from './config-options'
@@ -19,13 +20,14 @@ import {
   ScrollPanel,
 } from '@/components/ui'
 import { PeerSettings, peerChanges, peerPlan, peerRows, type PeerRow } from './peers'
-import { AffectedNodes, Publish, Header, type Scope } from './publish'
+import {AffectedNodes, ReviewChanges, ReviewWarnings} from './review'
+import { Publish, Header, type Scope } from './publish'
 import { NetworkDns, NetworkSecurity } from './network-options'
 import { DerpPage } from './derp'
 import { policyApi, type Policy } from '../policy'
 import { useOverlay } from '@/lib/use-overlay'
 import { preventRepeat, useReviewStep } from '@/lib/use-review-step'
-import { SettingsChanges, SettingsGroup, SettingsSearch } from './settings-controls'
+import { SettingsSaveBar, SettingsChanges, SettingsGroup, SettingsSearch } from './settings-controls'
 
 const ipNumber = (value:string) => addressNumber(value) ?? NaN
 
@@ -122,13 +124,9 @@ function AllocationSection({scope}:{scope:Scope}){
     </SettingsGroup>
     {switching&&<Publish scope={scope} title={toggle} onClose={()=>setSwitching(false)}
       draft={{...scope.policy,network_options:Object.values(nextOptions).some(Boolean)?nextOptions:undefined}}
-      description={dynamic?'所有节点将使用表中的预留地址。':'EasyTier 在 '+scope.network.cidr+' 内协商地址，虚拟 IPv4 可能改变。'}>
-      <section><h3>{dynamic?'使用预留地址':'由客户端协商地址'}</h3>
-        <p className="hint mt-2">{dynamic?'切换后继续使用原来的自动分配范围和固定地址。':
-          '网络范围作为协商起始网段。原固定地址和分配范围将保留，供恢复时使用。依赖固定地址的 VPN、出口列表和端口转发需先解除。'}</p>
-      </section>
-    </Publish>}
-    {edit&&<Publish scope={scope} title="编辑地址池" fast
+      description={dynamic?'所有节点将使用表中的预留地址，继续使用原来的自动分配范围和固定地址。':
+        'EasyTier 在 '+scope.network.cidr+' 内协商地址，虚拟 IPv4 可能改变。原固定地址和分配范围将保留。依赖固定地址的 VPN、出口列表和端口转发需先解除。'}/>}
+    {edit&&<Publish scope={scope} title="编辑地址池" direct
       description={(followRange?'跟随网络地址范围自动分配':edit.automatic?'自动分配':'仅手动分配，保留地址池')+' · '+edit.start+' 至 '+edit.end+'。现有节点地址不变。'}
       draft={{...scope.policy,ipv4_pool:followRange?undefined:edit}} onClose={()=>setEdit(undefined)}
       disabled={!!startError||!!endError||!changed}>
@@ -215,8 +213,7 @@ function NetworkReviewSheet({network,config,draft,changes,newRange,mtuChanged,un
           <span className="sub">v{base.revision}</span>
         </div>
         <section className="note-stack">
-          <h3>本次变更 <small>{changes.length} 项</small></h3>
-          {changes.map((text,i)=><p className="sub wrap-anywhere" key={i}>{text}</p>)}
+          <ReviewChanges changes={changes}/>
           {newRange && <p className="notice">请确认手动填写的转发目标和防火墙网段仍然有效。</p>}
         </section>
         {!stale && !unavailable && (checking ?
@@ -225,7 +222,7 @@ function NetworkReviewSheet({network,config,draft,changes,newRange,mtuChanged,un
             {message(review.error)} <Button type="button" variant="link" disabled={blocked} onClick={()=>void review.refetch()}>重新检查</Button>
           </AlertDescription></Alert>
           : review.data && <section className="config-section">
-            {review.data.warnings.map((text,index)=><p className="notice mb-3" key={index}>{text}</p>)}
+            <ReviewWarnings warnings={review.data.warnings}/>
             <AffectedNodes network={network} ids={review.data.affected} impacts={review.data.impacts}/>
             {mtuChanged && <p className="hint">{network.nodes.filter(n=>n.mtu_override!==null).length} 个节点保留独立 MTU。新节点将继承更新后的默认值。</p>}
           </section>)}
@@ -268,9 +265,13 @@ function NetworkGeneral({scope, configure}: {scope:Scope; configure:(id?:string)
   const [reviewing, setReviewing] = useState(false)
 
   const stale = !!edit && edit.baseRevision !== network.revision
-  const locked = stale || !!unavailable
-  const patch = (next:{name?:string; cidr?:string; mtu?:string}) =>
+  const [saving,setSaving]=useState(false)
+  const [saveError,setSaveError]=useState('')
+  const locked = saving || stale || !!unavailable
+  const patch = (next:{name?:string; cidr?:string; mtu?:string}) => {
+    setSaveError('')
     setEdit(prev => ({baseRevision: prev?.baseRevision ?? network.revision, ...prev, ...next}))
+  }
 
   const name = edit?.name ?? network.name
   const cidr = edit?.cidr ?? network.cidr
@@ -292,7 +293,19 @@ function NetworkGeneral({scope, configure}: {scope:Scope; configure:(id?:string)
   const config: Configuration = {network:{name:name.trim(), cidr:cidr.trim(), mtu:targetMtu}}
   const mtuOverrides = network.nodes.filter(n=>n.mtu_override!==null)
 
-  const resetDraft = () => { setEdit(null); setChecked(false) }
+  const nameOnly = dirty && !newRange && !mtuChanged
+  const resetDraft = () => { setEdit(null); setChecked(false); setSaveError('') }
+  async function rename() {
+    if (!canReview || !nameOnly || invalidName) return
+    setSaving(true)
+    setSaveError('')
+    try {
+      await api.updateConfig(network,config,policy)
+      resetDraft()
+      onSuccess('已保存网络名称。')
+    } catch(e) {setSaveError(message(e))}
+    finally {setSaving(false)}
+  }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -304,7 +317,8 @@ function NetworkGeneral({scope, configure}: {scope:Scope; configure:(id?:string)
       if (field instanceof HTMLInputElement) field.focus()
       return
     }
-    setReviewing(true)
+    if (nameOnly) void rename()
+    else setReviewing(true)
   }
 
   return <>
@@ -350,10 +364,13 @@ function NetworkGeneral({scope, configure}: {scope:Scope; configure:(id?:string)
           {checked && <FieldError id={id+'-mtu-error'}>{invalidMtu && mtuError}</FieldError>}
         </Field>
       </SettingsGroup>
+      {saveError && <Alert variant="destructive"><CircleAlert/><AlertDescription>{saveError}</AlertDescription></Alert>}
+      {nameOnly && <SettingsSaveBar summary="网络名称未保存" action="保存修改" saving={saving}
+        disabled={!canReview} reset={resetDraft}/>}
     </form>
     <AllocationSection scope={scope}/>
-    <SettingsChanges formId={formId} changes={changes} canReview={canReview} reset={resetDraft}
-      error={checked && (invalidName || invalidRange || invalidMtu) ? '请先修正基础信息中的错误项' : undefined}/>
+    {!nameOnly && <SettingsChanges formId={formId} changes={changes} canReview={canReview} reset={resetDraft}
+      error={checked && (invalidName || invalidRange || invalidMtu) ? '请先修正基础信息中的错误项' : undefined}/>}
 
     {reviewing && <NetworkReviewSheet network={network} config={config} draft={policy} changes={changes}
       newRange={newRange} mtuChanged={mtuChanged} unavailable={unavailable}
@@ -556,7 +573,7 @@ function NetworkEngine({scope, configure}: {scope:Scope; configure:(id?:string)=
               <TableCell data-label="节点" data-kind="title"><strong>{node.name}</strong><small className="micro mono">{node.ip}</small></TableCell>
               <TableCell data-label="节点配置覆盖" className="ln-wrap">{info.custom.join('、')}</TableCell>
               <TableCell data-label="操作" data-kind="actions">
-                <Button type="button" variant="link" onClick={()=>configure(node.id)}><Settings2/>节点配置</Button>
+                <TableAction action="settings" label="节点配置" onClick={()=>configure(node.id)}/>
               </TableCell>
             </TableRow>
           })}</TableBody>

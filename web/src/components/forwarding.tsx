@@ -1,3 +1,6 @@
+import type {ReviewFact} from './review'
+import {TableAction} from '@/components/table-action'
+import {EnableSwitch} from './confirm-action'
 import { addressNumber as ipv4, privateAddress, routeCidrError, routeMappingError } from '@/lib/network-fields'
 import { entranceRules } from '@/lib/firewall'
 import { useState } from 'react'
@@ -7,12 +10,12 @@ import { activeBinding, vpnBindings, vpnOverlapError } from '@/lib/vpn'
 import {
   Button, Checkbox, Empty, EmptyHeader, EmptyTitle, EmptyMedia, Field, FieldLabel, FieldDescription, HelpLabel, FieldError,
   Input, InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, Label, Select, SelectTrigger, SelectValue, SelectContent, SelectItem,
-  Switch, Table, TableHeader, TableHead, TableBody,
+  Table, TableHeader, TableHead, TableBody,
   TableRow, TableCell,
 } from '@/components/ui'
 import { State } from './status'
 import { ForwardingOptions } from './forwarding-options'
-import { Actions, ChooseNode, Header, lookup, PortField, Publish, upsert, useQuickPublish, type Scope, type Change } from './publish'
+import { Actions, ChooseNode, Header, lookup, PortField, Publish, upsert, type Scope, type Change } from './publish'
 import {RouteDetail,RoutePreview} from './route-detail'
 import {RouteReceive} from './route-receive'
 import {ExitNodes} from './exit-nodes'
@@ -68,7 +71,7 @@ function ForwardingList({scope,kind,openPath,openSection}:ListProps) {
   const {network, policy, enroll} = scope
   const [entry, setEntry] = useState<Entry>()
   const [action, setAction] = useState<Change & {route?:Route}>()
-  const quickPublish = useQuickPublish(scope)
+  const original = entry && policy[kind].find(item=>item.id===entry.id)
   const [search, setSearch] = useState('')
   const routing = kind === 'routes'
   const label = routing ? '路由' : '服务'
@@ -163,9 +166,9 @@ function ForwardingList({scope,kind,openPath,openSection}:ListProps) {
     const newRange = subnet(next.mapped_cidr ?? next.cidr)
     const linked = targets.filter(t=>oldRange(t.ip) || (!remove && next.enabled && newRange(t.ip))).map(t=>t.item)
     if (!linked.length) return ''
-    const names = linked.slice(0,3).map(s=>s.name).join('、')
+    const names = linked.map(s=>s.name).join('、')
     const enabled = linked.filter(s=>s.enabled).length
-    return `。关联 ${linked.length} 个服务（${names}${linked.length>3?' 等':''}），其中 ${enabled} 个已启用。变更可能影响这些服务的访问，转发目标将保持不变。`
+    return `关联 ${linked.length} 个服务（${names}），其中 ${enabled} 个已启用。${enabled ? '变更可能影响已启用服务的访问。' : ''}转发目标保持不变。`
   }
 
   function edit(item:Entry) {
@@ -190,19 +193,43 @@ function ForwardingList({scope,kind,openPath,openSection}:ListProps) {
       updateRoute(policy,item) :
       {...policy, services:upsert(policy.services, item)}
   }
-  function quick(item: Entry, remove: boolean) {
+  function facts(item:Entry, before?:Entry):ReviewFact[] {
+    const node=lookup(network,item.node_id)
+    const oldNode=before && lookup(network,before.node_id)
+    const status=(value:Entry)=>value.enabled?'启用':'停用'
+    const state:ReviewFact=['状态',status(item),before && status(before)]
+    if ('cidr' in item) {
+      const old=before && 'cidr' in before ? before : undefined
+      return [
+        ['网关节点',node,oldNode],
+        ['通告网段',item.mapped_cidr || item.cidr,old && (old.mapped_cidr || old.cidr)],
+        ['实际网段',item.mapped_cidr || old?.mapped_cidr ? item.cidr : undefined,old?.cidr],
+        state,
+      ]
+    }
+    const old=before && 'bind_ip' in before ? before : undefined
+    return [
+      ['监听节点',node,oldNode],
+      ['协议',item.protocol.toUpperCase(),old?.protocol.toUpperCase()],
+      ['监听地址',item.bind_ip+':'+item.bind_port,old && old.bind_ip+':'+old.bind_port],
+      ['转发目标',item.target_ip+':'+item.target_port,old && old.target_ip+':'+old.target_port],
+      state,
+    ]
+  }
+  function requestChange(item: Entry, remove: boolean) {
     const title = (remove ? '删除' : item.enabled ? '停用' : '启用') + label
     const nextItem = {...item, enabled:!item.enabled}
     const impactText = impact(nextItem, remove)
     const change: Change & {route?:Route} = {
-      title, danger:remove,
-      description: `${item.name} · ${lookup(network, item.node_id)} · ${describe(item)} · ${item.enabled?'启用':'停用'} → ${remove?'删除':item.enabled?'停用':'启用'}` + impactText,
+      title, danger:remove, stop:!remove && item.enabled,
+      subject:item.name,
+      facts:remove ? facts(item) : facts(nextItem,item),
+      description: (remove ? '删除后无法撤销。' : 'target_ip' in item && item.enabled ? '停用后该端口将停止转发。' : '')+impactText,
       route:'cidr' in item ? nextItem as Route : undefined,
       draft:remove ? ('cidr' in item ? updateRoute(policy,item,true) : {...policy,services:policy.services.filter(x=>x.id!==item.id)}) :
         save(nextItem),
     }
-    if (remove || impactText) setAction(change)
-    else void quickPublish.run(item.id, change)
+    setAction(change)
   }
 
   return <>
@@ -230,7 +257,7 @@ function ForwardingList({scope,kind,openPath,openSection}:ListProps) {
           {routing ? <TableHead>通告网段</TableHead> : <TableHead>监听节点</TableHead>}
           {routing ? <><TableHead>网关节点</TableHead><TableHead>预计接收</TableHead></> :
             <><TableHead>监听地址</TableHead><TableHead>转发目标</TableHead></>}
-          <TableHead>{routing?'网关同步':'节点同步'}</TableHead><TableHead>{label}开关</TableHead><TableHead>操作</TableHead>
+          <TableHead>{routing?'网关同步':'节点同步'}</TableHead><TableHead>状态</TableHead><TableHead>操作</TableHead>
         </TableRow></TableHeader>
         <TableBody>
           {rows.map(item => {
@@ -270,13 +297,18 @@ function ForwardingList({scope,kind,openPath,openSection}:ListProps) {
                 </TableCell>
               </>}
               <TableCell data-label={routing?'网关同步':'节点同步'}>{node ? <State node={node} /> : '—'}</TableCell>
-              <TableCell data-label={label+'开关'} data-kind="toggle"><Label className="status"><Switch aria-label={item.name} disabled={(!item.enabled && !!blocked) || quickPublish.busyId===item.id}
-                checked={item.enabled} onCheckedChange={()=>quick(item, false)} />{item.enabled ? "启用" : "停用"}</Label></TableCell>
-              <TableCell data-label="操作" data-kind="actions"><Actions name={item.name} edit={()=>edit(item)} remove={()=>quick(item, true)} /></TableCell>
+              <TableCell data-label="状态" data-kind="toggle">
+                <EnableSwitch name={item.name} enabled={item.enabled}
+                  disabled={!!scope.unavailable || (!item.enabled && !!blocked)} hint={!item.enabled && blocked ? blocked : undefined}
+                  onChange={()=>requestChange(item,false)}/>
+              </TableCell>
+              <TableCell data-label="操作" data-kind="actions">
+                <Actions name={item.name} disabled={!!scope.unavailable} edit={()=>edit(item)} remove={()=>requestChange(item,true)}/>
+              </TableCell>
             </TableRow>
           })}
           {!rows.length && <TableRow><TableCell colSpan={7}><p className="py-6 text-center muted">
-            <span role="status">未找到匹配项</span> {search && <Button variant="link" onClick={()=>setSearch('')}>清空搜索</Button>}
+            <span role="status">未找到匹配项</span> {search && <TableAction action="clearSearch" onClick={()=>setSearch('')}/>}
           </p></TableCell></TableRow>}
         </TableBody>
       </Table>
@@ -286,13 +318,13 @@ function ForwardingList({scope,kind,openPath,openSection}:ListProps) {
       edit={()=>{setSelected(undefined);edit(detail)}} manage={()=>openSection('receive')} openPath={openPath}/>}
     {action && <Publish scope={scope} {...action} onClose={()=>setAction(undefined)}
       reviewDetails={action.route && <RoutePreview scope={scope} route={action.route} draft={action.draft} remove={action.danger}/>}/>}
-    {quickPublish.fallback && <Publish scope={scope} {...quickPublish.fallback} initialPreview={quickPublish.fallback.preview}
-      onClose={quickPublish.clearFallback}/>}
-    {entry && <Publish scope={scope} title={(all.some(item=>item.id===entry.id) ? '编辑' : '新增')+label}
-      fast={!impact(entry)}
-      reviewDetails={'cidr' in entry && impact(entry) ? <RoutePreview scope={scope} route={entry} draft={save(entry)}/> : undefined}
+    {entry && <Publish scope={scope} title={(original ? '编辑' : '新增')+label}
+      direct={(!original?.enabled && !entry.enabled) ||
+        !!original && JSON.stringify({...entry,name:original.name})===JSON.stringify(original)}
+      stop={original?.enabled && !entry.enabled}
+      reviewDetails={'cidr' in entry && <RoutePreview scope={scope} route={entry} draft={save(entry)}/>}
       disabled={!gateway || !!error || !!mappingError || !!bindError || (!!service && !bindValue) || (entry.enabled && !!conflict)}
-      description={`${entry.name.trim()} · ${gateway?.name ?? '未选择节点'} · ${describe(entry)} · ${entry.enabled ? '启用' : '停用'}` + impact(entry)}
+      subject={entry.name.trim()} facts={facts(entry,original)} description={impact(entry)}
       draft={save('target_ip' in entry ? {...entry,name:entry.name.trim(),bind_ip:entry.bind_ip.trim(),target_ip:entry.target_ip.trim()} : {...entry,name:entry.name.trim()})} onClose={()=>setEntry(undefined)}>
       <Field><FieldLabel><span>{label+'名称'}</span>
         <Input required value={entry.name} maxLength={48} pattern=".*\S.*" placeholder={routing ? '例如 设计工坊' : '例如 Web 管理'}
@@ -308,7 +340,7 @@ function ForwardingList({scope,kind,openPath,openSection}:ListProps) {
             required placeholder="192.168.30.0/24" />
           {error && <FieldError id="route-error">{error}</FieldError>}
         </Field>
-        <Label><Switch checked={entry.mapped_cidr!=null}
+        <Label><Checkbox checked={entry.mapped_cidr!=null}
           onCheckedChange={on=>setEntry({...entry,mapped_cidr:on?'':undefined})}/>启用地址映射</Label>
         {entry.mapped_cidr!=null && <Field data-invalid={!!mappingError}><HelpLabel htmlFor="mapped-cidr" label="映射网段" descriptionId="mapping-usage" help="其他节点通过这个网段访问目标网段。前缀长度须与目标网段一致。"/>
           <Input id="mapped-cidr" required value={entry.mapped_cidr} onChange={e=>setEntry({...entry,mapped_cidr:e.target.value.trim()})}

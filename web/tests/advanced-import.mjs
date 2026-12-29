@@ -65,7 +65,7 @@ export async function advancedImport(page) {
   const preview=page.waitForRequest(request=>request.url().endsWith('/import/preview'))
   await button('校验导入').click()
   assert.deepEqual((await preview).postDataJSON(),draft)
-  await button('查看导入配置').click()
+  await dialog.getByRole('heading',{name:'导入配置明细'}).waitFor()
   await dialog.getByText('DNS 记录 · apps.test · api A #2',{exact:true}).waitFor()
   await dialog.getByText('10.42.0.4 · TTL 60 秒',{exact:true}).waitFor()
   await dialog.getByText('节点凭证 · Atlas',{exact:true}).waitFor()

@@ -229,7 +229,7 @@ async function run() {
       await dialogue.getByText('运行配置变化').waitFor()
       if(impact==='unchanged') {
         await dialogue.getByText('运行配置保持不变。').waitFor()
-        await panelButton('无需更新 · 1 个节点').click()
+        await dialogue.getByText('无需更新 · 1 个节点').waitFor()
         await dialogue.getByText('local-02',{exact:true}).waitFor()
       } else {
         await dialogue.locator('.affected-nodes').getByText(et ? impact : '接入后创建实例',{exact:true}).waitFor()
@@ -239,7 +239,8 @@ async function run() {
     }
     await button('节点配置').click()
     await dialogue.getByLabel('节点名称',{exact:true}).fill('local-02')
-    await publish('热更新')
+    await panelButton('保存修改').click()
+    await dialogue.waitFor({state:'hidden'})
     await detail.getByRole('heading',{name:'local-02'}).waitFor()
     await button('关闭节点详情',detail).click()
     await detail.waitFor({state:'hidden'})
@@ -256,7 +257,7 @@ async function run() {
     await editor.getByRole('spinbutton',{name:'默认 MTU（字节）',exact:true}).fill('1360')
     await editor.getByRole('button',{name:/预览变更/}).first().click()
     await dialogue.getByText('运行配置保持不变。').waitFor()
-    await panelButton('无需更新 · 1 个节点').click()
+    await dialogue.getByText('无需更新 · 1 个节点').waitFor()
     await dialogue.getByText('local-02',{exact:true}).waitFor()
     await panelButton('确认发布').click()
     await dialogue.waitFor({state: 'hidden'})

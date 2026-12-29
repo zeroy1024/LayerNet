@@ -50,7 +50,8 @@ async function exercise(width) {
   const gateway=nodes.find(n=>n.id===home.node_id)
   const peer=nodes.indexOf(gateway)+1
   const base='/api/v1/networks/'+net.id
-  let proposed
+  let proposed, failPreview=false, failSave=false
+  let writes=0
   await context.route('**/*',async route=>{
     const req=route.request()
     const {origin:site,pathname:path}=new URL(req.url())
@@ -70,10 +71,13 @@ async function exercise(width) {
       }))})
     }
     if (req.method()==='POST' && path===base+'/preview') {
+      if (failPreview) return route.fulfill({status:503,json:{error:'无法检查路由变更'}})
       proposed=req.postDataJSON()
       return json({affected:nodes.map(n=>n.id),impacts:{},warnings:[]})
     }
     if (req.method()==='PUT' && path===base+'/policy') {
+      writes++
+      if (failSave) return route.fulfill({status:503,json:{error:'路由发布失败'}})
       const body=req.postDataJSON()
       if (body.revision!==net.revision || JSON.stringify(proposed)!==JSON.stringify(body)) {
         errors.push('发布内容与预览不符或版本过期')
@@ -88,7 +92,7 @@ async function exercise(width) {
     return route.abort()
   })
 
-  const dialog=page.locator('[data-slot=sheet-content]')
+  const dialog=page.locator('[data-slot=sheet-content], [data-slot=dialog-content], [data-slot=alert-dialog-content]')
   const button=(name,scope=page)=>scope.getByRole('button',{name,exact:true})
   const tab=(name,selected)=>page.getByRole('tab',{name,selected,exact:true})
   const switchTo=async name=>{
@@ -119,12 +123,12 @@ async function exercise(width) {
     await page.screenshot({path:join(shots,name+'-'+width+'.png'),animations:'disabled'})
     await page.setViewportSize(viewport)
   }
-  const publish=async (review=true)=>{
+  const publish=async (review=true,action='确认发布')=>{
     const revision=net.revision
     if (review) await button('预览变更',dialog).click()
-    await dialog.getByText('运行配置变化').waitFor()
+    if (review) await dialog.getByText('运行配置变化').waitFor()
     await fits()
-    await button('确认发布',dialog).click()
+    await button(action,dialog).click()
     await dialog.waitFor({state:'hidden'})
     assert.equal(net.revision,revision+1)
   }
@@ -149,6 +153,56 @@ async function exercise(width) {
     await expect(button(home.name)).toBeVisible()
     await expect(button(cloud.name)).toHaveCount(0)
     await expect(table('路由').locator('tbody tr')).toHaveCount(1)
+    const row=table('路由').locator('tbody tr')
+    const toggle=row.getByRole('switch',{name:home.name,exact:true})
+    await expect(toggle).toBeChecked()
+    const actions=row.locator('[data-kind=actions] button')
+    await expect(actions).toHaveText(['',''])
+    await expect(actions.locator('svg')).toHaveCount(2)
+    await expect(button('编辑 '+home.name,row)).toHaveAttribute('data-tone','primary')
+    await expect(button('删除 '+home.name,row)).toHaveAttribute('data-tone','danger')
+    if (!mobile) {
+      const tooltip=page.locator('[data-slot=tooltip-content][data-open]')
+      await button('删除 '+home.name,row).hover()
+      await expect(tooltip).toHaveText('删除')
+      await page.mouse.move(0,0)
+      await toggle.focus()
+      await page.keyboard.press('Tab')
+      await expect(tooltip).toHaveText('编辑')
+    }
+    await expect(row.getByText('已启用',{exact:true})).toBeVisible()
+    failPreview=true
+    await toggle.click()
+    await expect(dialog.getByRole('alert')).toContainText('无法检查路由变更')
+    await expect(button('停用路由',dialog)).toBeDisabled()
+    assert.equal(writes,0)
+    failPreview=false
+    await button('重新检查',dialog).click()
+    await expect(button('停用路由',dialog)).toBeEnabled()
+    await expect(dialog.locator('[data-slot=collapsible-trigger]')).toHaveCount(0)
+    await expect(dialog.locator('.review-fields')).toContainText(home.cidr)
+    await expect(dialog.locator('.route-preview')).toContainText(second.name)
+    await fits()
+    failSave=true
+    await button('停用路由',dialog).click()
+    await expect(dialog.getByRole('alert')).toContainText('路由发布失败')
+    await button('取消',dialog).click()
+    await dialog.waitFor({state:'hidden'})
+    assert.equal(writes,1)
+    failSave=false
+    await expect(toggle).toBeChecked()
+    await expect(row.getByText('已启用',{exact:true})).toBeVisible()
+    await button('编辑 '+home.name,row).click()
+    await field('路由名称').fill('本地修改')
+    await page.keyboard.press('Escape')
+    const leave=page.getByRole('alertdialog')
+    await button('取消',leave).click()
+    await leave.waitFor({state:'hidden'})
+    await expect(field('路由名称')).toHaveValue('本地修改')
+    await page.keyboard.press('Escape')
+    await button('放弃修改',leave).click()
+    await dialog.waitFor({state:'hidden'})
+    assert.equal(writes,1)
 
     await go({section:'manual'})
     await expect(tab('路由接收',true)).toBeVisible()
@@ -178,20 +232,18 @@ async function exercise(width) {
     await expect(policyTip).toBeHidden()
     await expect(policyField).toBeVisible()
     await choose(dialog,'接收策略','指定接收')
-    await expect(button('保存并应用',dialog)).toBeDisabled()
+    await expect(button('预览变更',dialog)).toBeDisabled()
     await expect(checkbox(disabled.name)).toBeDisabled()
     await checkbox(home.name).click()
     await checkbox(cloud.name).click()
     await fits()
-    await button('保存并应用',dialog).click()
-    await dialog.waitFor({state:'hidden'})
+    await publish()
     assert.deepEqual(policy.defaults.advanced,{enable_manual_routes:true,route_ids:[home.id,cloud.id],routes:[]})
     await button('编辑 '+gateway.name+' 路由接收').click()
     await choose(dialog,'接收策略','指定接收')
     await expect(checkbox(home.name)).toHaveCount(0)
     await expect(checkbox(cloud.name)).toBeChecked()
-    await button('保存并应用',dialog).click()
-    await dialog.waitFor({state:'hidden'})
+    await publish()
     assert.deepEqual(advanced(gateway).route_ids,[cloud.id],'自身发布的网段不能写入节点覆盖')
 
     await button('编辑 '+client.name+' 路由接收').click()
@@ -199,14 +251,20 @@ async function exercise(width) {
     await checkbox(cloud.name).click()
     await button('高级设置',dialog).click()
     await field('额外网段').fill(home.cidr)
-    await expect(button('保存并应用',dialog)).toBeDisabled()
+    await expect(button('预览变更',dialog)).toBeDisabled()
     const extra='10.89.1.0/24'
     await field('额外网段').fill(extra)
     await capture('receive-editor')
-    await button('保存并应用',dialog).click()
-    await dialog.waitFor({state:'hidden'})
+    await publish()
     assert.deepEqual(advanced(client),{enable_manual_routes:true,route_ids:[home.id],routes:[extra]})
     await switchTo('子网路由')
+    const enable=table('路由').getByRole('switch',{name:disabled.name,exact:true})
+    await expect(enable).not.toBeChecked()
+    await enable.press('Space')
+    await expect(button('启用路由',dialog)).toBeEnabled()
+    await button('取消',dialog).click()
+    await dialog.waitFor({state:'hidden'})
+    await expect(enable).not.toBeChecked()
     await expect(button(home.name+' 的预计接收节点')).toHaveText('7 台')
     await button(home.name).click()
     await expect(dialog).toContainText('已通告')
@@ -239,15 +297,14 @@ async function exercise(width) {
     await button('编辑路由',dialog).click()
     await expect(field('目标网段')).toHaveValue(home.cidr)
     await expect(field('映射网段')).toHaveCount(0)
-    await dialog.getByRole('switch',{name:'启用地址映射'}).click()
+    await dialog.getByRole('checkbox',{name:'启用地址映射'}).click()
     await field('映射网段').fill('10.90.0.0/16')
-    await expect(button('保存并应用',dialog)).toBeDisabled()
+    await expect(button('预览变更',dialog)).toBeDisabled()
     const mapped='10.90.0.0/24'
     await field('映射网段').fill(mapped)
     await fits()
     const beforeMap=net.revision
-    await button('保存并应用',dialog).click()
-    await dialog.waitFor({state:'hidden'})
+    await publish()
     assert.equal(net.revision,beforeMap+1)
     assert.deepEqual(policy.routes.find(r=>r.id===home.id),{...home,mapped_cidr:mapped})
     await expect(table('路由')).toContainText(mapped)
@@ -297,7 +354,8 @@ async function exercise(width) {
     await capture('providers')
     await button('停用 '+second.name+' 出口').click()
     await checkbox('同时清理出口列表中的引用').click()
-    await publish()
+    await expect(page.locator('[data-slot=dialog-content]')).toBeVisible()
+    await publish(false,'停用出口')
     assert.deepEqual(advanced(client).exit_nodes,[first.ip])
     await switchTo('路由接收')
     await button('编辑 '+gateway.name+' 路由接收').click()
@@ -307,7 +365,7 @@ async function exercise(width) {
     await switchTo('子网路由')
     await button('删除 '+home.name).click()
     await expect(dialog).toContainText('将同步移除 2 处')
-    await publish(false)
+    await publish(false,'删除路由')
     assert.deepEqual(policy.defaults.advanced.route_ids,[cloud.id])
     assert.deepEqual(advanced(client),{enable_manual_routes:true,route_ids:[],routes:[extra],exit_nodes:[first.ip]})
     assert.deepEqual(errors,[])

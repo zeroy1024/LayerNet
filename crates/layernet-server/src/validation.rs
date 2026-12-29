@@ -175,6 +175,17 @@ pub fn validate(
     network: &str,
     addresses: &BTreeMap<String, String>,
 ) -> ApiResult<Vec<String>> {
+    validate_against(p, network, addresses, None)
+}
+
+// Validate every field even in previews. Limit advice to the settings the
+// operator is changing, without comparing translated warning strings.
+pub(crate) fn validate_against(
+    p: &Policy,
+    network: &str,
+    addresses: &BTreeMap<String, String>,
+    previous: Option<&Policy>,
+) -> ApiResult<Vec<String>> {
     if p.routes.len() > 512
         || p.services.len() > 512
         || p.firewall.objects.len() > 256
@@ -244,31 +255,34 @@ pub fn validate(
             ));
         }
     }
-    if direct_only {
-        warnings.push("同时关闭自动 P2P 并要求仅直连，没有现成直连的节点可能不可达".into());
-    }
     if insecure {
         return Err("托管网络不能关闭传输加密或使用 XOR".into());
     }
-    if encryption.len() > 1 {
-        warnings.push("节点间加密设置不一致，可能无法建立连接".into());
+    if previous.is_none_or(|old| old.defaults != p.defaults || old.overrides != p.overrides) {
+        if direct_only {
+            warnings.push("同时关闭自动 P2P 并要求仅直连，没有现成直连的节点可能不可达".into());
+        }
+        if encryption.len() > 1 {
+            warnings.push("节点间加密设置不一致，可能无法建立连接".into());
+        }
+        if inactive_exit {
+            warnings.push("部分指定的出口节点尚未开启出口转发".into());
+        }
+        if proxy_input {
+            warnings.push(
+                "已允许 KCP 或 QUIC 代理入站。代理连接的来源地址可能不可信，请仅对可信节点开放。"
+                    .into(),
+            );
+        }
+        if socks {
+            warnings.push("ET 的 SOCKS5 在所有 IPv4 接口监听，请确认宿主机限制了接入范围".into());
+        }
     }
-    if inactive_exit {
-        warnings.push("部分指定的出口节点尚未开启出口转发".into());
-    }
-    if proxy_input {
-        warnings.push(
-            "已允许 KCP 或 QUIC 代理入站。代理连接的来源地址可能不可信，请仅对可信节点开放。"
-                .into(),
-        );
-    }
-    if socks {
-        warnings.push("ET 的 SOCKS5 在所有 IPv4 接口监听，请确认宿主机限制了接入范围".into());
-    }
-    if p.network_options
-        .credentials
-        .values()
-        .any(|g| g.expiry_unix <= crate::control::now())
+    if previous.is_none_or(|old| old.network_options.credentials != p.network_options.credentials)
+        && p.network_options
+            .credentials
+            .values()
+            .any(|g| g.expiry_unix <= crate::control::now())
     {
         warnings.push("有托管凭证已过期，对应节点可能无法建立新连接".into());
     }
@@ -407,6 +421,9 @@ pub fn validate(
     vpn_devices(p, subnet, &mut ips, &routes, &originals, &mut register)?;
     let mut wildcard = false;
     let mut custom = false;
+    let targets_changed = previous.is_none_or(|old| {
+        old.routes != p.routes || old.vpn != p.vpn || old.vpn_networks != p.vpn_networks
+    });
     for s in &p.services {
         register(&s.id, &s.name)?;
         let local = addresses[&s.node_id]
@@ -417,9 +434,22 @@ pub fn validate(
             if !ports.insert((&s.node_id, &s.protocol, s.bind_port)) {
                 return Err("同一节点的服务与其他监听端口冲突".into());
             }
-            wildcard |= bind.is_unspecified();
-            custom |= !bind.is_unspecified() && !bind.is_loopback() && bind != local;
-            if !ips.contains(&dst)
+            let changed = previous.is_none_or(|old| {
+                !old.services.iter().any(|prior| {
+                    prior.id == s.id
+                        && prior.enabled
+                        && prior.node_id == s.node_id
+                        && prior.protocol == s.protocol
+                        && prior.bind_ip == s.bind_ip
+                        && prior.bind_port == s.bind_port
+                        && prior.target_ip == s.target_ip
+                        && prior.target_port == s.target_port
+                })
+            });
+            wildcard |= changed && bind.is_unspecified();
+            custom |= changed && !bind.is_unspecified() && !bind.is_loopback() && bind != local;
+            if (changed || targets_changed)
+                && !ips.contains(&dst)
                 && !routes
                     .iter()
                     .skip(1)
@@ -456,8 +486,13 @@ pub fn validate(
             return Err("单条规则的来源、目标或端口过多".into());
         }
     }
-    warnings.extend(validate_firewall(p)?);
-    if p.firewall.default_action == "deny" {
+    let firewall = validate_firewall(p)?;
+    if previous.is_none_or(|old| old.firewall != p.firewall) {
+        warnings.extend(firewall);
+    }
+    if p.firewall.default_action == "deny"
+        && previous.is_none_or(|old| old.firewall.default_action != "deny")
+    {
         warnings.push("默认拒绝将阻止未命中允许规则的新连接，请确认保留管理路径".into())
     }
     Ok(warnings)

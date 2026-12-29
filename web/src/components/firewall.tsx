@@ -1,3 +1,6 @@
+import {ReviewChanges, type ReviewFact} from './review'
+import {TableAction} from '@/components/table-action'
+import {DraftGuard} from './draft-guard'
 import {useId, useRef, useState, type FormEvent} from 'react'
 import {addressNumber} from '@/lib/network-fields'
 import {
@@ -10,19 +13,19 @@ import {DndContext, closestCenter, KeyboardSensor, PointerSensor, useDndContext,
 import {SortableContext, arrayMove, useSortable, sortableKeyboardCoordinates, verticalListSortingStrategy} from '@dnd-kit/sortable'
 import {CSS} from '@dnd-kit/utilities'
 import {
-  Circle, CircleAlert, ChevronDown, ChevronRight, ChevronUp, GripVertical, ListChecks, Plus, RotateCcw, Search, ShieldCheck, X,
+  Circle, CircleAlert, ChevronRight, ListChecks, Plus, RotateCcw, Search, ShieldCheck, X,
 } from 'lucide-react'
 import {message} from '../api'
 import {policyApi, type Action, type AddressObject, type Decision, type Protocol, type Rule, type TestFlow} from '../policy'
-import {Actions, Header, PortField, Publish, upsert, useQuickPublish, type Change, type Scope} from './publish'
+import {Actions, Header, PortField, Publish, upsert, type Change, type Scope} from './publish'
 import {FirewallObjects} from './firewall-objects'
 import {
-  Alert, AlertDescription, Badge, Button, Checkbox, Empty, EmptyHeader, EmptyTitle, EmptyMedia,
+  Alert, AlertDescription, Badge, Button, Checkbox, Switch, Empty, EmptyHeader, EmptyTitle, EmptyMedia,
   Field, FieldLabel, FieldDescription, FieldError, HelpLabel, FieldSet, Input, Label,
   Select, SelectTrigger, SelectValue, SelectContent, SelectItem,
   Combobox, ComboboxInput, ComboboxContent, ComboboxEmpty, ComboboxList, ComboboxItem, ComboboxTrigger, ComboboxValue,
   Collapsible, CollapsibleContent, CollapsibleTrigger,
-  Switch, Table, TableHeader, TableHead, TableBody, TableRow, TableCell,
+  Table, TableHeader, TableHead, TableBody, TableRow, TableCell,
   Tooltip, HintTrigger, TooltipContent, TooltipTrigger,
 } from '@/components/ui'
 import '../resources.css'
@@ -107,14 +110,28 @@ function formatRefList(values: string[], objects: AddressObject[]) {
   }).join('、')
 }
 
-function summary(rule: Rule, objects: AddressObject[]) {
+function ruleFacts(rule: Rule, objects: AddressObject[], position:number, previous?:Rule):ReviewFact[] {
   return [
-    rule.name.trim(),
-    rule.enabled ? '启用' : '停用',
-    describe(rule.action),
-    formatRefList(rule.sources, objects) + ' → ' + formatRefList(rule.destinations, objects),
-    transport(rule),
-  ].join(' · ')
+    ['匹配顺序','第 '+position+' 条'],
+    ['状态',rule.enabled?'启用':'停用',previous && (previous.enabled?'启用':'停用')],
+    ['动作',describe(rule.action),previous && describe(previous.action)],
+    ['来源',formatRefList(rule.sources,objects),previous && formatRefList(previous.sources,objects)],
+    ['目标',formatRefList(rule.destinations,objects),previous && formatRefList(previous.destinations,objects)],
+    ['协议 / 端口',transport(rule),previous && transport(previous)],
+  ]
+}
+
+function RuleChanges({before,after}:{before:Rule[];after:Rule[]}) {
+  const original=new Map(before.map((rule,index)=>[rule.id,{index,enabled:rule.enabled}]))
+  const changes=after.flatMap((rule,index)=>{
+    const old=original.get(rule.id)
+    if (!old) return []
+    const updates=[]
+    if (old.index!==index) updates.push('第 '+(old.index+1)+' 条 → 第 '+(index+1)+' 条')
+    if (old.enabled!==rule.enabled) updates.push(rule.enabled?'停用 → 启用':'启用 → 停用')
+    return updates.length ? [rule.name+' · '+updates.join(' · ')] : []
+  })
+  return <ReviewChanges changes={changes}/>
 }
 
 function HostAddressField({label, text, change, lookup}: {
@@ -306,10 +323,11 @@ function FlowTester({scope, lookup, objects, create}: {
 // Only the page scrolls vertically. The table viewport is for wide columns.
 const ruleScroll = {canScroll: (el: Element) => el === el.ownerDocument.scrollingElement}
 
-function Row({scope, rules, objects, index, lookup, disabled, edit, move, toggle, remove}: {
+function Row({scope, rules, objects, index, lookup, disabled, editingDisabled, edit, move, toggle, remove}: {
   scope: Scope; rules: Rule[]; objects: AddressObject[]; index: number
   edit: () => void; move: (to: number) => void; toggle: () => void; remove: () => void
   disabled: boolean
+  editingDisabled: boolean
   lookup: Lookup
 }) {
   const rule = rules[index]
@@ -328,18 +346,16 @@ function Row({scope, rules, objects, index, lookup, disabled, edit, move, toggle
     data-associated={scope.matches?.includes(rule.id) || undefined} style={{transform: CSS.Translate.toString(offset), transition}}
     data-dragging={isDragging || undefined} className={rule.enabled ? '' : 'muted-row'}>
     <TableCell data-label="顺序"><div className="order">
-      <Button variant="ghost" ref={setActivatorNodeRef} data-order="" {...attributes} {...listeners} disabled={disabled}
-        aria-label={'调整顺序 ' + rule.name} className="touch-none"><GripVertical size="var(--icon-sm)"/></Button>
+      <TableAction action="drag" ref={setActivatorNodeRef} data-order="" {...attributes} {...listeners} disabled={disabled}
+        aria-label={'调整顺序 ' + rule.name} className="touch-none"/>
       {index + 1}
       <div className="inline-flex">
-        <Button variant="ghost" size="icon" className="reorder" aria-label={'上移 ' + rule.name} disabled={disabled || !index}
-          onClick={() => move(index - 1)}><ChevronUp/></Button>
-        <Button variant="ghost" size="icon" className="reorder" aria-label={'下移 ' + rule.name} disabled={disabled || index === rules.length - 1}
-          onClick={() => move(index + 1)}><ChevronDown/></Button>
+        <TableAction action="up" target={rule.name} disabled={disabled || !index} onClick={() => move(index - 1)}/>
+        <TableAction action="down" target={rule.name} disabled={disabled || index === rules.length - 1} onClick={() => move(index + 1)}/>
       </div>
     </div></TableCell>
     <TableCell data-label="规则名称" data-kind="title">
-      <Button variant="ghost" className="row-label" id={'rule-' + rule.id} disabled={disabled} onClick={edit}><strong className="resource-name">{rule.name}</strong></Button>
+      <Button variant="ghost" className="row-label" id={'rule-' + rule.id} disabled={editingDisabled} onClick={edit}><strong className="resource-name">{rule.name}</strong></Button>
       {shadow && <span className="micro policy-object policy-warning">被第 {rules.indexOf(shadow) + 1} 条「{shadow.name}」覆盖</span>}
     </TableCell>
     <TableCell data-label="来源"><AddressList refs={rule.sources} lookup={lookup} objects={objects}/></TableCell>
@@ -358,8 +374,13 @@ function Row({scope, rules, objects, index, lookup, disabled, edit, move, toggle
       </Tooltip> : <span className="muted">{rule.enabled && !scope.statsPending ? '未上报' : '—'}</span>}
       {counter && <small className="micro">{counter.reporting} 个节点上报</small>}
     </TableCell>
-    <TableCell data-label="规则开关"><Label className="status"><Switch aria-label={rule.name} disabled={disabled} checked={rule.enabled} onCheckedChange={toggle}/>{rule.enabled ? '启用' : '停用'}</Label></TableCell>
-    <TableCell data-label="操作" data-kind="actions"><Actions name={rule.name} disabled={disabled} edit={edit} remove={remove}/></TableCell>
+    <TableCell data-label="启用规则">
+      <Label className="status">
+        <Switch aria-label={rule.name} disabled={disabled} checked={rule.enabled} onCheckedChange={toggle}/>
+        {rule.enabled ? '已启用' : '已停用'}
+      </Label>
+    </TableCell>
+    <TableCell data-label="操作" data-kind="actions"><Actions name={rule.name} disabled={editingDisabled} edit={edit} remove={remove}/></TableCell>
   </TableRow>
 }
 
@@ -392,16 +413,17 @@ export function Firewall({scope, section, openSection}: {scope: Scope; section: 
   const lookup = addressLookup(scope.network, policy)
   const [draft, setDraft] = useState<{baseRevision: number; rules: Rule[]} | null>(null)
   const [action, setAction] = useState<Change>()
-  const quickPublish = useQuickPublish(scope)
   const [editor, setEditor] = useState<RuleEditor>()
   const [before, setBefore] = useState<string | null>(null)
   const destination = useRef<HTMLElement | null>(null)
+  const protocolTrigger = useRef<HTMLButtonElement>(null)
   const protocolHelpId = useId()
   const sensors = useSensors(useSensor(PointerSensor, {activationConstraint: {distance: 6}}),
     useSensor(KeyboardSensor, {coordinateGetter: sortableKeyboardCoordinates}))
   const staleDraft = !!draft && draft.baseRevision !== scope.network.revision
   const activeRules = draft && !staleDraft ? draft.rules : rules
   const locked = staleDraft || !!scope.unavailable
+  const editingDisabled = locked || !!draft
   const draftSummary = draft ? describeDraftChanges(rules, draft.rules) : ''
 
   if (section === 'objects') {
@@ -413,7 +435,7 @@ export function Firewall({scope, section, openSection}: {scope: Scope; section: 
     else setDraft({baseRevision: draft?.baseRevision ?? scope.network.revision, rules: next})
   }
   function newRule(flow?: TestFlow, before: string | null = null, action: Action = 'allow') {
-    if (locked) return
+    if (editingDisabled) return
     setBefore(before)
     setEditor({
       id: crypto.randomUUID(), enabled: true, name: '', action,
@@ -436,22 +458,22 @@ export function Firewall({scope, section, openSection}: {scope: Scope; section: 
     updateDraft(upsert(activeRules, {...rule, enabled: !rule.enabled}))
   }
   function removeRule(r: Rule) {
-    if (locked) return
-    const extra = draft && !staleDraft ? ' 同时发布未保存的规则排序/开关调整。' : ''
+    if (editingDisabled) return
     setAction({
       title: '删除规则',
-      description: '第 ' + (activeRules.indexOf(r) + 1) + ' 条 · ' + summary(r, objects) + '。删除后此规则将不再参与匹配。' + extra,
+      subject:r.name, facts:ruleFacts(r,objects,activeRules.indexOf(r)+1),
+      description:'删除后此规则将不再参与匹配。',
       danger: true,
-      draft: save(activeRules.filter(x => x.id !== r.id)),
+      draft: save(rules.filter(x => x.id !== r.id)),
     })
   }
   function publishDraft() {
     if (!draft || locked) return
-    void quickPublish.run('firewall-draft', {
+    setAction({
+      batch: true,
       title: '发布规则调整',
-      description: (draftSummary || '更新防火墙规则顺序和启停状态') + '。新连接按顺序匹配，首条命中即生效。',
+      description:'新连接按顺序匹配，首条命中即生效。',
       draft: save(draft.rules),
-      onPublished: () => setDraft(null),
     })
   }
   function updateProtocols(next: Protocol[]) {
@@ -484,9 +506,12 @@ export function Firewall({scope, section, openSection}: {scope: Scope; section: 
   const others = editor ? activeRules.filter(r => r.id !== editor.id) : []
   const positions = new Map(others.map((r, i) => [r.id, '第 ' + (i + 1) + ' 条 · 在「' + r.name + '」之前']))
   positions.set('last', '第 ' + (others.length + 1) + ' 条 · 放在末尾')
+  const original = rules.find(r=>r.id===editor?.id)
   const proposed = [...others]
   const proposedIndex = before ? others.findIndex(r => r.id === before) : others.length
   if (candidate && proposedIndex >= 0) proposed.splice(proposedIndex, 0, candidate)
+  const renameOnly = !!(editor && original && editor.name!==original.name && rules.indexOf(original)===proposedIndex &&
+    JSON.stringify({...editor,name:original.name})===JSON.stringify(editRule(original)))
   const shadow = editor?.enabled && proposedIndex >= 0 && !invalid && hiddenBy(proposed, proposedIndex, objects)
   const uncovered = candidate && !invalid ? uncoveredEntrances(candidate, policy.services, scope.network, objects) : []
 
@@ -494,7 +519,7 @@ export function Firewall({scope, section, openSection}: {scope: Scope; section: 
     {section === 'check' ? <FlowTester scope={scope} lookup={lookup} objects={objects} create={newRule}/> : <>
       <Header title="访问规则" count={activeRules.length}
         note={'已启用 ' + activeRules.filter(r => r.enabled).length}
-        help="新连接按顺序匹配，首条命中即生效。未命中时使用默认策略。排序和开关变更暂存，保存并发布后生效。">
+        help="新连接按顺序匹配，首条命中即生效。未命中时使用默认策略。启停与排序先暂存，预览并发布后生效。">
         {activeRules.length > 6 && <Combobox<Rule> items={activeRules} value={null} autoHighlight
           itemToStringLabel={r => r.name} itemToStringValue={r => r.id}
           filter={(r, q) => [r.name, describe(r.action), transport(r),
@@ -520,12 +545,12 @@ export function Firewall({scope, section, openSection}: {scope: Scope; section: 
         </Combobox>}
         <div className="flex items-center gap-2">
           <Label className="shrink-0" htmlFor="default-action">默认策略</Label>
-          <Select<Action> items={actions} value={default_action} disabled={locked} onValueChange={next => {
-            if (!locked && next && next !== default_action) setAction({
-              title: '修改默认策略', danger: true,
-              description: '未匹配规则的节点入站与子网转发流量将由' + describe(default_action) + '改为' + describe(next) + '，请检查管理所需的访问规则。' +
-                (draft && !staleDraft ? ' 同时发布未保存的规则排序/开关调整。' : ''),
-              draft: {...policy, firewall: {...policy.firewall, rules: activeRules, default_action: next}},
+          <Select<Action> items={actions} value={default_action} disabled={editingDisabled} onValueChange={next => {
+            if (!editingDisabled && next && next !== default_action) setAction({
+              title: '修改默认策略',
+              description:'影响未匹配规则的节点入站与子网转发流量，请检查管理所需的访问规则。',
+              facts:[['默认策略',describe(next),describe(default_action)]],
+              draft: {...policy, firewall: {...policy.firewall, rules, default_action: next}},
             })
           }}>
             <SelectTrigger id="default-action"><SelectValue/></SelectTrigger>
@@ -533,17 +558,17 @@ export function Firewall({scope, section, openSection}: {scope: Scope; section: 
               <SelectItem key={id} value={id}>{name}</SelectItem>)}</SelectContent>
           </Select>
         </div>
-        <Button variant="default" disabled={locked} onClick={() => newRule()}><Plus/>添加规则</Button>
+        <Button variant="default" disabled={editingDisabled} onClick={() => newRule()}><Plus/>添加规则</Button>
       </Header>
       {activeRules.length > 0 ?
         <DndContext sensors={sensors} collisionDetection={closestCenter} autoScroll={ruleScroll}
           onDragEnd={({active, over}) => { if (over) reorder(activeRules.findIndex(r => r.id === active.id), activeRules.findIndex(r => r.id === over.id)) }}>
           <div className="table-wrap features-table">
             <Table aria-label="网络规则" data-layout="ordered" className="policy-list">
-              <TableHeader><TableRow><TableHead>顺序</TableHead><TableHead>规则名称</TableHead><TableHead>来源</TableHead><TableHead>目标</TableHead><TableHead>协议 / 端口</TableHead><TableHead>动作</TableHead><TableHead>命中包</TableHead><TableHead>规则开关</TableHead><TableHead>操作</TableHead></TableRow></TableHeader>
+              <TableHeader><TableRow><TableHead>顺序</TableHead><TableHead>规则名称</TableHead><TableHead>来源</TableHead><TableHead>目标</TableHead><TableHead>协议 / 端口</TableHead><TableHead>动作</TableHead><TableHead>命中包</TableHead><TableHead>启用规则</TableHead><TableHead>操作</TableHead></TableRow></TableHeader>
               <TableBody>
                 <SortableContext items={activeRules} strategy={verticalListSortingStrategy}>
-                  {activeRules.map((rule, i) => <Row key={rule.id} scope={scope} rules={activeRules} objects={objects} index={i} lookup={lookup} disabled={locked}
+                  {activeRules.map((rule, i) => <Row key={rule.id} scope={scope} rules={activeRules} objects={objects} index={i} lookup={lookup} disabled={locked} editingDisabled={editingDisabled}
                     edit={() => { setBefore(activeRules[i + 1]?.id ?? null); setEditor(editRule(rule)) }}
                     move={to => reorder(i, to)} toggle={() => toggleRule(rule)} remove={() => removeRule(rule)}/>)}
                 </SortableContext>
@@ -552,30 +577,31 @@ export function Firewall({scope, section, openSection}: {scope: Scope; section: 
           </div>
         </DndContext> :
         <Empty><EmptyHeader><EmptyMedia variant="icon"><ShieldCheck/></EmptyMedia><EmptyTitle>尚未配置规则</EmptyTitle></EmptyHeader><p>当前所有新连接均按默认策略处理。</p></Empty>}
+      {draft && !staleDraft && <DraftGuard reset={()=>setDraft(null)}/>}
       {draft && <div className="draft-bar floating-bar" role="status">
         <span className="floating-bar-status">
           <Circle aria-hidden className={'dot ' + (staleDraft ? 'red' : 'blue')}/>
           <span className="min-w-0">
             {staleDraft
               ? '规则已在其他处更新至 v' + scope.network.revision + '，请撤销本地调整后重新排序或启停。'
-              : <>有未发布的调整：<strong>{draftSummary}</strong></>}
+              : <>待发布 · <strong>{draftSummary}</strong>。发布或撤销后可编辑规则和默认策略。</>}
           </span>
         </span>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <Button type="button" variant="ghost" disabled={!!quickPublish.busyId} onClick={() => setDraft(null)}><RotateCcw/>撤销调整</Button>
-          <Button type="button" disabled={locked || !!quickPublish.busyId} onClick={publishDraft}>
-            {quickPublish.busyId ? '发布中…' : '保存并发布'}
-          </Button>
+          <Button type="button" variant="ghost" onClick={() => setDraft(null)}><RotateCcw/>撤销调整</Button>
+          <Button type="button" disabled={locked} onClick={publishDraft}>预览并发布</Button>
         </div>
       </div>}
     </>}
-    {action && <Publish scope={scope} {...action} disabled={locked} onPublished={() => setDraft(null)} onClose={() => setAction(undefined)}/>}
-    {quickPublish.fallback && <Publish scope={scope} {...quickPublish.fallback} initialPreview={quickPublish.fallback.preview}
-      disabled={locked} onPublished={() => setDraft(null)} onClose={quickPublish.clearFallback}/>}
-    {editor && candidate && <Publish scope={scope} fast title={activeRules.some(r => r.id === editor.id) ? '编辑规则' : '添加规则'}
-      description={'第 ' + (proposedIndex + 1) + ' 条 · ' + summary(candidate, objects) + (draft && !staleDraft ? ' · 同时发布未保存的排序/开关调整' : '')}
-      disabled={locked || proposedIndex < 0 || invalid}
-      onPublished={() => setDraft(null)} onClose={() => setEditor(undefined)} draft={save(proposed)}>
+    {action && <Publish scope={scope} {...action} disabled={locked}
+      reviewDetails={action.batch && <RuleChanges before={rules} after={action.draft.firewall.rules}/>}
+      onPublished={() => setDraft(null)} onClose={() => setAction(undefined)}/>}
+    {editor && candidate && <Publish scope={scope}
+      direct={renameOnly || (!candidate.enabled && !original?.enabled)}
+      title={original ? '编辑规则' : '添加规则'}
+      description="" subject={candidate.name} facts={ruleFacts(candidate,objects,proposedIndex+1,original)}
+      disabled={editingDisabled || proposedIndex < 0 || invalid}
+      onClose={() => setEditor(undefined)} draft={save(proposed)}>
       <Field><FieldLabel><span>规则名称</span>
         <Input value={editor.name} required pattern=".*\S.*" maxLength={48} onChange={e => setEditor({...editor, name: e.target.value})}/></FieldLabel></Field>
       {!!others.length && <Field>
@@ -600,10 +626,22 @@ export function Firewall({scope, section, openSection}: {scope: Scope; section: 
           <HelpLabel htmlFor="rule-protocol" label="协议" descriptionId={protocolHelpId}
             help="可多选，匹配其中任一协议即可。「任意」与其他协议互斥。选中「任意」或 ICMP 会清空源端口和目标端口。"/>
           <Select<Protocol, true> multiple items={PROTOCOL_LABELS} value={editor.protocols} onValueChange={updateProtocols}>
-            <SelectTrigger id="rule-protocol" aria-invalid={!!protoError}
-              aria-describedby={protoError ? protocolHelpId + ' rule-protocol-error' : protocolHelpId}>
-              <SelectValue>{protocolLabel(editor.protocols)}</SelectValue>
-            </SelectTrigger>
+            <div className="acl-protocols">
+              <SelectTrigger ref={protocolTrigger} id="rule-protocol" aria-invalid={!!protoError}
+                aria-describedby={protoError ? protocolHelpId + ' rule-protocol-error' : protocolHelpId}>
+                <SelectValue className="sr-only">{protocolLabel(editor.protocols)}</SelectValue>
+              </SelectTrigger>
+              <div className="acl-protocol-tags">
+                {candidate.protocols.map(protocol => <Badge key={protocol} variant="outline">
+                  <span aria-hidden>{PROTOCOL_LABELS[protocol]}</span>
+                  {candidate.protocols.length > 1 && <Button type="button" variant="ghost" size="icon-xs"
+                    aria-label={'移除协议 ' + PROTOCOL_LABELS[protocol]} onClick={() => {
+                      updateProtocols(editor.protocols.filter(p => p !== protocol))
+                      protocolTrigger.current?.focus({preventScroll: true})
+                    }}><X/></Button>}
+                </Badge>)}
+              </div>
+            </div>
             <SelectContent>
               {Object.entries(PROTOCOL_LABELS).map(([value, label]) =>
                 <SelectItem key={value} value={value}>{label}</SelectItem>)}

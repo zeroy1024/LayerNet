@@ -1,10 +1,11 @@
+import {TableAction} from '@/components/table-action'
+import {EnableSwitch} from './confirm-action'
 import {useId, useState} from 'react'
-import {ChevronRight, CloudUpload, Pencil, Plus, Trash2} from 'lucide-react'
+import {ChevronRight, CloudUpload, Plus} from 'lucide-react'
 import {
   Button, Collapsible, CollapsibleContent, CollapsibleTrigger,
-  Field, FieldError, FieldLabel, HelpLabel, Input, Label, Switch,
+  Field, FieldError, FieldLabel, HelpLabel, Input, Label, Checkbox,
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
-  ScrollArea,
 } from '@/components/ui'
 import {derpDraft, derpLimit, derpReports, matchEndpoint, normalizeDerpUrl, regionError} from '@/lib/derp'
 import type {DerpEndpoint} from '@/lib/network-options'
@@ -42,19 +43,16 @@ export function DerpPage({scope,openSecurity}:{scope:Scope;openSecurity?:()=>voi
   return <div className="derp">
     <SettingsGroup title="DERP 中继" help={help} actions={controls}>
       <div className="settings-row derp-summary">
-        <Label htmlFor="derp-master">中继总开关</Label>
+        <Label htmlFor="derp-master">中继状态</Label>
         <div>
           <div className="split-line">
-            <Label className="status">
-              <Switch id="derp-master" aria-label="DERP 中继总开关" aria-describedby="derp-status"
-                checked={enabled} disabled={locked || (!enabled && !selected)} onCheckedChange={()=>setEdit({kind:'master'})}/>
-              {enabled?'开启':'关闭'}
-            </Label>
+            <EnableSwitch id="derp-master" describedBy="derp-status" name="DERP 中继总开关" enabled={enabled}
+              disabled={locked || (!enabled && !selected)} onChange={()=>setEdit({kind:'master'})}/>
             {credentials>0 && openSecurity && <Button variant="link" onClick={openSecurity}>接入安全</Button>}
           </div>
           <p className="hint" id="derp-status">{enabled
             ? '已向 '+included.length+' 个正式节点下发 '+selected+' 个中继地址。'
-            : selected?'当前仅保存地址，开启总开关后下发。':endpoints.length?'请先启用至少一个中继地址。':'请先添加并启用至少一个中继地址。'}
+            : selected?'当前仅保存地址，启用中继后下发。':endpoints.length?'请先启用至少一个中继地址。':'请先添加并启用至少一个中继地址。'}
             {credentials>0 && ' '+credentials+' 个凭证节点不接收 DERP 地址。'}</p>
         </div>
       </div>
@@ -87,18 +85,18 @@ export function DerpPage({scope,openSecurity}:{scope:Scope;openSecurity?:()=>voi
       {rows.length?<div className="table-wrap">
         <Table aria-label="DERP 中继地址">
           <TableHeader><TableRow>
-            <TableHead>中继地址</TableHead><TableHead>地区</TableHead><TableHead>地址开关</TableHead><TableHead>操作</TableHead>
+            <TableHead>中继地址</TableHead><TableHead>地区</TableHead><TableHead>状态</TableHead><TableHead>操作</TableHead>
           </TableRow></TableHeader>
           <TableBody>{rows.map(entry=><TableRow key={entry.url}>
             <TableCell data-label="中继地址" data-kind="title" className="ln-wrap"><strong className="mono">{entry.url}</strong></TableCell>
             <TableCell data-label="地区" className="ln-wrap">{entry.region??'—'}</TableCell>
-            <TableCell data-label="地址开关"><Label className="status">
-              <Switch checked={entry.enabled} disabled={locked} aria-label={'地址开关 '+entry.url}
-                onCheckedChange={()=>setEdit({kind:'toggle',entry})}/>{entry.enabled?'启用':'停用'}
-            </Label></TableCell>
+            <TableCell data-label="状态">
+              <EnableSwitch name={'地址开关 '+entry.url} enabled={entry.enabled} disabled={locked}
+                onChange={()=>setEdit({kind:'toggle',entry})}/>
+            </TableCell>
             <TableCell data-label="操作" data-kind="actions"><div className="entity-actions">
-              <Button variant="ghost" size="icon" disabled={locked} aria-label={'编辑 '+entry.url} onClick={()=>setEdit({kind:'update',entry})}><Pencil/></Button>
-              <Button variant="destructive" size="icon" disabled={locked} aria-label={'删除 '+entry.url} onClick={()=>setEdit({kind:'remove',entry})}><Trash2/></Button>
+              <TableAction action="edit" target={entry.url} disabled={locked} onClick={()=>setEdit({kind:'update',entry})}/>
+              <TableAction action="delete" target={entry.url} disabled={locked} onClick={()=>setEdit({kind:'remove',entry})}/>
             </div></TableCell>
           </TableRow>)}</TableBody>
         </Table>
@@ -135,30 +133,31 @@ function DerpEditor({scope,edit,close,published}:{scope:Scope;edit:Edit;close:()
   const count=next.filter(item=>item.enabled).length
   const enabled=edit.kind==='master' ? !current.enabled : count>0 && (current.enabled || activate)
   const stopping=current.enabled && !enabled
-  const title=edit.kind==='master'?(enabled?'开启':'关闭')+' DERP 中继':
+  const title=edit.kind==='master'?(enabled?'启用':'停用')+' DERP 中继':
     edit.kind==='import'?'导入 DERP Map':edit.kind==='add'?'添加中继地址':
     edit.kind==='update'?'编辑中继地址':edit.kind==='remove'?'删除中继地址':original?.enabled?'停用中继地址':'启用中继地址'
-  const detail=manual ? (original && original.url!==updated.url?original.url+' → ':'')+
-    updated.url+' · '+(region??'未指定地区')+' · '+(updated.enabled?'启用':'停用')+'。' :
-    edit.kind==='import'?'新增 '+imported.slice(0,3).map(entry=>entry.url).join('、')+
-      (imported.length>3?' 等 ':' 共 ')+imported.length+' 个地址，保留原有 '+endpoints.length+' 个地址。':
-    original?original.url+'。':''
+  const detail=edit.kind==='import'?'保留原有 '+endpoints.length+' 个地址。':''
   const reviewItems=edit.kind==='import' ? imported : edit.kind==='master' && enabled ? next.filter(item=>item.enabled) : []
   const description=detail+(enabled?
     '将向正式节点下发 '+count+' 个地址，凭证节点不接收 DERP 配置。':
     stopping?(edit.kind==='master'?'':'已无启用地址，将同时关闭 DERP。')+'停止下发中继地址，保留网络安全模式。':
-    'DERP 总开关已关闭，本次只保存地址。')
+    'DERP 中继未启用，本次只保存地址。')
   return <Publish scope={scope} title={title} description={description}
-    reviewDetails={reviewItems.length>0 && <Collapsible>
-      <CollapsibleTrigger><ChevronRight/>核对{edit.kind==='import'?'新增':'启用'}地址（{reviewItems.length}）</CollapsibleTrigger>
-      <CollapsibleContent>
-        <ScrollArea className="derp-candidates"><ul>{reviewItems.map(item=>
-          <li key={item.url} className="ln-wrap py-2">{item.region && <span>{item.region} · </span>}<span className="mono">{item.url}</span></li>
-        )}</ul></ScrollArea>
-      </CollapsibleContent>
-    </Collapsible>}
+    facts={manual || original ? [
+      ['中继地址',manual ? updated.url : original?.url,original?.url],
+      ['地区',(manual ? region : original?.region) || '未指定'],
+      ['地址状态',edit.kind==='remove' ? '删除' : (manual ? updated.enabled : !original?.enabled) ? '启用' : '停用',
+        original && (original.enabled?'启用':'停用')],
+    ] : undefined}
+    reviewDetails={reviewItems.length>0 && <section>
+      <h3>{edit.kind==='import'?'新增':'启用'}地址（{reviewItems.length}）</h3>
+      <ul>{reviewItems.map(item=>
+        <li key={item.url} className="ln-wrap py-2">{item.region && <span>{item.region} · </span>}<span className="mono">{item.url}</span></li>
+      )}</ul>
+    </section>}
     draft={derpDraft(base,{enabled,endpoints:next})} onClose={close} onPublished={published}
-    danger={edit.kind==='remove'||stopping} disabled={invalid || next.length>derpLimit || (enabled && !count)}>
+    danger={edit.kind==='remove'} stop={stopping || (edit.kind==='toggle' && original?.enabled)}
+    direct={manual && !current.enabled && !enabled} disabled={invalid || next.length>derpLimit || (enabled && !count)}>
     {(manual || edit.kind==='import') && <>
       {manual && <>
         <Field data-invalid={!!entry.url && !!urlError}>
@@ -175,11 +174,11 @@ function DerpEditor({scope,edit,close,published}:{scope:Scope;edit:Edit;close:()
             aria-invalid={!!badRegion} aria-describedby={badRegion?id+'-region-error':undefined}/>
           <FieldError id={id+'-region-error'}>{badRegion}</FieldError>
         </Field>
-        <Label className="split-line">启用此地址<Switch checked={entry.enabled} onCheckedChange={enabled=>setEntry({...entry,enabled})}/></Label>
+        <Label className="split-line">启用此地址<Checkbox checked={entry.enabled} onCheckedChange={enabled=>setEntry({...entry,enabled})}/></Label>
       </>}
       {edit.kind==='import' && <DerpImport network={scope.network} saved={endpoints} draft={map} change={setMap}/>}
       {!current.enabled && edit.kind!=='master' && count>0 &&
-        <Label className="split-line">同时开启 DERP 中继<Switch checked={activate} onCheckedChange={setActivate}/></Label>}
+        <Label className="split-line">同时开启 DERP 中继<Checkbox checked={activate} onCheckedChange={setActivate}/></Label>}
       {stopping && <p className="notice">这是最后一个启用的地址。停用后将同时关闭 DERP 中继。</p>}
     </>}
   </Publish>

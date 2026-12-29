@@ -1,5 +1,6 @@
+import {TableAction} from '@/components/table-action'
 import {useId, useState} from 'react'
-import {ArrowDown, ArrowUp, ChevronRight, LogOut, Pencil, Plus, Power, RotateCcw, Settings2, X} from 'lucide-react'
+import {ArrowDown, ArrowUp, ChevronRight, LogOut, Plus, Settings2, X} from 'lucide-react'
 import type {NetworkNode} from '../api'
 import {setAdvanced, type Policy} from '../policy'
 import {exitOrder, providesExit, removeExitReferences} from '@/lib/route-selection'
@@ -7,7 +8,7 @@ import {
   Button, Checkbox, Collapsible, CollapsibleContent, CollapsibleTrigger, Combobox, ComboboxContent,
   ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList, ComboboxTrigger, ComboboxValue,
   Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Field, FieldDescription, FieldError,
-  FieldLabel, HelpLabel, Label, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Switch,
+  FieldLabel, HelpLabel, Label, Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
   ScrollArea,
 } from '@/components/ui'
@@ -74,11 +75,9 @@ function ExitProviders({scope}:Props) {
             <TableCell data-label="配置来源" className={custom?'blue':'sub'}>{custom?'单独设置':'继承'}</TableCell>
             <TableCell data-label="节点同步"><State node={node}/></TableCell>
             <TableCell data-label="操作" data-kind="actions"><div className="entity-actions">
-              {custom && defaultOn && <Button variant="link" aria-label={'恢复 '+node.name+' 的出口继承'}
-                onClick={()=>setEditor({kind:'inherit',node})}><RotateCcw/>恢复继承</Button>}
-              <Button variant="destructive" aria-label={'停用 '+node.name+' 出口'} onClick={()=>setEditor({kind:'stop',node})}>
-                <Power/>停用
-              </Button>
+              {custom && defaultOn && <TableAction action="inherit" aria-label={'恢复 '+node.name+' 的出口继承'}
+                onClick={()=>setEditor({kind:'inherit',node})}/>}
+              <TableAction action="disable" aria-label={'停用 '+node.name+' 出口'} onClick={()=>setEditor({kind:'stop',node})}/>
             </div></TableCell>
           </TableRow>
         })}</TableBody>
@@ -124,19 +123,21 @@ function ProviderEditor({scope,editor,candidates,onClose}:Props & {
   const warning = hasReferences ? (cleanup?'同时从出口列表中删除引用。':'保留已有出口顺序，使用这些出口的流量可能中断。') : ''
   const detail = hasReferences && <p className="notice">影响 {impacted.length} 台使用节点{impacted.length?' · '+impacted.map(n=>n.name).join('、'):''}
     {exitOrder(policy).some(ip=>stoppedIps.has(ip)) && '，含网络默认出口列表'}。</p>
-  return <Publish title={title} scope={scope} description={description+' '+action+warning}
-    reviewDetails={detail} disabled={!changed} draft={draft} danger={editor.kind==='stop' || (!willProvide && hasReferences)} onClose={onClose}>
-    {isDefault ? <>
-      <Label className="split-line">默认允许节点提供出口<Switch checked={enabled} onCheckedChange={setEnabled}/></Label>
-      <p className="hint">影响新节点和继承此设置的节点。其他节点仍需单独选择使用哪些出口。</p>
-    </> : add ? <>
-      <ChooseNode network={{...network,nodes:candidates}} label="出口节点" value={selected} change={setSelected}/>
-      <p className="hint">{defaults?'将恢复继承网络默认值。':''}启用后，其他节点可以通过此节点转发流量。</p>
-    </> : <p className="hint">{description} {action}</p>}
-    {hasReferences && <>
+  const cleanupChoice=<Label className="route-choice"><Checkbox checked={cleanup} onCheckedChange={setCleanup}/>同时清理出口列表中的引用</Label>
+  return <Publish title={title} scope={scope} subject={description} description={action+warning}
+    reviewDetails={hasReferences && <>
       {detail}
-      <Label className="route-choice"><Checkbox checked={cleanup} onCheckedChange={setCleanup}/>同时清理出口列表中的引用</Label>
-      <p className="hint">{warning}</p>
+      {!isDefault && !add && cleanupChoice}
+    </>} disabled={!changed} draft={draft} stop={!willProvide} onClose={onClose}>
+    {(isDefault || add) && <>
+      {isDefault ? <>
+        <Label className="split-line">默认允许节点提供出口<Checkbox checked={enabled} onCheckedChange={setEnabled}/></Label>
+        <p className="hint">影响新节点和继承此设置的节点。其他节点仍需单独选择使用哪些出口。</p>
+      </> : <>
+        <ChooseNode network={{...network,nodes:candidates}} label="出口节点" value={selected} change={setSelected}/>
+        <p className="hint">{defaults?'将恢复继承网络默认值。':''}启用后，其他节点可以通过此节点转发流量。</p>
+      </>}
+      {hasReferences && <>{detail}{cleanupChoice}<p className="hint">{warning}</p></>}
     </>}
   </Publish>
 }
@@ -188,8 +189,8 @@ function ExitConsumers({scope,openProviders}:Props & {openProviders?:()=>void}) 
             <TableCell data-label="配置来源" className={custom?'blue':'sub'}>{custom?'单独设置':'继承'}</TableCell>
             <TableCell data-label="节点同步"><State node={node}/></TableCell>
             <TableCell data-label="操作" data-kind="actions">
-              <Button variant="ghost" aria-label={'编辑 '+node.name+' 使用出口'} disabled={network.client_dhcp}
-                onClick={()=>setEditor({node})}><Pencil/>编辑</Button>
+              <TableAction action="edit" target={node.name+' 使用出口'} disabled={network.client_dhcp}
+                onClick={()=>setEditor({node})}/>
             </TableCell>
           </TableRow>
         })}</TableBody>
@@ -230,11 +231,12 @@ function ConsumerEditor({scope,node,onClose}:Props & {node?:NetworkNode;onClose:
     reordered.splice(index+delta,0,entry)
     setOrder(reordered)
   }
-  const description = (initialMode==='inherit'?'继承 · ':'')+summary(current,names)+' → '+
-    (mode==='inherit'?'继承 · ':'')+summary(next,names)
+  const before = (initialMode==='inherit'?'继承 · ':'')+summary(current,names)
+  const after = (mode==='inherit'?'继承 · ':'')+summary(next,names)
   const warning = bad.length>0 && <p className="notice">以下出口当前不可用，流量可能中断。{summary(bad,names)}</p>
   return <Publish scope={scope} title={(node?.name ?? '网络默认')+' · 使用出口'}
-    description={description} draft={draft} onClose={onClose} disabled={!changed || !!error} reviewDetails={warning}>
+    description="" facts={[['当前出口',before],['变更后',after]]}
+    draft={draft} onClose={onClose} disabled={!changed || !!error} reviewDetails={warning}>
     <Field>
       <HelpLabel htmlFor={id} label="使用策略" descriptionId={id+'-scope'}
         help={(node?'':'新节点和继承默认值的节点按此顺序尝试出口。')+'自动排除节点自身。仅处理已进入 EasyTier 且未匹配路由的流量。接管系统流量还需配置接收网段或主机路由。'}/>

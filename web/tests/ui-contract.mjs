@@ -60,6 +60,9 @@ for await (const path of glob('**/*.{css,tsx}', {cwd:src})) {
   if (path === 'components/ui.tsx') continue
   assert.doesNotMatch(source, /<(?:AlertDialog|Dialog|Sheet)\b[^>]*\sopen(?:\s|=\{true\})/,
     path+' · 弹层需要经过受控的打开和关闭阶段')
+  for (const [cell] of source.matchAll(/<TableCell\b[^>]*\bdata-kind=["']actions["'][^>]*>[\s\S]*?<\/TableCell>/g)) {
+    assert.doesNotMatch(cell, /<Button\b/, path+' · 表格操作使用 TableAction，保留图标、配色和提示')
+  }
   for (const [tag] of source.matchAll(/<FieldDescription\b[^>]*>/g)) {
     assert.match(tag, /\sid=/, path+' · 字段说明需要提供可关联的 id')
   }

@@ -1,5 +1,6 @@
+import {TableAction} from '@/components/table-action'
 import {useId, useState} from 'react'
-import {Pencil, Plus, RotateCcw, Settings2} from 'lucide-react'
+import {Plus, RotateCcw, Settings2} from 'lucide-react'
 import type {NetworkNode} from '../api'
 import {effectiveSettings, setAdvanced, type Advanced, type Policy} from '../policy'
 import {forwardingPatch, forwardingSource, forwardingValues} from '@/lib/forwarding'
@@ -59,7 +60,7 @@ export function ForwardingOptions({scope,section}:Props) {
             <TableCell data-label="配置来源"><span className={source==='继承'?'sub':'blue'}>{source}</span></TableCell>
             <TableCell data-label="节点同步"><State node={node}/></TableCell>
             <TableCell data-label="操作" data-kind="actions">
-              <Button variant="ghost" aria-label={'编辑 '+node.name+' '+title} onClick={()=>setEditor({node})}><Pencil/>编辑</Button>
+              <TableAction action="edit" target={node.name+' '+title} onClick={()=>setEditor({node})}/>
             </TableCell>
           </TableRow>
         })}</TableBody>
@@ -91,11 +92,11 @@ function OptionEditor({scope,section,node,onClose}:Props & {node?:NetworkNode; o
   const choices = [{value:'true',label:'开启'},{value:'false',label:'关闭'}]
   if (node) choices.unshift({value:'inherit',label:'继承 · '+(defaults.enabled?'开启':'关闭')})
   const source = (values?:Advanced)=>node ? '（'+forwardingSource(section,values)+'）' : ''
-  const description = summary(current)+source(own)+' → '+summary(next)+source(patch)+
-    (next.enabled ? '。将监听所有 IPv4 接口，请确认宿主机已限制访问来源。' : '')
+  const description = next.enabled ? '将监听所有 IPv4 接口，请确认宿主机已限制访问来源。' : ''
 
   return <Publish scope={scope} title={(node?.name ?? '网络默认')+' · '+title} description={description}
-    fast disabled={!changed} draft={draft} onClose={onClose}>
+    facts={[['当前配置',summary(current)+source(own)],['变更后',summary(next)+source(patch)]]}
+    stop={!!current.enabled && !next.enabled} disabled={!changed} draft={draft} onClose={onClose}>
     {node ? <div className="split-line">
       <p className="hint">网络默认 · {summary(defaults)}</p>
     </div> : hasExplicitDefault && <div className="split-line">

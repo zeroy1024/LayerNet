@@ -1,6 +1,8 @@
+import {ReviewFields} from './review'
+import {TableAction} from '@/components/table-action'
 import {useState} from 'react'
 import {useQuery} from '@tanstack/react-query'
-import {Archive, ChevronRight, CircleAlert, Download, History} from 'lucide-react'
+import {Archive, ChevronRight, CircleAlert} from 'lucide-react'
 import {request,message} from '../api'
 import {bytes} from '@/lib/traffic'
 import {useOverlay} from '@/lib/use-overlay'
@@ -8,7 +10,7 @@ import {preventRepeat} from '@/lib/use-review-step'
 import {Header} from './publish'
 import {SettingsGroup, SettingsSaveBar, SettingsSwitch} from './settings-controls'
 import {
-  Alert, AlertDescription, AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  Alert, AlertDescription, AlertDialog, AlertDialogAction, AlertDialogCancel, ScrollPanel, AlertDialogContent,
   AlertDialogDescription, AlertDialogHeader, AlertDialogFooter, AlertDialogTitle, Button,
   Collapsible, CollapsibleContent, CollapsibleTrigger, HelpTip, Field, FieldLabel, Select, SelectTrigger, SelectContent, SelectValue, SelectItem,
   Table, TableHeader, TableHead, TableBody, TableRow, TableCell,
@@ -62,34 +64,35 @@ export function Account(){
   </section>
 }
 
-type Job={source?:Snapshot}
+type Job={source:Snapshot}
 function SnapshotConfirm({job,done,cancel}:{job:Job;done:(id:string)=>void;cancel:()=>void}){
   const [pending,setPending]=useState(false)
   const [error,setError]=useState('')
   const {rootProps,close}=useOverlay(cancel,pending)
   const {source}=job
-  const title=source?'生成恢复副本':'创建备份'
+  const title='生成恢复副本'
   async function submit(){
     if(pending || !rootProps.open)return
     setPending(true)
     setError('')
     try{
-      const result=await request<{id:string}>(source?'/backups/'+encodeURIComponent(source.id)+'/restore':'/backups','POST',undefined,300_000)
+      const result=await request<{id:string}>('/backups/'+encodeURIComponent(source.id)+'/restore','POST',undefined,300_000)
       done(result.id)
       close()
     }catch(e){setError(message(e));setPending(false)}
   }
   return <AlertDialog {...rootProps}>
     <AlertDialogContent onKeyDownCapture={preventRepeat}>
-      <AlertDialogHeader>
-        <AlertDialogTitle>{title}</AlertDialogTitle>
-        <AlertDialogDescription>
-          {source?'将校验 '+stamp(source.at)+' 的备份，生成独立文件。当前数据库和运行中的节点保持不变。':
-          '将所有网络、节点和配置历史保存到控制面所在主机。快照含网络密钥与私钥，请妥善保管并定期存到其他主机。'}
-        </AlertDialogDescription>
-      </AlertDialogHeader>
-      {source&&<p className="hint">{filename(source)}</p>}
-      {error&&<Alert variant="destructive"><CircleAlert/><AlertDescription>{error}</AlertDescription></Alert>}
+      <ScrollPanel className="alert-dialog-body">
+        <AlertDialogHeader>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          <AlertDialogDescription>
+            将校验备份并生成独立文件。当前数据库和运行中的节点保持不变。
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <ReviewFields facts={[['备份时间',stamp(source.at)],['备份文件',filename(source)],['文件大小',bytes(source.bytes)]]}/>
+        {error&&<Alert variant="destructive"><CircleAlert/><AlertDescription>{error}</AlertDescription></Alert>}
+      </ScrollPanel>
       <AlertDialogFooter>
         <AlertDialogCancel disabled={pending}>取消</AlertDialogCancel>
         <AlertDialogAction disabled={pending} onClick={submit}>{pending?'正在处理…':'确认'+title}</AlertDialogAction>
@@ -170,10 +173,24 @@ async function downloadBackup(file:Snapshot){
 
 export function MaintenancePage(){
   const state=useMaintenance()
+  const [creating,setCreating]=useState(false)
+  const [backupError,setBackupError]=useState('')
   const [job,setJob]=useState<Job>()
   const [completed,setCompleted]=useState<string>()
   const [downloading,setDownloading]=useState<string>()
   const [downloadError,setDownloadError]=useState('')
+  async function createBackup(){
+    if (creating || !state.isSuccess || downloading || job) return
+    setCreating(true)
+    setBackupError('')
+    setCompleted(undefined)
+    try {
+      const result=await request<{id:string}>('/backups','POST',undefined,300_000)
+      setCompleted(result.id)
+      await state.refetch()
+    } catch(e) {setBackupError(message(e))}
+    finally {setCreating(false)}
+  }
   async function download(file:Snapshot){
     setDownloading(file.id)
     setDownloadError('')
@@ -206,7 +223,8 @@ export function MaintenancePage(){
       {schedule&&<BackupSettings schedule={schedule} refresh={state.refetch}/>}
       <SettingsGroup title="数据库快照" count={snapshots}
         help={postgres?undefined:'手动备份和恢复副本各保留最近 30 份。自动备份按策略单独轮换。快照含网络密钥与私钥，请妥善保管并异地备份。'}
-        actions={!postgres&&<Button disabled={!state.isSuccess||!!downloading} onClick={()=>setJob({})}><Archive/>创建备份</Button>}>
+        actions={!postgres&&<Button disabled={creating||!state.isSuccess||!!downloading} onClick={createBackup}><Archive/>{creating?'正在创建…':'创建备份'}</Button>}>
+        {backupError && <p className="notice" role="alert">{backupError}</p>}
         {schedule?.last_at!=null && <p className="hint mb-3">最近备份 {stamp(schedule.last_at)}</p>}
         {unreadable&&<p role="alert" className="notice">无法读取备份目录，请检查服务账户权限和磁盘空间。</p>}
         {downloadError&&<p role="alert" className="notice">{downloadError}</p>}
@@ -218,10 +236,11 @@ export function MaintenancePage(){
             <TableCell data-label="时间">{stamp(f.at)}</TableCell>
             <TableCell data-label="文件名" className="ln-wrap">{filename(f)}</TableCell>
             <TableCell data-label="大小">{bytes(f.bytes)}</TableCell>
-            <TableCell data-kind="actions" data-label="操作">{f.kind==='backup'?<>
-              <Button disabled={!state.isSuccess||!!downloading} variant="link" onClick={()=>download(f)}><Download/>{downloading===f.id?'下载中…':'下载'}</Button>
-              <Button disabled={!state.isSuccess||!!downloading} variant="link" onClick={()=>setJob({source:f})}><History/>生成恢复副本</Button>
-            </>:'—'}</TableCell>
+            <TableCell data-kind="actions" data-label="操作">{f.kind==='backup'?<div className="entity-actions">
+              <TableAction action="download" disabled={creating||!state.isSuccess||!!downloading}
+                label={downloading===f.id?'下载中…':'下载'} onClick={()=>download(f)}/>
+              <TableAction action="recover" disabled={creating||!state.isSuccess||!!downloading} onClick={()=>setJob({source:f})}/>
+            </div>:'—'}</TableCell>
           </TableRow>)}</TableBody>
         </Table></div> : !unreadable&&<p className="hint">{postgres?'请使用 pg_dump 或数据库服务提供的备份功能。':'尚未创建数据库快照。'}</p>}
         <Collapsible className="mt-3">

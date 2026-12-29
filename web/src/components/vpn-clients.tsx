@@ -1,16 +1,18 @@
+import {TableAction} from '@/components/table-action'
 import {useState} from 'react'
-import {ChevronRight, Circle, KeyRound, Laptop, Search, X} from 'lucide-react'
+import {ChevronRight, Circle, Laptop, Search, X} from 'lucide-react'
 import type {Portal, VpnClient, VpnNetwork} from '../policy'
 import {portalLimit, portalLoads, vpnBindings, vpnStates} from '@/lib/vpn'
 import {
   Button, Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle,
-  InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, Label,
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Switch,
+  InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput,
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui'
-import {Header, Publish, upsert, useQuickPublish, type Change, type Scope} from './publish'
+import {Header, type Scope} from './publish'
 import {portalLabel, type OpenVpnNetwork} from './vpn-networks'
-import {Profile, profileUnavailable, vpnStateName} from './vpn-profile'
+import {vpnStateName} from './vpn-profile'
+import {DeviceActions, DeviceDialog, DeviceSwitch, type DeviceAction} from './vpn-device'
 
 type Filter = 'all' | 'online' | 'inactive' | 'disabled'
 const filters: Record<Filter, string> = {
@@ -22,10 +24,8 @@ const filters: Record<Filter, string> = {
 
 type ClientEntry = {
   client: VpnClient
-  group?: VpnNetwork
-  portal?: Portal
   state: ReturnType<ReturnType<typeof vpnStates>>
-}
+} & ({group:VpnNetwork; portal?:Portal} | {group?:undefined; portal:Portal})
 
 export function VpnClients({scope, openNetwork, openGateways, openPortal}: {
   scope: Scope
@@ -36,8 +36,7 @@ export function VpnClients({scope, openNetwork, openGateways, openPortal}: {
   const {network, policy} = scope
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
-  const [profile, setProfile] = useState<VpnClient>()
-  const quickPublish = useQuickPublish(scope)
+  const [action,setAction] = useState<DeviceAction>()
 
   const groups = policy.vpn_networks ?? []
   const portals = new Map(policy.vpn.map(p => [p.id, p]))
@@ -75,21 +74,6 @@ export function VpnClients({scope, openNetwork, openGateways, openPortal}: {
   ].join(' ').toLowerCase().includes(query))
   const rows = searched.filter(item => matchesFilter(item, filter))
 
-  function toggleClient(item: ClientEntry) {
-    const next = {...item.client, enabled: !item.client.enabled}
-    const draft = item.group
-      ? {...policy, vpn_networks: upsert(groups, {...item.group, clients: upsert(item.group.clients, next)})}
-      : item.portal
-        ? {...policy, vpn: upsert(policy.vpn, {...item.portal, clients: upsert(item.portal.clients, next)})}
-        : policy
-    const change: Change = {
-      title: (item.client.enabled ? '停用' : '启用') + ' VPN 终端',
-      description: [item.group?.name ?? '主网直连', item.client.name, item.client.ip, next.enabled ? '启用' : '停用'].join(' · '),
-      draft,
-    }
-    void quickPublish.run(item.client.id, change)
-  }
-
   const note = query || filter !== 'all'
     ? '匹配 ' + rows.length + ' / ' + all.length + ' 台终端'
     : all.length
@@ -122,7 +106,7 @@ export function VpnClients({scope, openNetwork, openGateways, openPortal}: {
       </EmptyHeader>
       <Button variant="secondary" onClick={() => openNetwork()}>前往 VPN 网络<ChevronRight/></Button>
     </Empty> : <div className="table-wrap features-table">
-      <Table aria-label="VPN 接入终端" className="policy-list">
+      <Table aria-label="VPN 接入终端" className="policy-list vpn-client-list">
         <TableHeader><TableRow>
           <TableHead>终端名称</TableHead>
           <TableHead>虚拟 IP</TableHead>
@@ -135,9 +119,8 @@ export function VpnClients({scope, openNetwork, openGateways, openPortal}: {
         <TableBody>
           {rows.map(item => {
             const {client, group, portal, state} = item
-            const reason = profileUnavailable(scope, portal, client, group)
             const atCapacity = !client.enabled && !!portal && (loads.get(portal.id) ?? 0) >= portalLimit
-            const openTarget = () => group ? openNetwork(group.id, client.id) : portal && openPortal(portal.id)
+            const openTarget = () => group ? openNetwork(group.id, client.id) : openPortal(portal.id)
             return <TableRow key={client.id} className={client.enabled ? '' : 'muted-row'}>
               <TableCell data-label="终端名称" data-kind="title">
                 <Button variant="ghost" className="row-label" onClick={openTarget}>
@@ -146,12 +129,12 @@ export function VpnClients({scope, openNetwork, openGateways, openPortal}: {
               </TableCell>
               <TableCell data-label="虚拟 IP" className="mono">{client.ip}</TableCell>
               <TableCell data-label="所属网络">
-                {group ? <Button variant="link" onClick={() => openNetwork(group.id)}>
+                {group ? <Button variant="link" className="vpn-resource-link" onClick={() => openNetwork(group.id)}>
                   {group.name}
                 </Button> : <span className="pill">主网直连</span>}
               </TableCell>
               <TableCell data-label="接入网关">
-                {portal ? <Button variant="link" onClick={() => openGateways(portal.node_id)}>
+                {portal ? <Button variant="link" className="vpn-resource-link" onClick={() => openGateways(portal.node_id)}>
                   {portalLabel(network, portal)}{!portal.enabled ? ' · 停用' : ''}
                 </Button> : <span className="muted">未关联</span>}
               </TableCell>
@@ -161,39 +144,25 @@ export function VpnClients({scope, openNetwork, openGateways, openPortal}: {
                   {state ? vpnStateName[state] : state === null ? '—' : scope.statsPending ? '正在读取…' : '暂无上报'}
                 </span>
               </TableCell>
-              <TableCell data-label="接入权限">
-                <Label className="status">
-                  <Switch aria-label={'终端开关 ' + client.name}
-                    disabled={atCapacity || quickPublish.busyId === client.id}
-                    checked={client.enabled} onCheckedChange={() => toggleClient(item)}/>
-                  {client.enabled ? '启用' : '停用'}
-                </Label>
-                {atCapacity && <small className="micro">网关已满</small>}
+              <TableCell data-label="接入权限" data-kind="toggle">
+                <DeviceSwitch name={'终端开关 '+client.name} scope={scope} entry={group || portal} client={client}
+                  atCapacity={atCapacity} open={setAction}/>
               </TableCell>
               <TableCell data-label="操作" data-kind="actions">
-                <div className="entity-actions">
-                  <Button variant="link" disabled={!!reason || !!scope.unavailable}
-                    aria-describedby={reason ? 'vpn-client-disabled-' + client.id : undefined}
-                    onClick={() => setProfile(client)}>
-                    <KeyRound/>配置文件
-                  </Button>
-                  <Button variant="link" onClick={openTarget}>详情<ChevronRight/></Button>
-                </div>
-                {reason && <small id={'vpn-client-disabled-' + client.id} className="micro">{reason}</small>}
+                <DeviceActions scope={scope} entry={group || portal} client={client} portal={portal}
+                  open={setAction} details={openTarget}/>
               </TableCell>
             </TableRow>
           })}
           {!rows.length && <TableRow><TableCell colSpan={7}>
             <p className="py-6 text-center muted">
               <span role="status">没有匹配的接入终端</span>{' '}
-              <Button variant="link" onClick={() => { setSearch(''); setFilter('all') }}>清除筛选</Button>
+              <TableAction action="clearFilter" onClick={() => { setSearch(''); setFilter('all') }}/>
             </p>
           </TableCell></TableRow>}
         </TableBody>
       </Table>
     </div>}
-    {profile && <Profile scope={scope} client={profile} close={() => setProfile(undefined)}/>}
-    {quickPublish.fallback && <Publish scope={scope} {...quickPublish.fallback} initialPreview={quickPublish.fallback.preview}
-      onClose={quickPublish.clearFallback}/>}
+    {action && <DeviceDialog scope={scope} action={action} close={()=>setAction(undefined)}/>}
   </section>
 }

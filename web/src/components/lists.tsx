@@ -1,8 +1,9 @@
+import {TableAction} from '@/components/table-action'
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
-  Ban, Check, ChevronRight, Circle, CircleAlert, Ellipsis, FileInput, GitBranch, Hexagon, KeyRound,
-  Network as NetworkIcon, Pencil, Plus, Route, Search, Settings2, ShieldCheck, Trash2, Waypoints, X,
+  Ban, Check, ChevronRight, Circle, CircleAlert, FileInput, GitBranch, Hexagon, KeyRound,
+  Network as NetworkIcon, Plus, Route, Search, Settings2, ShieldCheck, Trash2, Waypoints, X,
 } from 'lucide-react'
 import type { Coordinator, Network, NetworkNode } from '../api'
 import { policyApi, type Policy } from '../policy'
@@ -12,9 +13,9 @@ import { addressCapacity } from '@/lib/network-fields'
 import {
   Alert, AlertDescription, Badge, Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList,
   BreadcrumbPage, BreadcrumbSeparator, Button, Checkbox, DropdownMenu, DropdownMenuContent, DropdownMenuItem,
-  DropdownMenuTrigger, Empty, EmptyMedia, InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput,
+  Empty, EmptyMedia, InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput,
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Table, TableHeader, TableHead, TableBody,
-  TableRow, TableCell, HintTrigger, Tooltip, TooltipTrigger, TooltipContent,
+  TableRow, TableCell, HintTrigger, Tooltip, TooltipContent,
 } from '@/components/ui'
 import { NetworkStats, State } from './status'
 import { NodeDetail } from './node-detail'
@@ -116,16 +117,14 @@ function NetworkRow({network, current, select, configure, remove, openResource}:
       </TableCell>}
     <TableCell data-label="操作" data-kind="actions">
       <div className="entity-actions">
-        <Button variant="link" onClick={()=>configure(network)}>设置</Button>
+        <TableAction action="settings" onClick={()=>configure(network)}/>
         <DropdownMenu onOpenChangeComplete={open=>{
           if (!open && deleting.current) {
             deleting.current = false
             if (!occupied) remove(network)
           }
         }}>
-          <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label={'网络操作 '+network.name}/>}>
-            <Ellipsis/>
-          </DropdownMenuTrigger>
+          <TableAction action="more" aria-label={'网络操作 '+network.name}/>
           <DropdownMenuContent align="end" className="resource-actions">
             <DropdownMenuItem variant="destructive" disabled={occupied} aria-label={'删除网络 '+network.name}
               aria-describedby={occupied?'remove-network-'+network.id:undefined}
@@ -177,7 +176,7 @@ export function Networks({networks, current, select, create, configure, remove, 
           {visible.map(network=><NetworkRow key={network.id} network={network} current={current}
             select={select} configure={configure} remove={remove} openResource={openResource}/>)}
           {!visible.length && <TableRow><TableCell colSpan={9}><p className="py-6 text-center muted">
-            <span role="status">没有匹配的网络</span> <Button variant="link" onClick={()=>setSearch('')}>清空搜索</Button>
+            <span role="status">没有匹配的网络</span> <TableAction action="clearSearch" onClick={()=>setSearch('')}/>
           </p></TableCell></TableRow>}
         </TableBody>
       </Table>
@@ -239,9 +238,7 @@ function MemberMenu({node,rotate,revoke,remove}:MenuProps) {
     if (next==='revoke') { if (!node.revoked) revoke?.(node) }
     else if (!node.online) (next==='rotate' ? rotate : remove)(node)
   }}>
-    <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label={'节点操作 '+node.name}/>}>
-      <Ellipsis/>
-    </DropdownMenuTrigger>
+    <TableAction action="more" aria-label={'节点操作 '+node.name}/>
     <DropdownMenuContent align="end" className="resource-actions">
       <DropdownMenuItem variant={node.revoked?'default':'destructive'} disabled={node.online} aria-label={rotateLabel+' '+node.name}
         aria-describedby={node.online?'offline-'+node.id:undefined}
@@ -315,14 +312,9 @@ function MemberRow({network, node, info, direct, open, openResource, rotate, rev
     )}
     <TableCell data-label="操作" data-kind="actions">
       <div className="entity-actions">
-        <Tooltip>
-          <TooltipTrigger render={<Button variant="ghost" size="icon" aria-label="配置" onClick={()=>open(node)}/>}>
-            <Pencil/>
-          </TooltipTrigger>
-          <TooltipContent>节点配置</TooltipContent>
-        </Tooltip>
-        {waitingView && <Button variant="destructive" disabled={node.online} aria-label={'轮换凭据 '+node.name}
-          onClick={()=>rotate(node)}><KeyRound/>轮换凭据</Button>}
+        <TableAction action="settings" label="节点配置" aria-label="配置" onClick={()=>open(node)}/>
+        {waitingView && <TableAction action="rotate" target={node.name} disabled={node.online}
+          hint={node.online?'请先断开节点连接':undefined} onClick={()=>rotate(node)}/>}
         <MemberMenu node={node} rotate={rotate} revoke={revoke} remove={remove}/>
       </div>
     </TableCell>
@@ -505,9 +497,7 @@ export function Nodes({coordinator, network, initialStatus, open, create, allNet
             {!nodes.length && <TableRow><TableCell colSpan={waitingView?5:9}><p className="py-6 text-center muted">
               <span role="status">{status==='custom' && !details ? '等待读取节点配置' :
                 status==='attention' && !query?'当前没有离线或同步失败的节点':
-                status==='waiting' && !query?'当前没有待接入的节点':'没有匹配的节点'}</span> <Button variant="link" onClick={()=>{setSearch('');setStatus('all')}}>
-                {status==='all' ? '清空搜索' : '清除筛选'}
-              </Button>
+                status==='waiting' && !query?'当前没有待接入的节点':'没有匹配的节点'}</span> <TableAction action={status==='all'?'clearSearch':'clearFilter'} onClick={()=>{setSearch('');setStatus('all')}}/>
             </p></TableCell></TableRow>}
           </TableBody>
         </Table>

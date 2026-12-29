@@ -89,7 +89,7 @@ async function capture(context, lab) {
   await page.getByRole('navigation',{name:'控制面'}).getByRole('button',{name:'路由',exact:true}).click()
   const routes = table('路由')
   await routes.getByText('已同步',{exact:true}).nth(4).waitFor()
-  assert.equal(await routes.getByRole('switch',{checked:true}).count(), 5)
+  assert.equal(await routes.getByText('已启用',{exact:true}).count(), 5)
   assert.equal(await routes.locator('tbody tr').count(), 5)
   await screenshot('eight-routes.png')
   console.log('✓ 5 条子网路由启用并完成回读')

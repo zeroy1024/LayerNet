@@ -1,3 +1,4 @@
+import {TableAction} from '@/components/table-action'
 import {useTheme, setTheme, type Theme} from './lib/theme'
 import {useState, useEffect, useRef} from 'react'
 import {preventRepeat,useReviewStep} from '@/lib/use-review-step'
@@ -24,9 +25,10 @@ import {
   ToggleGroup, ToggleGroupItem,
   InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput,
   Tooltip, TooltipTrigger, TooltipContent, HelpTip,
-  ScrollPanel,
+  ScrollArea, ScrollPanel,
 } from '@/components/ui'
-import {AffectedNodes, Header} from './components/publish'
+import {Header} from './components/publish'
+import {AffectedNodes, ReviewWarnings} from './components/review'
 import {GatewaySettings} from './components/gateway'
 import {ControllerStatus,SystemEvents} from './components/controller'
 import {Account, MaintenancePage} from './components/maintenance'
@@ -160,23 +162,23 @@ function Compare({data,rev,network}:{data:Diff;rev:number;network:Network}){
   if(rev===data.revision) return <>
     <div className="split-line"><strong className="wrap-anywhere">{data.snapshot.name}</strong><span className="sub">当前版本 · {data.snapshot.nodes.length} 个节点</span></div>
     <SnapshotRows rows={to}/>
-    <Collapsible><CollapsibleTrigger>查看配置 JSON<ChevronRight/></CollapsibleTrigger><CollapsibleContent><pre className="command">{JSON.stringify(data.snapshot,null,2)}</pre></CollapsibleContent></Collapsible>
+    <section><h3>配置 JSON</h3><ScrollArea className="snapshot-source"><pre className="command">{JSON.stringify(data.snapshot,null,2)}</pre></ScrollArea></section>
   </>
   return <>
     <div className="split-line"><h3>当前 v{data.revision} → 目标 v{rev}</h3><span className="muted">{changes.length} 项差异</span></div>
     {data.blocked&&<Alert variant="destructive"><CircleAlert/><AlertDescription>{data.blocked}</AlertDescription></Alert>}
+    {data.preview && <ReviewWarnings warnings={data.preview.warnings}/>}
     {data.preview&&changes.length>0&&<div className="notice-row">
       <p><strong>{affected.length?'将同步 '+affected.length+' 个节点':'无需同步节点'}</strong>　恢复会创建新版本，节点接入凭据保持不变。</p>
-      <AffectedNodes network={network} ids={affected} impacts={data.preview.impacts}/>
     </div>}
-    {data.preview?.warnings.map((w,i)=><p key={i} className="notice">{w}</p>)}
     {changes.length===0?<div className="notice-row">配置与当前版本一致。</div>:changes.map(k=>
       <div className="ln-diff" key={k}>
         <strong>{(to.get(k)||from.get(k))?.label}</strong>
         <div className="sub">当前　{from.get(k)?.detail??'无'}</div>
         <div className="blue">目标　{to.get(k)?.detail??'移除'}</div>
       </div>)}
-    <Collapsible><CollapsibleTrigger>查看目标配置<ChevronRight/></CollapsibleTrigger><CollapsibleContent><pre className="command">{JSON.stringify(data.snapshot,null,2)}</pre></CollapsibleContent></Collapsible>
+    {data.preview && changes.length>0 && <AffectedNodes network={network} ids={affected} impacts={data.preview.impacts}/>}
+    <section><h3>目标配置 JSON</h3><ScrollArea className="snapshot-source"><pre className="command">{JSON.stringify(data.snapshot,null,2)}</pre></ScrollArea></section>
   </>
 }
 
@@ -234,7 +236,7 @@ function Restore({network,rev,onClosed}:{network:Network;rev:number;onClosed:(re
       </ScrollPanel>
       <SheetFooter>
         <Button variant="ghost" onClick={close} disabled={saving}>取消</Button>
-        {rev<base&&<Button variant="default" disabled={!allowed} onClick={restore}>
+        {rev<base&&<Button variant="destructive" disabled={!allowed} onClick={restore}>
           <RotateCcw/>{saving?'正在恢复…':'确认恢复'}
         </Button>}
       </SheetFooter>
@@ -309,7 +311,10 @@ function Activity({network,refresh,section,eventFilter='events',onEventFilter,sh
       <TableBody>{revisions.map(v=><TableRow key={v.revision}>
         <TableCell data-label="版本" data-kind="title"><strong className="mono">v{v.revision}</strong> {v.revision===network.revision&&<Badge variant="secondary" className="tag">当前</Badge>}</TableCell>
         <TableCell data-label="提交时间" className="sub">{time(v.at)}</TableCell><TableCell data-label="变更" className="ln-wrap">{v.summary}</TableCell>
-        <TableCell data-label="操作" data-kind="actions"><Button variant="link" onClick={()=>setRev(v.revision)}>{v.revision===network.revision?'查看配置':'比较与恢复'}<ChevronRight/></Button></TableCell>
+        <TableCell data-label="操作" data-kind="actions">
+          <TableAction action={v.revision===network.revision?'details':'compare'}
+            label={v.revision===network.revision?'查看配置':undefined} onClick={()=>setRev(v.revision)}/>
+        </TableCell>
       </TableRow>)}</TableBody></Table></div>:!versions&&rows.length?<div className="table-wrap"><Table className="event-log" aria-label="事件记录">
       <TableHeader><TableRow><TableHead>对象</TableHead><TableHead>类型</TableHead><TableHead>详情</TableHead>
         {alerts&&<TableHead>当前节点状态</TableHead>}<TableHead>发生时间</TableHead></TableRow></TableHeader>
@@ -699,15 +704,12 @@ function ImportDialog({review,importSession}:{review:CheckedImport;importSession
           </div>)}
           <div><dt>防火墙默认策略</dt><dd>{payload.policy.firewall.default_action==='allow'?'允许':'拒绝'}</dd></div>
         </dl>
-        <Collapsible>
-          <CollapsibleTrigger>查看导入配置<ChevronRight/></CollapsibleTrigger>
-          <CollapsibleContent><SnapshotRows rows={lines(payload)}/></CollapsibleContent>
-        </Collapsible>
         {payload.nodes.length>0&&<p className="notice">接入地址只显示一次，创建后请逐一保存。</p>}
-        {preview.warnings.map((warning,i)=><p key={i} className="notice">{warning}</p>)}
+        <ReviewWarnings warnings={preview.warnings}/>
         {error&&<Alert variant="destructive"><CircleAlert/><AlertDescription>
           {error} 请核对网络列表后重新校验。
         </AlertDescription></Alert>}
+        <section><h3>导入配置明细</h3><SnapshotRows rows={lines(payload)}/></section>
       </ScrollPanel>}
       <DialogFooter>
         {result?<Button disabled={!saved&&result.enrollments.length>0} onClick={close}>完成</Button>:<>

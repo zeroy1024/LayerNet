@@ -7,7 +7,7 @@ import {useOverlay} from '@/lib/use-overlay'
 import type {AddressObject} from '../policy'
 import {Actions, Header, Publish, upsert, type Change, type Scope} from './publish'
 import {
-  AlertDialog, AlertDialogAction, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader,
+  AlertDialog, AlertDialogAction, ScrollPanel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader,
   AlertDialogTitle, Badge, Button, Collapsible, CollapsibleContent, CollapsibleTrigger,
   Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList, ComboboxTrigger,
   Empty, EmptyHeader, EmptyMedia, EmptyTitle, Field, FieldDescription, FieldError, FieldLabel, HelpLabel,
@@ -31,16 +31,18 @@ function BlockedDelete({name, objects, rules, onOpenRules, onClose}: {
   const overlay = useOverlay(onClose)
   return <AlertDialog {...overlay.rootProps}>
     <AlertDialogContent>
-      <AlertDialogHeader>
-        <AlertDialogTitle>无法删除地址对象「{name}」</AlertDialogTitle>
-        <AlertDialogDescription>
-          请先解除以下位置对该对象的引用，再重新删除。
-        </AlertDialogDescription>
-      </AlertDialogHeader>
-      <div className="acl-blocked-refs">
-        {objects.length > 0 && <p><strong>嵌套于对象：</strong>{objects.map(o => o.name).join('、')}</p>}
-        {rules.length > 0 && <p><strong>被访问规则引用：</strong>{rules.map(r => r.name).join('、')}</p>}
-      </div>
+      <ScrollPanel className="alert-dialog-body">
+        <AlertDialogHeader>
+          <AlertDialogTitle>无法删除地址对象「{name}」</AlertDialogTitle>
+          <AlertDialogDescription>
+            请先解除以下位置对该对象的引用，再重新删除。
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <div className="acl-blocked-refs">
+          {objects.length > 0 && <p><strong>嵌套于对象：</strong>{objects.map(o => o.name).join('、')}</p>}
+          {rules.length > 0 && <p><strong>被访问规则引用：</strong>{rules.map(r => r.name).join('、')}</p>}
+        </div>
+      </ScrollPanel>
       <AlertDialogFooter>
         {rules.length > 0 && <Button variant="outline" onClick={() => { overlay.close(); onOpenRules() }}>前往访问规则</Button>}
         <AlertDialogAction onClick={overlay.close}>知道了</AlertDialogAction>
@@ -96,7 +98,7 @@ export function FirewallObjects({scope, openSection}: {scope: Scope; openSection
     }
     setAction({
       title: '删除地址对象',
-      description: '地址对象「' + obj.name + '」当前未被引用。删除后将从本网络配置中移除。',
+      subject:obj.name, description:'当前未被引用。删除后将从本网络配置中移除。',
       danger: true,
       draft: saveObjects(objects.filter(x => x.id !== obj.id)),
     })
@@ -117,6 +119,8 @@ export function FirewallObjects({scope, openSection}: {scope: Scope; openSection
     !candidate.name ? '' :
     nameDuplicate ? '已有同名的地址对象。' :
     firstEntryErr || validation.error
+  const refs = candidate && objectReferences(candidate.id,policy.firewall)
+  const referenced = !!(refs?.objects.length || refs?.rules.length)
   const candidateResolved = candidate && !draftError ? validation.map.get(candidate.id) : undefined
   const invalid = !candidate || !candidate.name || !!draftError
 
@@ -209,9 +213,15 @@ export function FirewallObjects({scope, openSection}: {scope: Scope; openSection
 
     {blocked && <BlockedDelete {...blocked} onOpenRules={() => openSection('')} onClose={() => setBlocked(undefined)}/>}
     {action && <Publish scope={scope} {...action} disabled={locked} onClose={() => setAction(undefined)}/>}
-    {editor && candidate && <Publish scope={scope} fast
+    {editor && candidate && <Publish scope={scope} direct={!referenced}
+      reviewDetails={referenced && refs && <p className="notice">直接引用此对象的规则有 {refs.rules.length} 条，其他地址对象有 {refs.objects.length} 个。请核对访问范围。</p>}
       title={objects.some(o => o.id === editor.id) ? '编辑地址对象' : '新建地址对象'}
-      description={'地址对象「' + (candidate.name || '未命名') + '」' + (candidateResolved ? ' · 展开为 ' + candidateResolved.cidrs.length + ' 个 CIDR' : '')}
+      subject={candidate.name} description=""
+      facts={[
+        ['展开网段',candidateResolved?.cidrs.join('、')],
+        ['引用规则',refs?.rules.map(rule=>rule.name).join('、') || undefined],
+        ['引用对象',refs?.objects.map(obj=>obj.name).join('、') || undefined],
+      ]}
       disabled={locked || invalid}
       onClose={() => setEditor(undefined)}
       draft={saveObjects(nextObjects)}>

@@ -74,7 +74,7 @@ export async function nodeVpn(context,origin) {
     await expect(region).toHaveCount(0)
     await expect(detail.getByRole('heading',{name:'关联资源'})).toHaveCount(0)
     await button('节点身份',detail).click()
-    const limited=sheet.getByRole('switch',{name:'使用限时凭证'})
+    const limited=sheet.getByRole('checkbox',{name:'使用限时凭证'})
     await limited.click()
     await expect(review).toBeEnabled()
     hold=Promise.withResolvers()
@@ -125,7 +125,8 @@ export async function nodeVpn(context,origin) {
     await expect(gatewayRow).toHaveAttribute('data-result','true')
     await button('编辑网关 '+node,gatewayRow).click()
     await field('网关名称').fill('本地草稿')
-    await expect(review).toBeEnabled()
+    const rename=button('保存修改',sheet)
+    await expect(rename).toBeEnabled()
     const shared={...portal,name:'共享入口',clients:[
       {id:crypto.randomUUID(),name:'直属设备',ip:'10.42.0.30',enabled:true},
     ]}
@@ -140,29 +141,35 @@ export async function nodeVpn(context,origin) {
     net.revision++
     await sheet.getByText(/网络版本已更新/).waitFor()
     await expect(field('网关名称')).toHaveValue('本地草稿')
-    await expect(review).toBeDisabled()
+    await expect(rename).toBeDisabled()
     hold.resolve()
     await expect(sheet).toContainText(twins[0].cidr)
     await expect(field('网关名称')).toHaveValue('本地草稿')
-    await expect(review).toBeDisabled()
+    await expect(rename).toBeDisabled()
     await button('取消',sheet).click()
     await sheet.waitFor({state:'hidden'})
     assert.equal(saves,1)
     assert.equal(preview,undefined)
     await expect(gatewayRow).toContainText('共享入口')
-    const toggle=gatewayRow.getByRole('switch',{name:'网关开关 '+node})
+    const confirmation=page.getByRole('dialog')
     for (const enabled of [false,true]) {
       await expect(button('删除网关 '+node,gatewayRow)).toBeDisabled()
+      const action=(enabled?'启用':'停用')+'接入网关'
+      const toggle=gatewayRow.getByRole('switch',{name:'网关开关 '+node,exact:true})
+      await expect(toggle).toBeChecked({checked:!enabled})
       await toggle.click()
-      await sheet.getByText('运行配置变化').waitFor()
-      const body=sheet.locator('form')
+      await expect(button(action,confirmation)).toBeEnabled()
+      const body=confirmation.locator('.body-fields')
       for (const g of twins) await expect(body).toContainText(g.cidr)
-      await expect(body).toContainText('主网直连设备 1 台')
+      await expect(body.locator('dl > div').filter({hasText:'主网直连设备'}).locator('dd')).toHaveText('1 台')
       await expect(body).not.toContainText('无关网络')
       const expected={...policy,vpn:[other,{...shared,enabled}]}
       assert.deepEqual(preview.policy,expected)
-      await confirm()
-      await expect(toggle).toBeChecked({checked:enabled})
+      const before=saves
+      await button(action,confirmation).click()
+      await confirmation.waitFor({state:'hidden'})
+      assert.equal(saves,before+1)
+      await expect(gatewayRow.getByText(enabled?'已启用':'已停用',{exact:true})).toBeVisible()
       assert.deepEqual(policy,expected)
     }
     await gatewayRow.getByRole('button',{name:new RegExp('^'+node)}).click()

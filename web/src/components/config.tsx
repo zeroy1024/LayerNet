@@ -12,12 +12,12 @@ import {
 import { State, OverviewNotice, type OverviewStatus } from './status'
 import { addressError, addressNumber, cidrError, nameError, mtuLimits, mtuError, networkPool, occupiedAddresses } from '@/lib/network-fields'
 import { vpnOverlapError } from '@/lib/vpn'
-import { AffectedNodes } from './publish'
+import {AffectedNodes, ReviewChanges, ReviewWarnings} from './review'
 import { Readback } from './node-readback'
 import { advancedChanges, advancedErrors, customNames, flagText, normalizeSettings, options, restoreInherited } from './config-options'
 import { AdvancedSettings } from './config-advanced'
 import { PeerSettings, peerChanges, peerPlan, peerRows, type PeerRow } from './peers'
-import { useOverlay } from '@/lib/use-overlay'
+import {useDraftOverlay} from './draft-guard'
 import { preventRepeat, useReviewStep } from '@/lib/use-review-step'
 import './settings.css'
 
@@ -127,11 +127,9 @@ export function EditConfig({network,node,onClose,onSuccess,unavailable,retryOver
   const [checked, setChecked] = useState(false)
   const [pending, setPending] = useState<'publish' | 'activate' | 'retry'>()
   const [error, setError] = useState('')
-  const {rootProps, close} = useOverlay(onClose, !!pending)
   const {review:preview, startReview, back, canConfirm, titleRef} = useReviewStep()
   const stale = base.network.id !== network.id || base.network.revision !== network.revision ||
     base.node?.id !== node?.id || base.node?.revision !== node?.revision || base.node?.instance_id !== node?.instance_id
-  const locked = !!pending || stale || !!unavailable || !rootProps.open
   const policy = useQuery({
     queryKey:['policy',base.network.id,base.network.revision],
     queryFn:()=>policyApi.read(base.network),
@@ -181,6 +179,9 @@ export function EditConfig({network,node,onClose,onSuccess,unavailable,retryOver
     if(plan) changes.push(...peerChanges(original,draft,base.network.nodes))
   }
   const unchanged=!changes.length
+  const nameOnly=changes.length===1 && name.trim()!==oldName
+  const {rootProps, close, guard} = useDraftOverlay(onClose, !!pending, !unchanged)
+  const locked = !!pending || stale || !!unavailable || !rootProps.open
   const canReview = !locked && !unchanged && ready && !bound && !plan?.error && !listenError && !Object.keys(errors).length
   const config: Configuration = base.node
     ? {node:{id:base.node.id,revision:base.node.revision,name:name.trim(),ip:ip.trim(),mtu_override:inherit?null:target}}
@@ -211,7 +212,8 @@ export function EditConfig({network,node,onClose,onSuccess,unavailable,retryOver
       if (field instanceof HTMLInputElement) field.focus()
       return
     }
-    startReview()
+    if (nameOnly) void apply('publish')
+    else startReview()
   }
 
   // All three operations share a lock. An in-flight request must outlive
@@ -219,7 +221,8 @@ export function EditConfig({network,node,onClose,onSuccess,unavailable,retryOver
   async function apply(action:'publish'|'activate'|'retry') {
     if (locked || !ready || !draft) return
     const {network:net,node:member} = base
-    if (action === 'publish' ? !confirmable : preview || !unchanged || !member) return
+    const canRename = !preview && nameOnly && canReview && !invalidName && !invalidIp && !invalidRange && !invalidMtu
+    if (action === 'publish' ? !(confirmable || canRename) : preview || !unchanged || !member) return
     if (action === 'activate' && (!canActivate || confirmation !== member?.name)) return
     if (action === 'retry' && !canRetry) return
     setPending(action)
@@ -269,8 +272,7 @@ export function EditConfig({network,node,onClose,onSuccess,unavailable,retryOver
           )}
           {preview ? <>
             <section className="note-stack">
-              <h3>本次变更 <small>{changes.length} 项</small></h3>
-              {changes.map((text,i)=><p className="sub wrap-anywhere" key={i}>{text}</p>)}
+              <ReviewChanges changes={changes}/>
               {(newAddress || newRange) && <p className="notice">{newAddress && base.network.client_dhcp
                 ? '修改预留地址不会指定当前的动态地址，恢复控制面分配后才会使用。'
                 : '请确认手动填写的转发目标和防火墙网段仍然有效。'}</p>}
@@ -280,7 +282,7 @@ export function EditConfig({network,node,onClose,onSuccess,unavailable,retryOver
               : review.error ? <Alert variant="destructive"><CircleAlert/><AlertDescription>
                 {message(review.error)} <Button type="button" variant="link" disabled={locked} onClick={()=>void review.refetch()}>重新检查</Button>
               </AlertDescription></Alert> : review.data && <section className="config-section">
-                {review.data.warnings.map((text,index)=><p className="notice mb-3" key={index}>{text}</p>)}
+                <ReviewWarnings warnings={review.data.warnings}/>
                 <AffectedNodes network={network} ids={review.data.affected} impacts={review.data.impacts}/>
                 {!node && mtuChanged && <p className="hint">{network.nodes.filter(n=>n.mtu_override!==null).length} 个节点保留独立 MTU。新节点将继承更新后的默认值。</p>}
               </section>)}
@@ -385,13 +387,14 @@ export function EditConfig({network,node,onClose,onSuccess,unavailable,retryOver
         </ScrollPanel>
         <SheetFooter>
           <Button type="button" variant="ghost" disabled={!!pending} onClick={preview ? back : close}>
-            {preview ? '返回修改' : '关闭'}
+            {preview ? '返回修改' : unchanged ? '关闭' : '取消'}
           </Button>
           {preview ? <Button key="confirm" type="button" disabled={!confirmable} onClick={()=>void apply('publish')}>
             {!pending && <ArrowUpRight />}{pending ? '提交中…' : '确认发布'}
-          </Button> : <Button key="preview" type="submit" disabled={!canReview}>预览变更</Button>}
+          </Button> : <Button key="preview" type="submit" disabled={!canReview}>{pending==='publish'?'保存中…':nameOnly?'保存修改':'预览变更'}</Button>}
         </SheetFooter>
       </form>
+      {guard}
       </SheetContent>
     </Sheet>
   )

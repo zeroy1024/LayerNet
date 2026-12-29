@@ -1,6 +1,7 @@
 import {useRef, type ReactNode} from 'react'
 import {Circle, RotateCcw, Search, X} from 'lucide-react'
 import {Button, FieldLabel, HelpLabel, HelpTip, InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, Label, Switch} from '@/components/ui'
+import {DraftGuard} from './draft-guard'
 import {preventRepeat} from '@/lib/use-review-step'
 import './settings.css'
 
@@ -38,7 +39,7 @@ export function SettingsSwitch({id, label, help, checked, disabled, onChange, ch
     <Label className="status justify-self-start">
       <Switch id={id} aria-label={label} aria-describedby={help?id+'-help':undefined}
         checked={checked} disabled={disabled} onCheckedChange={onChange}/>
-      {checked?'已开启':'已关闭'}
+      {checked?'已开启':'未开启'}
     </Label>
     {children}
   </div>
@@ -86,6 +87,7 @@ export function SettingsSaveBar({summary, action, saving, reload, disabled, rese
   return <SettingsBar invalid={!!reload||!!disabled} message={
     <span className="settings-change-summary">{reload?'配置已更新，请载入最新版本':summary}</span>
   }>
+    {!saving && !reload && <DraftGuard reset={reset}/>}
     <Button type="button" variant="ghost" disabled={saving} onClick={reset}><RotateCcw/>{reload||'取消'}</Button>
     <Button type={save?'button':'submit'} disabled={saving||!!reload||disabled} onClick={save}>
       {saving?'正在保存…':action}
@@ -104,6 +106,7 @@ export function SettingsChanges({formId, changes, error, canReview, reset}:{
   return <SettingsBar invalid={!!error} message={error || <span className="settings-change-summary">
     <strong>{changes.length}</strong> 项未发布<span>修改：{changes.slice(0,2).join('；')}{changes.length>2?' 等':''}</span>
   </span>}>
+    {!!changes.length && <DraftGuard reset={reset}/>}
     <Button type="button" variant="ghost" onClick={reset}><RotateCcw/>放弃更改</Button>
     <Button type="submit" form={formId} disabled={!canReview}>{changes.length?'预览变更（'+changes.length+'）':'预览变更'}</Button>
   </SettingsBar>

@@ -1,3 +1,4 @@
+import {ReviewFields} from './review'
 import { useId, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { skipToken, useQuery } from '@tanstack/react-query'
@@ -16,6 +17,7 @@ import {
   DialogFooter, Field, FieldLabel, HelpLabel, FieldDescription, FieldError, Input, Label,
   ScrollPanel, ScrollArea,
 } from '@/components/ui'
+import {useDraftOverlay} from './draft-guard'
 import { useCredentialWarning, useOverlay } from '@/lib/use-overlay'
 import { preventRepeat } from '@/lib/use-review-step'
 import { State, OverviewNotice, type OverviewStatus } from './status'
@@ -29,13 +31,13 @@ type NetworkFields = Pick<Network, 'name' | 'cidr' | 'mtu'>
 
 export function CreateNetwork({onClose, onSuccess}: CreationProps) {
   const id = useId()
-  const {register, handleSubmit, watch, formState:{errors, isSubmitting}} = useForm<NetworkFields>({
+  const {register, handleSubmit, watch, formState:{errors, isSubmitting, isDirty}} = useForm<NetworkFields>({
     defaultValues:{name:'', cidr:'10.42.0.0/24', mtu:1380},
   })
   const [error, setError] = useState('')
   const cidr = watch('cidr').trim()
   const pool = cidrError(cidr) ? null : networkPool({cidr})
-  const {rootProps, close} = useOverlay(onClose, isSubmitting)
+  const {rootProps, close, guard} = useDraftOverlay(onClose, isSubmitting, isDirty)
   const submit = handleSubmit(async fields => {
     if (!rootProps.open || isSubmitting) return
     setError('')
@@ -86,6 +88,7 @@ export function CreateNetwork({onClose, onSuccess}: CreationProps) {
             <Button type="submit" disabled={isSubmitting || !rootProps.open}>{isSubmitting ? '创建中…' : '创建网络'}</Button>
           </DialogFooter>
         </form>
+        {guard}
       </DialogContent>
     </Dialog>
   )
@@ -181,7 +184,10 @@ export function CreateNode({network, rotate, onClose, onSuccess, unavailable, re
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   const id = useId()
-  const {rootProps, close} = useOverlay(onClose, pending || !!enrollment)
+  const {register, handleSubmit, formState:{errors,isDirty}} = useForm<{name:string;ip:string}>({
+    defaultValues:{name:'',ip:''},
+  })
+  const {rootProps, close, guard} = useDraftOverlay(onClose, pending || !!enrollment, isDirty)
   useCredentialWarning(pending && !enrollment)
   const stale = base.network.id !== network.id || base.network.revision !== network.revision ||
     base.rotate?.id !== rotate?.id || base.rotate?.revision !== rotate?.revision
@@ -197,9 +203,6 @@ export function CreateNode({network, rotate, onClose, onSuccess, unavailable, re
   const dynamic=base.network.client_dhcp
   const automatic = ready && (dynamic || (pool.automatic && !!usage?.remaining))
   const blocked = pending || !rootProps.open || stale || !!unavailable || (base.rotate ? !!rotate?.online : !ready)
-  const {register, handleSubmit, formState:{errors}} = useForm<{name:string;ip:string}>({
-    defaultValues:{name:'',ip:''},
-  })
 
   async function submit(send: () => Promise<Enrollment>) {
     if (blocked || enrollment) return
@@ -222,19 +225,23 @@ export function CreateNode({network, rotate, onClose, onSuccess, unavailable, re
   const original = base.rotate
   if (original) return <AlertDialog {...rootProps}>
     <AlertDialogContent className="wrap-anywhere" onKeyDownCapture={preventRepeat}>
-      <AlertDialogHeader>
-        <AlertDialogTitle>{original.revoked?'重新授权节点':'轮换管理凭据'}</AlertDialogTitle>
-        <AlertDialogDescription>{original.revoked?'确认重新授权':'确认轮换'} {base.network.name} 下 <strong>{original.name}</strong>{original.revoked?'？':' 的管理凭据？'}客户端需使用新地址连接，旧地址将无法使用。</AlertDialogDescription>
-      </AlertDialogHeader>
-      <p className="hint">节点身份密钥将更新，重新接入时可能重建网络实例。保留现有节点 ID、{dynamic?'预留 IPv4':'虚拟 IP'} 和配置。</p>
-      <GrantImpact network={base.network} node={original}/>
-      {!pending && rotate?.online && <p role="status">节点已在线，请先断开管理连接。</p>}
-      {notice}
-      {error && <Alert variant="destructive"><CircleAlert/><AlertDescription>{error}</AlertDescription></Alert>}
+      <ScrollPanel className="alert-dialog-body">
+        <AlertDialogHeader>
+          <AlertDialogTitle>{original.revoked?'重新授权节点':'轮换管理凭据'}</AlertDialogTitle>
+          <AlertDialogDescription>客户端需使用新地址连接，旧地址将无法使用。</AlertDialogDescription>
+        </AlertDialogHeader>
+        <ReviewFields facts={[['节点名称',original.name],['所属网络',base.network.name],
+          [dynamic?'预留 IPv4':'虚拟 IP',original.ip]]}/>
+        <p className="hint">节点身份密钥将更新，重新接入时可能重建网络实例。保留现有节点 ID、{dynamic?'预留 IPv4':'虚拟 IP'} 和配置。</p>
+        <GrantImpact network={base.network} node={original}/>
+        {!pending && rotate?.online && <p role="status">节点已在线，请先断开管理连接。</p>}
+        {notice}
+        {error && <Alert variant="destructive"><CircleAlert/><AlertDescription>{error}</AlertDescription></Alert>}
+      </ScrollPanel>
       <AlertDialogFooter>
         <AlertDialogCancel disabled={pending}>取消</AlertDialogCancel>
         <AlertDialogAction type="button" variant={original.revoked?'default':'destructive'} disabled={blocked} onClick={()=>void submit(()=>api.rotate(base.network,original))}>
-          {original.revoked ? pending?'授权中…':'确认重新授权' : pending?'轮换中…':'确认轮换'}
+          {original.revoked ? pending?'授权中…':'确认重新授权' : pending?'轮换中…':'轮换凭据'}
         </AlertDialogAction>
       </AlertDialogFooter>
     </AlertDialogContent>
@@ -295,6 +302,7 @@ export function CreateNode({network, rotate, onClose, onSuccess, unavailable, re
             <Button type="submit" disabled={blocked}>{pending ? '创建中…' : '生成管理地址'}</Button>
           </DialogFooter>
         </form>
+        {guard}
       </DialogContent>
     </Dialog>
   )
@@ -362,7 +370,9 @@ export function ConfirmAction({network, node, revoke, onClose, onSuccess, onVisi
   })
   const checking = check.isPending || check.fetchStatus!=='idle'
   const dependencies = removal && !reason && !checking && check.isSuccess ? check.data : []
-  const blocked = pending || !rootProps.open || !!reason ||
+  const [confirmation,setConfirmation]=useState('')
+  const deletingNetwork = !revoke && !base.node
+  const blocked = pending || !rootProps.open || !!reason || (deletingNetwork && confirmation!==name) ||
     (!!removal && (checking || !check.isSuccess || dependencies.length>0))
 
   function nodeNotice() {
@@ -399,24 +409,32 @@ export function ConfirmAction({network, node, revoke, onClose, onSuccess, onVisi
   }
   return <AlertDialog {...rootProps}>
     <AlertDialogContent className="wrap-anywhere" onKeyDownCapture={preventRepeat}>
-      <AlertDialogHeader>
-        <AlertDialogTitle>{revoke?'撤销节点授权':'删除'+kind}</AlertDialogTitle>
-        <AlertDialogDescription>{revoke ?
-          <>确认撤销 {base.network.name} 下 <strong>{name}</strong> 的授权？旧凭据将失效，管理连接和 Gateway 连接会立即断开。</> :
-          dependencies.length ? <><strong>{name}</strong> 暂时无法删除，请先处理以下 {dependencies.length} 项配置。</> :
-          removal && (checking || reason || check.isError) ? <>{base.network.name} · <strong>{name}</strong></> :
-          <>确认删除{kind} <strong>{name}</strong>？此操作不可撤销。</>}</AlertDialogDescription>
-      </AlertDialogHeader>
-      {revoke ? <p className="hint">节点配置和地址将保留。已建立的 P2P 直连或 DERP 通道可能继续传输业务。重新授权后需使用新的管理地址。</p>
-        : removal && nodeNotice()}
-      {revoke && <GrantImpact network={base.network} node={node}/>}
-      {!pending && <OverviewNotice unavailable={reason} retryOverview={reason===unavailable ? retryOverview : undefined}/>}
-      {recheck && !pending && <Button variant="secondary" onClick={()=>{setError('');setBase({network,node})}}>重新检查</Button>}
-      {error && <Alert variant="destructive"><CircleAlert/><AlertDescription>{error}</AlertDescription></Alert>}
+      <ScrollPanel className="alert-dialog-body">
+        <AlertDialogHeader>
+          <AlertDialogTitle>{revoke?'撤销节点授权':'删除'+kind}</AlertDialogTitle>
+          <AlertDialogDescription>{revoke ? '旧凭据将失效，管理连接和 Gateway 连接会立即断开。' :
+            dependencies.length ? '暂时无法删除，请先处理以下 '+dependencies.length+' 项配置。' :
+            removal && (checking || reason || check.isError) ? '请核对节点和关联配置。' :
+            '删除后无法撤销。'}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <ReviewFields facts={base.node ? [['节点名称',name],['所属网络',base.network.name],['虚拟 IP',base.node.ip]] :
+          [['网络名称',name],['IPv4 范围',base.network.cidr]]}/>
+        {deletingNetwork && !reason && <Field>
+          <FieldLabel><span>输入网络名称「{name}」确认删除</span>
+            <Input autoComplete="off" value={confirmation} disabled={pending} onChange={e=>setConfirmation(e.target.value)}/>
+          </FieldLabel>
+        </Field>}
+        {revoke ? <p className="hint">节点配置和地址将保留。已建立的 P2P 直连或 DERP 通道可能继续传输业务。重新授权后需使用新的管理地址。</p>
+          : removal && nodeNotice()}
+        {revoke && <GrantImpact network={base.network} node={node}/>}
+        {!pending && <OverviewNotice unavailable={reason} retryOverview={reason===unavailable ? retryOverview : undefined}/>}
+        {recheck && !pending && <Button variant="secondary" onClick={()=>{setError('');setBase({network,node})}}>重新检查</Button>}
+        {error && <Alert variant="destructive"><CircleAlert/><AlertDescription>{error}</AlertDescription></Alert>}
+      </ScrollPanel>
       <AlertDialogFooter>
         <AlertDialogCancel disabled={pending}>取消</AlertDialogCancel>
         <AlertDialogAction type="button" variant="destructive" onClick={confirm} disabled={blocked}>
-          {revoke ? pending?'撤销中…':'确认撤销' : pending?'删除中…':'确认删除'}
+          {revoke ? pending?'撤销中…':'撤销授权' : pending?'删除中…':'删除'+kind}
         </AlertDialogAction>
       </AlertDialogFooter>
     </AlertDialogContent>

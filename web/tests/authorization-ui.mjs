@@ -74,10 +74,10 @@ export async function authorizationChecks(context,origin,network,step) {
       await menu.click()
       await item('撤销授权').click()
       fail=true
-      await button('确认撤销',panel).click()
+      await button('撤销授权',panel).click()
       await panel.getByText('授权变更未完成').waitFor()
       fail=false
-      await button('确认撤销',panel).click()
+      await button('撤销授权',panel).click()
       await table.getByText('已撤销授权',{exact:true}).waitFor()
       await expect(panel).toHaveCount(0)
       await menu.click()

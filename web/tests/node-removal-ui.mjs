@@ -39,7 +39,7 @@ export async function nodeRemoval(context,origin) {
   })
   const row=page.locator('.node-row').filter({hasText:target.name})
   const dialog=page.getByRole('alertdialog')
-  const confirm=dialog.getByRole('button',{name:'确认删除'})
+  const confirm=dialog.getByRole('button',{name:'删除节点'})
   const open=async ()=>{
     await row.getByRole('button',{name:'节点操作 '+target.name}).click()
     await page.getByRole('menuitem',{name:'删除节点 '+target.name}).click()
@@ -48,6 +48,10 @@ export async function nodeRemoval(context,origin) {
   try {
     await page.goto(origin+'/#/?network='+net.id+'&view=nodes')
     await row.locator('.node-origin').waitFor()
+    const more=row.getByRole('button',{name:'节点操作 '+target.name})
+    await expect(more).toHaveAttribute('aria-haspopup','menu')
+    await more.hover()
+    await expect(page.locator('[data-slot=tooltip-content][data-open]')).toHaveText('更多操作')
     hold=Promise.withResolvers()
     await open()
     await expect(dialog).toContainText('正在检查关联资源')

@@ -1,16 +1,19 @@
-import {useId, useState, type ReactNode} from 'react'
+import {TableAction} from '@/components/table-action'
+import {useEffect, useId, useState, type ReactNode} from 'react'
 import {useQuery} from '@tanstack/react-query'
-import {CircleAlert, ChevronRight, ArrowUpRight, Pencil, Trash2} from 'lucide-react'
+import {CircleAlert, ArrowUpRight} from 'lucide-react'
 import {message, type Network, type NetworkNode} from '../api'
 import {policyApi, type Policy, type Preview, type Telemetry} from '../policy'
 import {
-  Alert, Button, Collapsible, CollapsibleContent, CollapsibleTrigger, Field, FieldLabel, FieldError, Input, Sheet, SheetContent,
+  Alert, Button, Field, FieldLabel, FieldError, Input, Sheet, SheetContent,
   Combobox, ComboboxTrigger, ComboboxValue, ComboboxContent, ComboboxInput, ComboboxEmpty, ComboboxList, ComboboxItem,
-  Tooltip, TooltipTrigger, TooltipContent, HelpTip,
+  HelpTip,
   SheetHeader, SheetTitle, SheetDescription, SheetFooter, AlertDescription,
   ScrollPanel,
 } from '@/components/ui'
-import {useOverlay} from '@/lib/use-overlay'
+import {AffectedNodes, ReviewFields, ReviewWarnings, type ReviewFact} from './review'
+import {ConfirmAction} from './confirm-action'
+import {useDraftOverlay} from './draft-guard'
 import {preventRepeat, useReviewStep} from '@/lib/use-review-step'
 
 export interface Scope {
@@ -52,52 +55,13 @@ export function Header({title, count, note, help, helpId, children}:{
 }
 
 
-export function AffectedNodes({network,ids,impacts}:{network:Network;ids:string[];impacts?:Preview['impacts']}) {
-  const retained=network.nodes.filter(n=>impacts?.[n.id]==='unchanged')
-  const nodes=new Map(network.nodes.map(n=>[n.id,n]))
-  return <>
-    <div className="heading">
-      <div className="help-caption"><h3>运行配置变化</h3>
-        {ids.length>0 && <HelpTip label="运行配置变化">按当前与目标配置估算。下发时会再次核对客户端实际配置。</HelpTip>}
-      </div>
-      <small>{ids.length} / {network.nodes.length} 个节点受影响</small>
-    </div>
-    {ids.length ? <dl className="affected-nodes">{ids.map(id=>{
-      const node=nodes.get(id)
-      const impact=impacts?.[id]
-      const operation=impact==='rebuild'?'重建网络实例':impact==='patch'?'热更新':impact==='unchanged'?'无需更新':'同步配置'
-      return <div key={id}>
-        <dt>{node?.name??'已移除的节点'} <small>{node?.ip}</small></dt>
-        <dd className={node?.online && !node.observing ? (impact==='rebuild'?'notice':'green'):'muted'}>
-          {!node?'无法同步':node.revoked?'已撤销授权，停止下发':node.observing?'待接管，暂不下发':node.state==='waiting'?'接入后创建实例':
-            <>{!node.online && <small className="block">等待上线</small>}{operation}</>}
-        </dd>
-      </div>
-    })}</dl> : <p className="hint">运行配置保持不变。</p>}
-    {!!retained.length && <Collapsible>
-      <CollapsibleTrigger type="button">无需更新 · {retained.length} 个节点<ChevronRight/></CollapsibleTrigger>
-      <CollapsibleContent className="hint">{retained.map(n=>n.name).join('、')}</CollapsibleContent>
-    </Collapsible>}
-  </>
-}
-
 export function Actions({name, edit, remove, disabled, disableRemove, children}:{
   name:string; edit:()=>void; remove:()=>void; disabled?:boolean; disableRemove?:boolean; children?:ReactNode
 }) {
   return <div className="entity-actions">
     {children}
-    <Tooltip>
-      <TooltipTrigger render={<Button variant="ghost" size="icon" disabled={disabled} aria-label={'编辑 ' + name} onClick={edit}/>}>
-        <Pencil/>
-      </TooltipTrigger>
-      <TooltipContent>编辑</TooltipContent>
-    </Tooltip>
-    <Tooltip>
-      <TooltipTrigger render={<Button variant="destructive" size="icon" disabled={disabled || disableRemove} aria-label={'删除 ' + name} onClick={remove}/>}>
-        <Trash2/>
-      </TooltipTrigger>
-      <TooltipContent>删除</TooltipContent>
-    </Tooltip>
+    <TableAction action="edit" target={name} disabled={disabled} onClick={edit}/>
+    <TableAction action="delete" target={name} disabled={disabled || disableRemove} onClick={remove}/>
   </div>
 }
 
@@ -166,73 +130,51 @@ export function PortField({label, value, change}: {label:string; value:number; c
 }
 
 
-interface PublishProps {
-  scope: Scope
+export interface Change {
   title: string
+  subject?: string
+  facts?: ReviewFact[]
   description: string
   draft: Policy
+  danger?: boolean
+  stop?: boolean
+  batch?: boolean
+}
+
+interface PublishProps extends Change {
+  scope: Scope
   resetMtu?: string[]
   reviewDetails?: ReactNode
   children?: ReactNode
   onClose: () => void
   onPublished?: () => void
-  danger?: boolean
   disabled?: boolean
-  fast?: boolean
-  initialPreview?: Preview
+  direct?: boolean
 }
 
-function fastToast(title: string, preview: Preview) {
-  const count = preview.affected.length
-  return count ? title + ' · 热更新 ' + count + ' 台节点' : title + '已保存。'
-}
-
-export function useQuickPublish(scope: Scope) {
-  const [busyId, setBusyId] = useState<string>()
-  const [fallback, setFallback] = useState<Change & {preview?: Preview; onPublished?: () => void; reviewDetails?: ReactNode}>()
-
-  async function run(id: string, change: Change & {onPublished?: () => void; reviewDetails?: ReactNode}) {
-    if (busyId || scope.unavailable) return
-    if (change.danger || change.reviewDetails) {
-      setFallback(change)
-      return
-    }
-    setBusyId(id)
-    try {
-      const res = await policyApi.preview(scope.network, change.draft)
-      const hasRebuild = Object.values(res.impacts ?? {}).includes('rebuild')
-      if (hasRebuild || res.warnings.length > 0) {
-        setFallback({...change, preview: res})
-        return
-      }
-      await policyApi.save(scope.network, change.draft)
-      change.onPublished?.()
-      scope.onSuccess(fastToast(change.title, res))
-    } catch {
-      setFallback(change)
-    } finally {
-      setBusyId(undefined)
-    }
-  }
-
-  return {busyId, fallback, clearFallback: () => setFallback(undefined), run}
+function publishedMessage(title: string, preview: Preview) {
+  return preview.affected.length ? title+'已发布 · 涉及 '+preview.affected.length+' 台节点，实际生效以同步状态为准。' : title+'已保存。'
 }
 
 // Opening captures the version. Polling can invalidate an editor but must not
 // change the revision we send or silently apply a draft over newer rules.
-export function Publish({scope, title, description, draft, resetMtu, reviewDetails, children, onClose, onPublished, danger, disabled, fast, initialPreview}: PublishProps) {
+export function Publish({scope, title, subject, facts, description, draft, resetMtu, reviewDetails, children, onClose, onPublished, danger, disabled, direct, batch, stop}: PublishProps) {
   const {network, onSuccess, unavailable, retryPolicy} = scope
   const [base] = useState(network)
-  const {review, startReview, back, canConfirm, titleRef} = useReviewStep(!children)
-  const [prefetched, setPrefetched] = useState<Preview | undefined>(initialPreview)
+  const compact = !children && !batch
+  const {review:reviewing, startReview, back, canConfirm, titleRef} = useReviewStep(!!batch && !children)
+  const review = compact || reviewing
+  const [prefetched, setPrefetched] = useState<Preview>()
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   const errorId = useId()
-  const {rootProps, close} = useOverlay(onClose, pending)
+  const [initialDraft] = useState(()=>children ? JSON.stringify({draft,resetMtu}) : '')
+  const overlay = useDraftOverlay(onClose, pending, !!children && initialDraft!==JSON.stringify({draft,resetMtu}))
+  const {rootProps, close} = overlay
   const stale = network.id !== base.id || network.revision !== base.revision
   const unavailableDraft = !rootProps.open || disabled || stale || !!unavailable
   const blocked = unavailableDraft || pending
-  const canFast = !!fast && !danger && !reviewDetails
+  const saveDirectly = !!direct && !danger && !stop && !batch
   const preview = useQuery({
     queryKey: ['preview', base.id, base.revision, review ? {draft,resetMtu} : null],
     queryFn: () => policyApi.preview(base, draft, undefined, resetMtu),
@@ -243,12 +185,12 @@ export function Publish({scope, title, description, draft, resetMtu, reviewDetai
   })
   const previewData = prefetched ?? preview.data
   const checking = !prefetched && preview.fetchStatus !== 'idle'
-  const confirmable = review && canConfirm && !blocked && !!previewData && !checking && !preview.error
+  const confirmable = review && (compact || canConfirm) && !blocked && !!previewData && !checking && !preview.error
 
   async function submitEdit() {
     if (review || blocked) return
     setError('')
-    if (!canFast) {
+    if (!saveDirectly) {
       setPrefetched(undefined)
       startReview()
       return
@@ -257,7 +199,7 @@ export function Publish({scope, title, description, draft, resetMtu, reviewDetai
     try {
       const res = await policyApi.preview(base, draft, undefined, resetMtu)
       const hasRebuild = Object.values(res.impacts ?? {}).includes('rebuild')
-      if (hasRebuild || res.warnings.length > 0) {
+      if (hasRebuild || (res.affected.length > 0 && res.warnings.length > 0)) {
         setPrefetched(res)
         setPending(false)
         startReview()
@@ -265,7 +207,7 @@ export function Publish({scope, title, description, draft, resetMtu, reviewDetai
       }
       await policyApi.save(base, draft, resetMtu)
       onPublished?.()
-      onSuccess(fastToast(title, res))
+      onSuccess(publishedMessage(title, res))
       close()
     } catch (e) {
       setError(message(e))
@@ -280,7 +222,7 @@ export function Publish({scope, title, description, draft, resetMtu, reviewDetai
     try {
       await policyApi.save(base, draft, resetMtu)
       onPublished?.()
-      onSuccess(previewData ? fastToast(title, previewData) : '配置已保存，正在同步节点。')
+      onSuccess(publishedMessage(title, previewData))
       close()
     } catch (e) {
       setError(message(e))
@@ -288,38 +230,54 @@ export function Publish({scope, title, description, draft, resetMtu, reviewDetai
     }
   }
 
+  useEffect(()=>{
+    if (error) document.getElementById(errorId)?.scrollIntoView({block:'nearest'})
+  },[error,errorId])
+
+  const feedback = <>
+    {!pending && unavailable && (retryPolicy ?
+      <Alert variant="destructive"><CircleAlert/><AlertDescription>{unavailable}
+        <Button variant="link" type="button" onClick={retryPolicy}>重试</Button>
+      </AlertDescription></Alert> : <p role="status" className="muted">{unavailable}</p>)}
+    {stale && !pending && <Alert variant="destructive"><CircleAlert/><AlertDescription>网络版本已更新，请关闭并重新检查配置。</AlertDescription></Alert>}
+    {error && <Alert id={errorId} variant="destructive"><CircleAlert/><AlertDescription>{error}</AlertDescription></Alert>}
+  </>
+  const impact = !stale && !unavailable && <>
+    <ReviewFields facts={facts}/>
+    {checking ? <p className="muted" role="status">{preview.isPaused ? '网络连接中断，正在等待恢复…' : '正在检查变更影响…'}</p>
+      : preview.error ? <Alert variant="destructive"><CircleAlert/><AlertDescription>
+        {message(preview.error)}
+        <Button type="button" variant="link" disabled={blocked} onClick={()=>void preview.refetch()}>重新检查</Button>
+      </AlertDescription></Alert> : previewData && <ReviewWarnings warnings={previewData.warnings}/>}
+    {reviewDetails && <div className="review-details" inert={pending}>{reviewDetails}</div>}
+    {!checking && !preview.error && previewData && <AffectedNodes network={network} ids={previewData.affected} impacts={previewData.impacts}/>}
+  </>
+  if (compact) return <ConfirmAction overlay={overlay} title={title} subject={subject} description={description}
+    pending={pending} danger={danger} stop={stop} disabled={!confirmable} confirm={confirm}>
+    {feedback}
+    {impact}
+  </ConfirmAction>
+
   return <Sheet {...rootProps}>
       <SheetContent showCloseButton={!pending}>
         <SheetHeader>
           <SheetTitle ref={titleRef} tabIndex={-1}>{review ? '确认变更影响' : title}</SheetTitle>
-          <SheetDescription className="sr-only">{description}</SheetDescription>
+          <SheetDescription className="sr-only">{description || subject || title}</SheetDescription>
         </SheetHeader>
     <form autoComplete="off" onKeyDownCapture={preventRepeat} aria-describedby={error ? errorId : undefined}
       onChange={()=>setError('')} onSubmit={event => {
         event.preventDefault()
         void submitEdit()
       }}>
-      <ScrollPanel className="body-fields" key={review ? 'review' : 'edit'}>
+      <ScrollPanel className="body-fields" inert={pending && !review} key={review ? 'review' : 'edit'}>
         <div className="summary"><strong className="flex-1">{base.name}</strong><span className="sub">{base.cidr} · v{base.revision}</span></div>
         {review ? <>
-          <section><h3>{title}</h3><p className="hint break-words">{description}</p></section>
-          {reviewDetails}
-          {!stale && !unavailable && checking && <p className="muted" role="status">{preview.isPaused ? '网络连接中断，正在等待恢复…' : '正在检查配置和受影响的节点…'}</p>}
-          {!stale && !unavailable && !checking && preview.error && <Alert variant="destructive"><CircleAlert/><AlertDescription>
-            {message(preview.error)}
-            <Button type="button" variant="link" disabled={blocked} onClick={()=>{setPrefetched(undefined); void preview.refetch()}}>重新检查</Button>
-          </AlertDescription></Alert>}
-          {!stale && !unavailable && !checking && !preview.error && previewData && <section>
-            {previewData.warnings.map((text, index)=><p key={index} className="notice mb-3">{text}</p>)}
-            <AffectedNodes network={network} ids={previewData.affected} impacts={previewData.impacts}/>
-          </section>}
+          {feedback}
+          <section><h3>{title}{subject && ' · '+subject}</h3>
+            {description && <p className="hint break-words">{description}</p>}</section>
+          {impact}
         </> : children}
-        {!pending && unavailable && (retryPolicy ?
-          <Alert variant="destructive"><CircleAlert/><AlertDescription>{unavailable}
-            <Button variant="link" type="button" onClick={retryPolicy}>重试</Button>
-          </AlertDescription></Alert> : <p role="status" className="muted">{unavailable}</p>)}
-        {stale && !pending && <Alert variant="destructive"><CircleAlert/><AlertDescription>网络版本已更新，请关闭并重新检查配置。</AlertDescription></Alert>}
-        {error && <Alert id={errorId} variant="destructive"><CircleAlert/><AlertDescription>{error}</AlertDescription></Alert>}
+        {!review && feedback}
       </ScrollPanel>
       <SheetFooter>
         <Button type="button" variant="ghost" disabled={pending}
@@ -332,16 +290,15 @@ export function Publish({scope, title, description, draft, resetMtu, reviewDetai
           }}>
           {review && children ? '返回修改' : '取消'}
         </Button>
-        {review ? <Button key="confirm" type="button" variant={danger ? 'destructive' : 'default'}
+        {review ? <Button key="confirm" type="button" variant={danger || stop ? 'destructive' : 'default'}
           disabled={!confirmable} onClick={confirm}>
-          <ArrowUpRight />{pending ? '提交中…' : '确认发布'}
+          <ArrowUpRight />{pending ? '提交中…' : danger || stop ? title : '确认发布'}
         </Button> : <Button key="preview" type="submit" disabled={blocked}>
-          {pending ? '提交中…' : canFast ? '保存并应用' : '预览变更'}
+          {pending ? '提交中…' : saveDirectly ? '保存修改' : '预览变更'}
         </Button>}
       </SheetFooter>
     </form>
+      {overlay.guard}
       </SheetContent>
     </Sheet>
 }
-
-export type Change = {title:string; description:string; draft:Policy; danger?:boolean}

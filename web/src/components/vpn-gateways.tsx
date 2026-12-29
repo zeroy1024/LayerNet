@@ -1,11 +1,13 @@
+import {TableAction} from '@/components/table-action'
+import {EnableSwitch} from './confirm-action'
 import {useId, useState} from 'react'
 import type {NetworkNode} from '../api'
-import {ChevronRight, KeyRound, Pencil, Plus, Server, Trash2} from 'lucide-react'
+import {ChevronRight, KeyRound, Plus, Server} from 'lucide-react'
 import type {Portal} from '../policy'
 import {portalLimit, portalLoads, vpnBindings, vpnNetworkLabel} from '@/lib/vpn'
 import {
-  Button, Checkbox, Field, HelpLabel, FieldError, FieldLabel, Input, Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Label, Switch,
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow, Tooltip, TooltipContent, TooltipTrigger,
+  Button, Checkbox, Field, HelpLabel, FieldError, FieldLabel, Input, Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Label,
+  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui'
 import {ChooseNode, Header, lookup, PortField, Publish, upsert, type Scope} from './publish'
 import {State} from './status'
@@ -104,14 +106,10 @@ export function VpnGateways({scope, openNetwork, openNode, openPortal}:{
     : action.kind==='toggle' ? (value?.enabled ? '启用接入网关' : '停用接入网关')
     : '编辑接入网关'
   const changed = currentPortal && value && (value.listen_port!==currentPortal.listen_port || value.endpoint!==currentPortal.endpoint)
-  const impact = currentPortal
-    ? '关联 VPN 网络 '+(activeLinked.map(vpnNetworkLabel).join('、')||'无')+(currentPortal.clients.length?' · 主网直连设备 '+currentPortal.clients.length+' 台。':'。')
-    : ''
-  const description = value ? [lookup(network, value.node_id), value.name, 'UDP '+value.listen_port,
-    value.endpoint && '外部地址 '+value.endpoint, remove?'删除':value.enabled?'启用':'停用'].filter(Boolean).join(' · ')+'。'+impact+
-    (remove && currentPortal?.clients.length ? '删除将同时移除主网直连设备，原设备配置失效。' : '')+
-    (!remove && currentPortal?.enabled && !value.enabled ? '此网关下的设备将暂时无法接入。' : '')+
-    (changed ? '更改端口或外部地址后，请重新下载受影响设备的配置。' : '') : ''
+  const impact = currentPortal ? '关联 VPN 网络 '+(activeLinked.map(vpnNetworkLabel).join('、') || '无')+
+    ' · 主网直连设备 '+currentPortal.clients.length+' 台' : ''
+  const description = remove && currentPortal?.clients.length ? '删除将同时移除主网直连设备，原设备配置失效。' :
+    !remove && currentPortal?.enabled && !value?.enabled ? '此网关下的设备将暂时无法接入。' : ''
 
   return <section className="block-section vpn-section">
     <Header title="接入网关" count={policy.vpn.length}
@@ -128,7 +126,7 @@ export function VpnGateways({scope, openNetwork, openNode, openPortal}:{
       <Table aria-label="VPN 接入网关" className="policy-list">
         <TableHeader><TableRow>
           <TableHead>网关节点</TableHead><TableHead>接入地址</TableHead><TableHead>关联 VPN 网络</TableHead>
-          <TableHead>启用设备</TableHead><TableHead>节点同步</TableHead><TableHead>网关开关</TableHead><TableHead>操作</TableHead>
+          <TableHead>启用设备</TableHead><TableHead>节点同步</TableHead><TableHead>状态</TableHead><TableHead>操作</TableHead>
         </TableRow></TableHeader>
         <TableBody>{policy.vpn.map(p=>{
           const node = nodes.get(p.node_id)
@@ -150,8 +148,8 @@ export function VpnGateways({scope, openNetwork, openNode, openPortal}:{
             <TableCell data-label="关联 VPN 网络">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 {linked.length ? linked.map(n=>
-                  <Button key={n.id} variant="link" className="h-auto p-0" onClick={()=>openNetwork(n.id, p.id)}>
-                    {n.name}<ChevronRight/>
+                  <Button key={n.id} variant="link" className="vpn-resource-link" onClick={()=>openNetwork(n.id, p.id)}>
+                    <span>{n.name}</span><ChevronRight/>
                   </Button>) : <span className="muted">未关联</span>}
                 {p.clients.length>0 && <Button variant="link" className="h-auto p-0" onClick={()=>openPortal(p.id)}>
                   <KeyRound/>主网直连 {p.clients.length} 台
@@ -160,37 +158,37 @@ export function VpnGateways({scope, openNetwork, openNode, openPortal}:{
             </TableCell>
             <TableCell data-label="启用设备"><span className="mono">{load} / {portalLimit}</span></TableCell>
             <TableCell data-label="节点同步">{node ? <State node={node}/> : '—'}</TableCell>
-            <TableCell data-label="网关开关" data-kind="toggle">
-              <Label className="status">
-                <Switch aria-label={'网关开关 '+name} checked={p.enabled} disabled={!!scope.unavailable || (!p.enabled && (dhcp || isCredential))}
-                  onCheckedChange={enabled=>setAction({kind:'toggle', portal:p, value:{...p, enabled}})}/>
-                {p.enabled?'启用':'停用'}
-              </Label>
+            <TableCell data-label="状态" data-kind="toggle">
+              <EnableSwitch name={'网关开关 '+name} enabled={p.enabled}
+                disabled={!!scope.unavailable || (!p.enabled && (dhcp || isCredential))}
+                onChange={enabled=>setAction({kind:'toggle', portal:p, value:{...p,enabled}})}/>
             </TableCell>
             <TableCell data-label="操作" data-kind="actions">
               <div className="entity-actions">
-                <Tooltip>
-                  <TooltipTrigger render={<Button variant="ghost" size="icon" disabled={!!scope.unavailable}
-                    aria-label={'编辑网关 '+name} onClick={()=>setAction({kind:'edit', portal:p, value:p})}/>}>
-                    <Pencil/>
-                  </TooltipTrigger>
-                  <TooltipContent>编辑网关</TooltipContent>
-                </Tooltip>
-                <Tooltip>
-                  <TooltipTrigger render={<Button variant="destructive" size="icon"
-                    disabled={!!scope.unavailable || !!linked.length} aria-label={'删除网关 '+name}
-                    onClick={()=>setAction({kind:'remove', portal:p, value:p})}/>}>
-                    <Trash2/>
-                  </TooltipTrigger>
-                  <TooltipContent>{linked.length ? '请先从关联的 VPN 网络解除关联' : '删除网关'}</TooltipContent>
-                </Tooltip>
+                <TableAction action="edit" label="编辑网关" target={name} disabled={!!scope.unavailable}
+                  onClick={()=>setAction({kind:'edit', portal:p, value:p})}/>
+                <TableAction action="delete" label="删除网关" target={name} disabled={!!scope.unavailable || !!linked.length}
+                  hint={linked.length ? '请先从关联的 VPN 网络解除关联' : undefined}
+                  onClick={()=>setAction({kind:'remove', portal:p, value:p})}/>
               </div>
             </TableCell>
           </TableRow>
         })}</TableBody>
       </Table>
     </div>}
-    {action && value && <Publish scope={scope} title={title} danger={remove} description={description}
+    {action && value && <Publish scope={scope} title={title} danger={remove} stop={!remove && currentPortal?.enabled && !value.enabled}
+      direct={(!value.enabled && !currentPortal?.enabled) ||
+        (action.kind==='edit' && !changed && value.enabled===currentPortal?.enabled && currentPortal.name!==value.name)}
+      subject={value.name} description={description}
+      facts={[
+        ['所在节点',lookup(network,value.node_id)],
+        ['监听端口','UDP '+value.listen_port,currentPortal && 'UDP '+currentPortal.listen_port],
+        ['外部地址',value.endpoint || '未指定',currentPortal && (currentPortal.endpoint || '未指定')],
+        ['网关状态',value.enabled?'启用':'停用',currentPortal && (currentPortal.enabled?'启用':'停用')],
+        ['关联 VPN 网络',currentPortal && (activeLinked.map(vpnNetworkLabel).join('、') || '无')],
+        ['主网直连设备',currentPortal && currentPortal.clients.length+' 台'],
+      ]}
+      reviewDetails={changed && <p className="notice">更改端口或外部地址后，请重新下载受影响设备的配置。</p>}
       disabled={remove ? !!activeLinked.length : !!portalError(scope, value)}
       draft={{...policy, vpn:remove ? policy.vpn.filter(p=>p.id!==value.id) : upsert(policy.vpn, value)}}
       onClose={()=>setAction(undefined)}>
