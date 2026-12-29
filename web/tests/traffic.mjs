@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {history,nodeSpeed,shortRates,overviewHistory} from '../src/lib/traffic.ts'
+import {history,mirrorTraffic,nodeSpeed,shortRates,overviewHistory,trafficTimeAxis} from '../src/lib/traffic.ts'
 
 import {freshSnapshot,invalidations} from '../src/lib/runtime.ts'
 
@@ -28,6 +28,61 @@ test('短周期按服务端时间对齐，不补齐缺口或复用过期速率',
   assert.equal(points[0].rx,null)
   assert.deepEqual(points.at(-2),sample)
   assert.deepEqual(points.at(-1),{minute:15,rx:null,tx:null})
+})
+
+test('实时刻度跟随本地整分移动，提示保留五秒精度，末端优先显示现在',()=>{
+  const end=new Date(2026,11,29,13,9,50).getTime()/1000
+  const axis=trafficTimeAxis(shortRates([],end),true,820)
+  assert.deepEqual([...axis.ticks.values()],['12:55','13:00','13:05','现在'])
+  assert.equal(axis.labels[0],'12:54:55')
+  assert.equal(axis.labels.at(-1),'13:09:50')
+  const next=trafficTimeAxis(shortRates([],end+15),true,820)
+  assert.deepEqual([...next.ticks.values()],['13:00','13:05','现在'])
+  assert.equal(next.ticks.get(58),'13:00')
+  assert.equal(next.labels.at(-1),'13:10:05')
+})
+
+test('分钟图对齐自然时间，跨日显示日期，窄屏减少刻度但保留所有提示',()=>{
+  const end=new Date(2027,0,1,0,10).getTime()/60_000
+  const data=history([],[],end).points
+  const axis=(minutes,width=800)=>trafficTimeAxis(data.slice(-minutes),false,width)
+  assert.deepEqual([...axis(15).ticks.values()],['00:00','00:05','现在'])
+  assert.deepEqual([...axis(60).ticks.values()],['23:15','23:30','23:45','00:00','现在'])
+  assert.deepEqual([...axis(360).ticks.values()],['19:00','20:00','21:00','22:00','23:00','现在'])
+  const wide=axis(1440), narrow=axis(1440,320)
+  assert.deepEqual([...wide.ticks.values()],['04:00','08:00','12:00','16:00','20:00','现在'])
+  assert.deepEqual([...narrow.ticks.values()],['08:00','16:00','现在'])
+  assert.deepEqual(wide.labels,narrow.labels)
+  assert.equal(wide.labels[0],'12/31 00:11')
+  assert.equal(wide.labels.at(-1),'01/01 00:10')
+  const live=trafficTimeAxis(shortRates([],end*60),true,320)
+  assert.equal(live.labels[0],'12/31 23:55:05')
+  assert.equal(live.labels.at(-1),'01/01 00:10:00')
+})
+
+test('镜像吞吐图按双向峰值定刻度，下行仅绘制时取负，保留零值和缺测',()=>{
+  const points=[{minute:1,tx:1200,rx:9360},{minute:2,tx:null,rx:0},{minute:3,tx:0,rx:null}]
+  const {tx,rx,interval,formatValue}=mirrorTraffic(points,['00:01','00:02','00:03'],true)
+  assert.deepEqual(tx.map(p=>p.value),[1200,null,0])
+  assert.deepEqual(rx.map(p=>p.value),[-9360,0,null])
+  assert.equal(interval,5000)
+  assert.equal(points[0].rx,9360)
+  assert.equal(formatValue(rx[0].value),'9.36 Kbps')
+  assert.equal(formatValue(0),'0 bps')
+  assert.equal(formatValue(null),'—')
+})
+
+test('节点流量图按字节显示，单向和全零采样都有有效刻度',()=>{
+  const chart=(tx,rx)=>mirrorTraffic([{minute:1,tx,rx}],['00:01'],false)
+  const sent=chart(4096,null)
+  assert.equal(sent.interval,2048)
+  assert.equal(sent.formatValue(sent.tx[0].value),'4 KB')
+  assert.equal(sent.rx[0].value,null)
+  const received=chart(null,2560)
+  assert.equal(received.formatValue(received.rx[0].value),'2.5 KB')
+  const zero=chart(0,0)
+  assert.equal(zero.interval,1)
+  assert.equal(zero.formatValue(zero.rx[0].value),'0 B')
 })
 
 test('不同网络的通知只刷新相关查询，节点事件覆盖同批重复的遥测',()=>{

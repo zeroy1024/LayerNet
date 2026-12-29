@@ -37,7 +37,7 @@ export async function packetChecks(context,origin,lab,network,step) {
   const {expect}=await import('playwright/test')
   const page=await context.newPage()
   const errors=[]
-  page.on('pageerror',()=>errors.push('拓扑脚本异常'))
+  page.on('pageerror',()=>errors.push('概览或拓扑脚本异常'))
   page.setDefaultTimeout(9000)
   const nodes=network.nodes.map(n=>({...n,online:true,state:'applied'})).sort((a,b)=>a.id.localeCompare(b.id))
   const api=origin+'/api/v1/networks'
@@ -90,6 +90,13 @@ export async function packetChecks(context,origin,lab,network,step) {
       ?r.fulfill({json:{...lab,networks:[{...network,nodes}]}}):r.fallback())
     await page.route(api+'/'+network.id+'/telemetry',r=>r.request().method()==='GET'
       ?r.fulfill({json:telemetry()}):r.fallback())
+    // Give both area series a continuous history even on a fresh network.
+    await page.route(api+'/'+network.id+'/samples?overview=true',r=>{
+      if (r.request().method()!=='GET') return r.fallback()
+      const now=Math.floor(Date.now()/60000)
+      const points=Array.from({length:15},(_,i)=>({minute:now-15+i,tx:6000+i*100,rx:3000+i*100}))
+      return r.fulfill({json:{points,nodes:[],peaks:{}}})
+    })
     await page.emulateMedia({reducedMotion:'no-preference'})
     const overview=origin+'/#/?view=overview&network='+network.id
     await page.goto(overview)
@@ -109,6 +116,13 @@ export async function packetChecks(context,origin,lab,network,step) {
         await page.goto(overview)
         await page.locator('html.dark').waitFor()
       }
+      // Axis hover repaints the gradient with ECharts' emphasis colors.
+      const plot=page.locator('.overview-lines canvas').first()
+      await plot.hover()
+      const box=await plot.boundingBox()
+      await page.mouse.move(box.x+box.width*0.8,box.y+box.height/2,{steps:10})
+      await plot.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))))
+      assert.deepEqual(errors,[],'实时吞吐图悬停重绘异常')
       await map.scrollIntoViewIfNeeded()
       await directions(map)
       if (!mobile) {
@@ -119,9 +133,22 @@ export async function packetChecks(context,origin,lab,network,step) {
       await expect(map.locator('.ln-link .react-flow__edge-path').first()).toHaveAttribute('d',/[QC]/i)
       await button('聚焦节点 '+nodes[0].name).click()
       await expect(map.locator('.is-dim')).toHaveCount(all.length)
+      assert.ok(await map.evaluate(el=>{
+        const boxes=Array.from(el.querySelectorAll('.map-node,.link-delay,.ln-motion,.react-flow__attribution'),
+          item=>item.getBoundingClientRect()).filter(b=>b.width)
+        return boxes.every((a,i)=>boxes.slice(i+1).every(b=>
+          a.right<=b.left || b.right<=a.left || a.bottom<=b.top || b.bottom<=a.top))
+      }),'聚焦后概览拓扑的节点、延迟或控件发生重叠')
       await expect(map.locator('.is-dim .ln-packet:visible')).toHaveCount(0)
       await directions(map,[all[0]])
-      await button('查看与 '+nodes[4].name+' 的链路质量，7 ms').click()
+      const delay=button('查看与 '+nodes[4].name+' 的链路质量，7 ms')
+      await delay.hover()
+      const tip=page.locator('.ln-link-tip')
+      await expect(tip.locator('strong')).toHaveText(nodes[0].name+' → '+nodes[4].name)
+      await expect(tip).toContainText('UDP')
+      await expect(tip.locator('.ln-link-speed > span')).toHaveText(['发送65.54 Kbps','接收0 bps'])
+      assert.ok(await tip.evaluate(el=>el.scrollWidth<=el.clientWidth),'链路提示内容超出边界')
+      await delay.click()
       const dialog=page.getByRole('dialog',{name:'链路质量'})
       const rates=dialog.locator('.link-rates > div')
       await expect(rates.first()).toContainText(nodes[0].name+' → '+nodes[4].name)
@@ -129,7 +156,9 @@ export async function packetChecks(context,origin,lab,network,step) {
       await dialog.getByRole('button',{name:'关闭',exact:true}).last().click()
       await dialog.waitFor({state:'hidden'})
       await button('查看完整拓扑').click()
-      await full.scrollIntoViewIfNeeded()
+      // The section stays mounted while the gateway policy replaces the initial canvas.
+      await page.locator('.ln-connect').evaluate(el=>el.scrollIntoView({block:'start'}))
+      await expect(full).toBeInViewport()
       await directions(full,[all[0]])
       await button('取消聚焦').click()
       await directions(full)
@@ -241,7 +270,9 @@ export async function overviewChecks(page,network,touch,interactions,step) {
     await focused(true)
     await expect(panel).toHaveCount(0)
     // Some read-only previews have no connected clients.
-    if (await canvas.locator('.react-flow__edge.is-related').count()) {
+    const related=await canvas.locator('.react-flow__edge.is-related').count()
+    if (related) {
+      await expect(canvas.locator('button.link-delay')).toHaveCount(related)
       await press(canvas.locator('button.link-delay').first())
       const quality=page.getByRole('dialog',{name:'链路质量',exact:true})
       await expect(quality).toContainText(node.name)
@@ -276,14 +307,20 @@ export async function overviewChecks(page,network,touch,interactions,step) {
   await press(button('查看完整拓扑'))
   await active('网络拓扑')
   const inspector=page.getByRole('complementary',{name:'拓扑节点信息'})
+  await expect(inspector.getByRole('heading',{name:node.name,exact:true})).toBeVisible()
+  for (const name of ['详情','配置','取消聚焦']) {
+    await expect(inspector.getByRole('button',{name,exact:true})).toBeVisible()
+  }
   await expect(inspector.getByRole('heading',{name:'节点连接信息'})).toBeVisible()
   await expect(inspector.getByText('最近采集',{exact:true})).toBeVisible()
   assert.ok(await inspector.evaluate(el=>{
+    if (el.scrollWidth>el.clientWidth+1) return false
     if (innerWidth<=960) return true
     const canvas=document.querySelector('.ln-canvas').getBoundingClientRect()
     const side=el.getBoundingClientRect()
     const bottom=innerHeight-parseFloat(getComputedStyle(document.querySelector('main')).paddingBottom)
-    return getComputedStyle(el).overflowY==='auto' && Math.abs(side.height-canvas.height)<=1 &&
+    const style=getComputedStyle(el)
+    return style.overflowY==='auto' && parseFloat(style.paddingRight)>=16 && Math.abs(side.height-canvas.height)<=1 &&
       Math.abs(side.bottom-bottom)<=1 && document.documentElement.scrollHeight<=innerHeight+1
   }),'桌面拓扑应占满剩余高度，超出部分仅在右侧栏滚动')
   await focusChecks(page.locator('.ln-canvas'),true)

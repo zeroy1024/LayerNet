@@ -3,10 +3,28 @@ import assert from 'node:assert/strict'
 import {glob, readFile} from 'node:fs/promises'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
+import {luminance, palette, paletteCSS} from '../src/palette.mjs'
 
 const src = fileURLToPath(new URL('../src/', import.meta.url))
 const read = path => readFile(join(src, path), 'utf8')
 const tokens = await read('tokens.css')
+assert.ok(tokens.includes(paletteCSS()), 'tokens.css 色阶与 src/palette.mjs 的输出不一致')
+for (const dark of [false,true]) {
+  const scales = palette(dark)
+  for (const [name,steps] of Object.entries(scales)) {
+    const label = name + (dark ? ' 深色' : ' 浅色')
+    assert.equal(steps.length,12,label)
+    const values = steps.map(luminance)
+    for (let i=1; i<values.length; i++) {
+      assert.ok(dark ? values[i]>values[i-1] : values[i]<values[i-1], label+' 第 '+(i+1)+' 阶亮度顺序')
+    }
+    const [low,high] = [values[3],values[10]].sort((a,b)=>a-b)
+    assert.ok((high+0.05)/(low+0.05)>=4.5,label+' 着色背景与文字对比度')
+  }
+  for (const color of scales.arcoblue.slice(8,10)) {
+    assert.ok(1.05/(luminance(color)+0.05)>=4.5,'主按钮白字对比度')
+  }
+}
 assert.match(tokens, /--s1:\s*4px;/)
 assert.match(await read('style.css'), /--spacing:\s*var\(--s1\)/)
 const registry = JSON.parse(await read('../components.json'))

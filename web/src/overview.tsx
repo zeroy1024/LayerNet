@@ -15,9 +15,10 @@ import {
 import {api, message, type Network, type NetworkNode} from './api'
 import {useTelemetry} from './lib/runtime'
 import {connectivity, lossLimit, type Link} from './lib/connectivity'
+import {previewLayout} from './lib/topology-layout'
 import type {View} from './lib/navigation'
 import {OverviewTraffic} from './overview-traffic'
-import {FocusActions, mapTypes, mapGateways, useTopology, type MapPoint, type OpenPath} from './topology'
+import {ClearFocus, FocusLinks, mapTypes, mapGateways, useTopology, type MapPoint, type OpenPath} from './topology'
 import './overview.css'
 
 type OverviewProps = {
@@ -30,7 +31,6 @@ type OverviewProps = {
 }
 
 const previewLimit = 8
-const pointSize = {width:80,height:56}
 
 function OverviewMap({nodes,links,gatewayIds,focus,select,openPath}:{
   nodes:NetworkNode[]; links:Link[]; gatewayIds:ReadonlySet<string>; focus?:string; select:(id?:string)=>void; openPath:OpenPath
@@ -49,20 +49,14 @@ function OverviewMap({nodes,links,gatewayIds,focus,select,openPath}:{
   const ids = new Set(shown.map(n=>n.id))
   const {peers,dialog,flowProps,motionControl}=useTopology(shown,
     links.filter(l=>ids.has(l.source)&&ids.has(l.target)),openPath,{focus})
-  const graph:MapPoint[]=shown.map((node,i)=>{
-    const angle=shown.length===2 ? Math.PI*i : (2*i-1)*Math.PI/shown.length - Math.PI/2
-    const x=shown.length===1 ? 0 : Math.cos(angle)*(size.width-pointSize.width)/2
-    const y=shown.length===1 ? 0 : Math.sin(angle)*(size.height-84)/2
-    return {
-      // These nodes have a fixed box. Preserve React Flow's measured handle
-      // bounds across data updates so it never unmounts all incident edges.
-      id:node.id, type:'networkNode', ...pointSize, measured:pointSize,
-      position:{x:(size.width-pointSize.width)/2+x,y:(size.height-76)/2+y},
-      data:{node,preview:true,gateway:gatewayIds.has(node.id),active:node.id===focus,line:peers.get(node.id),
-        toggle:()=>select(node.id===focus ? undefined : node.id)},
-    }
-  })
-  return <div className="overview-graph" ref={container}>
+  const {dense,pointSize,positions}=previewLayout(shown.length,size.width,size.height)
+  const graph:MapPoint[]=shown.map((node,i)=>({
+    // Preserve React Flow's measured handle bounds across telemetry updates.
+    id:node.id, type:'networkNode', ...pointSize, measured:pointSize, position:positions[i],
+    data:{node,preview:true,gateway:gatewayIds.has(node.id),active:node.id===focus,line:peers.get(node.id),
+      toggle:()=>select(node.id===focus ? undefined : node.id)},
+  }))
+  return <div className="overview-graph" ref={container} data-dense={dense}>
     {size.width>0 && <ReactFlow nodes={graph} nodeTypes={mapTypes} {...flowProps} nodesDraggable={false}
       onPaneClick={()=>select()}
       nodesFocusable={false} edgesFocusable={false} nodesConnectable={false} elementsSelectable={false}
@@ -144,7 +138,11 @@ export function NetworkOverview({network,go,showDetail,configure,enroll,openPath
         </div>
         {telemetry.isPending ? <p className="hint" role="status">正在读取网络拓扑…</p> :
         <OverviewMap nodes={nodes} links={summary.edges} gatewayIds={gatewayIds} focus={focused?.id} select={select} openPath={openPath}/>}
-        {focused ? <FocusActions node={focused} inspect={showDetail} edit={configure} clear={()=>select(undefined)}/> :
+        {focused ? <div className="focus-actions">
+          <strong>{focused.name}</strong>
+          <FocusLinks node={focused} inspect={showDetail} edit={configure}/>
+          <ClearFocus onClick={()=>select(undefined)}/>
+        </div> :
         <div className="map-legend">
           <span>直连</span><span>中继</span><span>质量下降</span><span className="ln-flow-key">流量</span>
           {nodes.length>previewLimit && <Button variant="link" onClick={()=>go('connections',id,'topology')}>全部 {nodes.length} 个节点</Button>}

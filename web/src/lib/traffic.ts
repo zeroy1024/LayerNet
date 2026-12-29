@@ -118,6 +118,56 @@ export function shortRates(points:Point[], now:number) {
   })
 }
 
+// Keep every sample available to the tooltip. Only thin the visible tick labels.
+export function trafficTimeAxis(points:Point[], shortSeries:boolean, width:number) {
+  const minutes=shortSeries ? 15 : points.length
+  const step=minutes<=15 ? 5 : minutes<=60 ? 15 : minutes<=360 ? 60 : 240
+  // Reserve space for the y-axis and end labels. Keep regular ticks at least
+  // 72px apart, and leave 52px for the shorter, right-aligned “现在”.
+  const plotWidth=Math.max(0,width-80)
+  const interval=plotWidth*step<72*minutes ? step*2 : step
+  const dates=points.map(p=>new Date(Math.round(p.minute*60_000)))
+  const last=dates.length-1
+  const slotWidth=plotWidth/Math.max(1,last)
+  const crossDay=dates[0]?.toDateString()!==dates[last]?.toDateString()
+  const ticks=new Map<number,string>()
+  const labels=dates.map((date,i)=>{
+    const time=date.toTimeString().slice(0,shortSeries?8:5)
+    const localMinute=date.getHours()*60+date.getMinutes()
+    if (i===last) ticks.set(i,'现在')
+    else if (date.getSeconds()===0 && localMinute%interval===0 && (last-i)*slotWidth>=52) {
+      ticks.set(i,time.slice(0,5))
+    }
+    if (!crossDay) return time
+    const month=String(date.getMonth()+1).padStart(2,'0')
+    const day=String(date.getDate()).padStart(2,'0')
+    return month+'/'+day+' '+time
+  })
+  return {labels,ticks}
+}
+
+// Only the chart coordinates are signed. Totals, rankings and readouts use magnitudes.
+export function mirrorTraffic(points:Point[], labels:string[], throughput:boolean) {
+  let peak=0
+  const series=(key:keyof Duplex)=>points.map((point,i)=>{
+    const n=point[key]
+    const value=n!=null && Number.isFinite(n) && n>=0 ? n : null
+    if (value!=null) peak=Math.max(peak,value)
+    return {name:labels[i],value:key==='rx' && value ? -value : value}
+  })
+  const tx=series('tx'), rx=series('rx')
+
+  // Two equal intervals on each side, rounded in the displayed unit.
+  const base=throughput ? 1000 : 1024
+  const half=Math.max(1,peak/2)
+  const unit=base**Math.floor(Math.log(half)/Math.log(base))
+  const step=Math.max(1,unit*10**Math.floor(Math.log10(half/unit))/2)
+  const interval=Math.ceil(half/step)*step
+  const read=throughput ? rate : bytes
+  const formatValue=(n:number|null)=>n==null ? '—' : read(Math.abs(n))
+  return {tx,rx,interval,formatValue}
+}
+
 // The current minute is still being written. Only place a real live rate
 // at the end of the chart, never treat a partial minute as a full one.
 export function throughput(points:Point[], minutes:number, current:Duplex) {

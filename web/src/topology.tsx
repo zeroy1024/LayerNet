@@ -1,15 +1,16 @@
 import {useEffect, useLayoutEffect, useReducer, useRef, useState, useSyncExternalStore, type CSSProperties} from 'react'
 import {useViewChoice} from './lib/runtime'
 import {
-  BaseEdge, EdgeLabelRenderer, Handle, Position, type Edge, type EdgeProps, type Node, type NodeProps, type XYPosition,
+  BaseEdge, EdgeLabelRenderer, Handle, Position, type Edge, type EdgeProps, type Node, type NodeProps,
 } from '@xyflow/react'
-import {ArrowRight, ArrowRightLeft, ChevronRight, Circle, Hexagon, Pause, Pencil, Play, X} from 'lucide-react'
+import {ArrowDown, ArrowRight, ArrowRightLeft, ArrowUp, ChevronRight, Circle, Hexagon, Pause, Pencil, Play, X} from 'lucide-react'
 import {
-  Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+  Badge, Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
   Tooltip, TooltipContent, TooltipTrigger,
 } from '@/components/ui'
 import {useOverlay} from '@/lib/use-overlay'
 import {linkReading, lossLimit, type Link} from '@/lib/connectivity'
+import {labelPositions, linkCurve, type LabelBox} from '@/lib/topology-layout'
 import {linkIntensity, linkTraffic, packetInterval, type LinkRates} from '@/lib/link-traffic'
 import {rate} from '@/lib/traffic'
 import {serverNowMs, serverNowSec, type Network, type NetworkNode} from './api'
@@ -30,9 +31,12 @@ export function channelLabel(peer:Stats['peers'][number]) {
 }
 
 type Line = {
-  link:Link; peer:NetworkNode; description:string; delay:string; open:()=>void
+  link:Link; peer:NetworkNode; open:()=>void
+  direction:string; transport:string; delay:string; loss:number|null; worstLoss:number|null
+  speed?:{tx:string;rx:string}
+  labelAt?:number
 }
-type QualityEdge = Edge<{line:Line; labelAt?:number; packets?:LinkRates},'quality'>
+type QualityEdge = Edge<{line:Line; packets?:LinkRates},'quality'>
 
 export function mapGateways(network:Network) {
   return new Set([...Object.keys(network.resources?.subnets??{}),...network.resources?.gateways??[]])
@@ -56,7 +60,7 @@ function NetworkPoint({data:{node,gateway,active,toggle,line,preview,ring}}:Node
       </TooltipTrigger>
       <TooltipContent>{node.name} · {node.ip} · {node.online?'在线':'未连接'}</TooltipContent>
     </Tooltip>
-    {line && <LinkDelay line={line}/>}
+    {line && line.labelAt==null && <LinkDelay line={line}/>}
     <Handle type="source" position={Position.Right}/>
   </>
 }
@@ -66,22 +70,6 @@ export const mapTypes={networkNode:NetworkPoint}
 function flowRate(link:Link,traffic:LinkRates,from:string) {
   const sample=from===link.source ? traffic.forward : traffic.reverse
   return rate(sample ? sample.bytesPerSecond*8 : null)
-}
-
-// NetworkFirst's quadratic bend, capped for very long spans. Hit testing,
-// motion in both directions and label placement all use this same curve.
-function linkCurve({source,target}:Link,a:XYPosition,b:XYPosition) {
-  const dx=b.x-a.x, dy=b.y-a.y
-  const sign=(source.charCodeAt(0)+target.charCodeAt(0))%2 ? 1 : -1
-  const bend=sign*Math.min(3/49,40/Math.hypot(dx,dy))
-  const x=(a.x+b.x)/2-dy*bend, y=(a.y+b.y)/2+dx*bend
-  return {
-    path:`M${a.x} ${a.y} Q${x} ${y} ${b.x} ${b.y}`,
-    point:(t:number)=>({
-      x:a.x+dx*t-2*t*(1-t)*dy*bend,
-      y:a.y+dy*t+2*t*(1-t)*dx*bend,
-    }),
-  }
 }
 
 const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -136,17 +124,36 @@ function Packets({from,to,path,bytesPerSecond,reverse=false}:{
       animationDuration:duration+'s'}}/>)
 }
 
+function LinkTooltip({line,side}:{line:Line;side:'top'|'bottom'}) {
+  const {direction,transport,delay,loss,worstLoss,speed}=line
+  return <TooltipContent className="ln-link-tip" side={side}>
+    <div className="ln-link-heading">
+      <strong>{direction}</strong>
+      <Badge variant="secondary">{transport}</Badge>
+    </div>
+    <div className="ln-link-metrics">
+      <span><small>延迟</small>{delay}</span>
+      {line.link.direct && <span data-degraded={loss!=null && loss>lossLimit}><small>丢包率</small>{percent(loss)}</span>}
+    </div>
+    {worstLoss!=null && <span data-degraded>最高通道丢包率 {percent(worstLoss)}</span>}
+    {speed && <div className="ln-link-speed">
+      <span className="blue"><ArrowUp aria-hidden/><span className="sr-only">发送</span>{speed.tx}</span>
+      <span className="green"><ArrowDown aria-hidden/><span className="sr-only">接收</span>{speed.rx}</span>
+    </div>}
+  </TooltipContent>
+}
+
 function QualityLine({data,style,interactionWidth,...points}:EdgeProps<QualityEdge>) {
-  const {line,labelAt,packets}=data!
+  const {line,packets}=data!
   const {source,target,sourceX,sourceY,targetX,targetY}=points
   const {path,point}=linkCurve(line.link,{x:sourceX,y:sourceY},{x:targetX,y:targetY})
-  const label=labelAt!=null && point(labelAt)
+  const label=line.labelAt!=null && point(line.labelAt)
   return <>
     <Tooltip trackCursorAxis="both" disableHoverablePopup>
       <TooltipTrigger render={<g/>} delay={180}>
         <BaseEdge path={path} style={style} interactionWidth={interactionWidth}/>
       </TooltipTrigger>
-      <TooltipContent className="whitespace-pre-line">{line.description}</TooltipContent>
+      <LinkTooltip line={line} side="top"/>
     </Tooltip>
     {packets && <>
       <Packets from={source} to={target} path={path} bytesPerSecond={packets.forward?.bytesPerSecond??0}/>
@@ -169,32 +176,8 @@ function LinkDelay({line}:{line:Line}) {
       onClick={e=>{e.stopPropagation();line.open()}}>
       {line.delay}
     </TooltipTrigger>
-    <TooltipContent className="whitespace-pre-line">{line.description}</TooltipContent>
+    <LinkTooltip line={line} side="bottom"/>
   </Tooltip>
-}
-
-// Place short spans first; long ones have more room to move along the line.
-// If the user drags nodes together, keep the measurement in the peer list.
-type LabelBox=Pick<Node,'id'|'position'|'width'|'height'>
-function labelPositions(lines:Line[],layout:LabelBox[]) {
-  const boxes=layout.map(n=>({x:n.position.x+n.width!/2,y:n.position.y+n.height!/2,w:n.width!,h:n.height!}))
-  // Full-size nodes connect at the centre of the 48px symbol, above the IP.
-  const centers=new Map(layout.map((n,i)=>[n.id,{x:boxes[i].x,y:n.position.y+24}]))
-  const spans=lines.map(({link})=>{
-    const a=centers.get(link.source)!, b=centers.get(link.target)!
-    return {id:link.id,length:Math.hypot(b.x-a.x,b.y-a.y),point:linkCurve(link,a,b).point}
-  })
-  const positions=new Map<string,number>()
-  for (const {id,point} of spans.sort((p,q)=>p.length-q.length)) {
-    for (const t of [.5,.58,.42,.66,.34,.74,.26,.82,.18]) {
-      const {x,y}=point(t)
-      if (boxes.some(b=>Math.abs(x-b.x)<b.w/2+42 && Math.abs(y-b.y)<b.h/2+16)) continue
-      boxes.push({x,y,w:80,h:28})
-      positions.set(id,t)
-      break
-    }
-  }
-  return positions
 }
 
 export type OpenPath = (from:string,to:string)=>void
@@ -223,13 +206,16 @@ export function useTopology(nodes:NetworkNode[],links:Link[],openPath:OpenPath,
     const to=from===source ? target : source
     const delay=millis(latency)
     const degraded=link.loss!=null && link.loss>lossLimit
-    const quality=direct ? (protocol.toUpperCase()||'协议未知')+' · 丢包 '+percent(loss) :
+    const direction=byId.get(from)!.name+' → '+byId.get(to)!.name
+    const transport=direct ? (protocol.toUpperCase()||'协议未知') :
       protocol==='derp'?'DERP 中继路径':'中继路径'
     const traffic=rates.get(link.id)
-    const description=byId.get(from)!.name+' → '+byId.get(to)!.name+'\n'+delay+' · '+quality+
-      (traffic?'\n发送 '+flowRate(link,traffic,from)+' · 接收 '+flowRate(link,traffic,to):'')+
-      (degraded && link.loss!==loss?'\n最高通道丢包 '+percent(link.loss):'')
-    const line={link,peer,description,delay,open:()=>setInspected(link.id)}
+    const speed=traffic && {tx:flowRate(link,traffic,from),rx:flowRate(link,traffic,to)}
+    const worstLoss=degraded && link.loss!==loss ? link.loss : null
+    const description=direction+'\n延迟 '+delay+' · '+transport+(direct?' · 丢包率 '+percent(loss):'')+
+      (speed?'\n发送 '+speed.tx+' · 接收 '+speed.rx:'')+
+      (worstLoss!=null?'\n最高通道丢包率 '+percent(worstLoss):'')
+    const line={link,peer,direction,transport,delay,loss,worstLoss,speed,open:()=>setInspected(link.id)}
     if (related) peers.set(peer.id,line)
     // Let in-flight packets finish even if this sample is zero or expires.
     const packets=direct && motion && !dim && !paused && (!focus || related) ? traffic??noTraffic : undefined
@@ -240,9 +226,9 @@ export function useTopology(nodes:NetworkNode[],links:Link[],openPath:OpenPath,
       interactionWidth:related?20:12,zIndex:related?1:0,selectable:false,focusable:false,
     }
   })
-  if (layout && peers.size) {
-    const positions=labelPositions([...peers.values()],layout)
-    for (const edge of edges) edge.data!.labelAt=positions.get(edge.id)
+  if (focus && layout && peers.size) {
+    const positions=labelPositions([...peers.values()].map(line=>line.link),layout,focus)
+    for (const line of peers.values()) line.labelAt=positions.get(line.link.id)
   }
   const dialog=inspected && <LinkQuality link={links.find(l=>l.id===inspected)} traffic={rates.get(inspected)} nodes={byId}
     focus={focus} openPath={openPath} onClose={()=>setInspected(undefined)}/>
@@ -302,18 +288,20 @@ function LinkQuality({link,traffic,nodes,focus,onClose,openPath}:{
   </Dialog>
 }
 
-export function FocusActions({node,inspect,edit,clear}:{
-  node:NetworkNode; inspect?:(id:string)=>void; edit:(id:string)=>void; clear:()=>void
+export function FocusLinks({node,inspect,edit}:{
+  node:NetworkNode; inspect:(id:string)=>void; edit:(id:string)=>void
 }) {
-  return <div className="focus-actions">
-    <strong>{node.name}</strong>
-    {inspect && <Button variant="link" onClick={()=>inspect(node.id)}><Hexagon/>详情</Button>}
+  return <>
+    <Button variant="link" onClick={()=>inspect(node.id)}><Hexagon/>详情</Button>
     <Button variant="link" onClick={()=>edit(node.id)}><Pencil/>配置</Button>
-    <Tooltip>
-      <TooltipTrigger render={<Button variant="ghost" size="icon"/>} aria-label="取消聚焦" onClick={clear}><X/></TooltipTrigger>
-      <TooltipContent>显示全部链路</TooltipContent>
-    </Tooltip>
-  </div>
+  </>
+}
+
+export function ClearFocus({onClick}:{onClick:()=>void}) {
+  return <Tooltip>
+    <TooltipTrigger render={<Button variant="ghost" size="icon"/>} aria-label="取消聚焦" onClick={onClick}><X/></TooltipTrigger>
+    <TooltipContent>显示全部链路</TooltipContent>
+  </Tooltip>
 }
 
 export function PeerLinks({peers,nodes}:{peers:Map<string,Line>;nodes:NetworkNode[]}) {

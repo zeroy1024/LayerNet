@@ -89,6 +89,26 @@
   position: absolute; transform: translate(-50%,-50%);
   display: flex;
 }
+.ln-link-tip[data-slot=tooltip-content] {
+  flex-direction: column; align-items: stretch; gap: var(--s1);
+  min-width: min(14rem,var(--available-width)); max-width: min(18rem,var(--available-width));
+  white-space: normal; font-variant-numeric: tabular-nums;
+}
+.ln-link-heading, .ln-link-metrics, .ln-link-speed {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--s2);
+}
+.ln-link-heading [data-slot=badge] {
+  align-self: flex-start; border-radius: var(--radius-sm); font-size: var(--type-caption); color: var(--sub);
+}
+.ln-link-metrics > span, .ln-link-speed > span {
+  display: inline-flex; align-items: center; gap: var(--s1); white-space: nowrap;
+  font-weight: var(--weight-label);
+}
+.ln-link-speed {
+  margin-top: var(--s1); padding-top: var(--s2); border-top: 1px solid var(--line);
+}
+.ln-link-speed svg { width: var(--icon-sm); height: var(--icon-sm); }
+.ln-link-tip [data-degraded=true] { color: var(--orange); }
 .react-flow button.link-delay {
   min-height: var(--s6); height: var(--s6); padding-inline: var(--s1);
   font-size: var(--type-caption); font-variant-numeric: tabular-nums;
@@ -98,6 +118,9 @@
 .react-flow button.link-delay:hover { background: var(--ice); border-color: var(--blue); }
 .react-flow__node button.link-delay {
   position: absolute; left: 50%; top: 100%; transform: translateX(-50%);
+}
+@media (min-width: 761px) {
+  .ln-canvas .react-flow__node button.link-delay { margin-top: var(--s1); }
 }
 .overview-graph button.link-delay {
   height: var(--s5); min-height: var(--s5); border: none; box-shadow: none;

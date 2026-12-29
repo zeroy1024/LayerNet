@@ -9,7 +9,7 @@ import '@xyflow/react/dist/style.css'
 import {add, bytes, history, periods, total, useSamples, type Duplex} from './lib/traffic'
 import {
   CircleAlert, Activity, ArrowDown, ArrowRight, ArrowRightLeft, ArrowUp, Maximize,
-  ChevronRight, Minus, Network as NetworkIcon, Plus,
+  ChevronRight, Circle, Hexagon, Minus, Network as NetworkIcon, Plus,
 } from 'lucide-react'
 import {message, serverNowMs, type Network, type NetworkNode} from './api'
 import {policyApi, type Stats, type Telemetry} from './policy'
@@ -19,6 +19,7 @@ import {
 } from './topology-resources'
 import {nodeChoices, nodeLabel} from './components/publish'
 import {State} from './components/status'
+import {nodeSummary} from './lib/node-info'
 import {
   Alert, AlertDescription, Badge, Button, Empty, EmptyHeader, EmptyMedia, EmptyTitle, Table,
   TableHeader, TableHead, TableBody, TableRow, TableCell, ToggleGroup, ToggleGroupItem,
@@ -26,7 +27,7 @@ import {
   Tooltip, TooltipTrigger, TooltipContent, HelpTip, Select, SelectTrigger, SelectValue, SelectContent, SelectItem,
 } from '@/components/ui'
 import {channelSummary, connectivity, directChannel, indexTargets, lossLimit} from './lib/connectivity'
-import {channelLabel, FocusActions, mapTypes, qualityEdges, millis, PeerLinks, percent, mapGateways, useTopology, type MapPoint, type OpenPath} from './topology'
+import {channelLabel, ClearFocus, FocusLinks, mapTypes, qualityEdges, millis, PeerLinks, percent, mapGateways, useTopology, type MapPoint, type OpenPath} from './topology'
 import './connections.css'
 
 const TrafficChart = lazy(()=>import('./traffic-chart'))
@@ -56,13 +57,14 @@ function pair(from: NetworkNode, to: NetworkNode, readings: Reading) {
 }
 
 
-const fit = {padding:'3%', maxZoom:1.1} as const
-const smallFit = {padding:{x:'3%',top:'9%',bottom:'18%'},maxZoom:1.15} as const
-
-const branchFit={padding:{x:'3%',top:'6%',bottom:'11%'},maxZoom:1.1} as const
+// The legend and toolbar stay at screen size. Without branches the last
+// row can also have a delay button below the bounds measured by React Flow.
+const fit = {padding:{x:'3%',top:'44px',bottom:'96px'},maxZoom:1.1} as const
+const branchFit={padding:{x:'3%',top:'44px',bottom:'68px'},maxZoom:1.1} as const
+const smallFit = {...fit,maxZoom:1.15}
+const mobileBranchFit={...branchFit,maxZoom:1.15}
 const graphTypes={...mapTypes,resource:ResourceNode}
 const graphEdges={...qualityEdges,branch:ResourceEdge}
-const mobileBranchFit={padding:{x:'3%',top:'6%',bottom:'13%'},maxZoom:1.15} as const
 
 function useLayer(name:string) {
   const [value,setValue]=useViewChoice('topology-'+name,['show','hide'],'show')
@@ -99,6 +101,8 @@ function Graph({network, telemetry, selected, select, compact, inspect, configur
     setChoice(item.kind+':'+item.id)
   }
   const gatewayIds=mapGateways(network)
+  const gateway=selected && (gatewayIds.has(selected.id) || owners.has(selected.id))
+  const role=selected && network.resources && nodeSummary(selected,network.resources).role
   const ring=compact && nodes.length>=3 && nodes.length<=8
   const base=coreLayout(nodes,owners,compact)
   const [layout, ,changes]=useNodesState<FlowNode>(base.map(b=>({...b,data:{}})))
@@ -150,7 +154,7 @@ function Graph({network, telemetry, selected, select, compact, inspect, configur
     const related=details?.gateways.includes(n.id)
     return {...n,type:'networkNode',ariaLabel:item.name,className:details?(related?'ln-owner':'ln-muted'):undefined,
       data:{node:item,gateway:gatewayIds.has(n.id)||owners.has(n.id),
-        active:focused,ring,toggle:()=>focus(focused?'':n.id),line:compact && delay.visible?peers.get(n.id):undefined}}
+        active:focused,ring,toggle:()=>focus(focused?'':n.id),line:delay.visible?peers.get(n.id):undefined}}
   })
   const links:Edge[]=[]
   const groups=new Map(branches.map(b=>[b.id,b]))
@@ -175,7 +179,7 @@ function Graph({network, telemetry, selected, select, compact, inspect, configur
         onPaneClick={()=>focus('')} nodesFocusable={false} elementsSelectable={false}
         onInit={setFlow} onMoveEnd={(_,view)=>setZoom(view.zoom)}
         minZoom={0.12} maxZoom={2.5} fitView fitViewOptions={fitOptions}
-        preventScrolling={false} attributionPosition="bottom-right">
+        preventScrolling={false} attributionPosition={compact?'top-right':'bottom-right'}>
         <Background gap={20} size={1.4} color="var(--line)" />
         <Panel position="bottom-left" className="ln-zoom" role="group" aria-label="拓扑视图">
           {[
@@ -212,7 +216,7 @@ function Graph({network, telemetry, selected, select, compact, inspect, configur
         clear={()=>setChoice(undefined)} open={openResource}/> : !selected ? <>
         <div className="ln-peers">
           <div className="help-caption"><h3>网络节点 <small>{nodes.length}</small></h3>
-            <HelpTip label="网络节点">光点表示活跃直连的流量方向，越密集表示流量越大。网关下方的实线表示子网代理，紫色点线表示 VPN 关联。</HelpTip>
+            <HelpTip label="网络节点">光点表示活跃直连的流量方向，越密集表示流量越大。网关下方的实线表示子网代理，青蓝色点线表示 VPN 关联。</HelpTip>
           </div>
           {nodes.map(n=><Button key={n.id} variant="ghost" onClick={()=>focus(n.id)}>
             <span>{n.name}</span><small>{n.ip}</small><ChevronRight/>
@@ -220,8 +224,29 @@ function Graph({network, telemetry, selected, select, compact, inspect, configur
         </div>
         <ResourceList items={visible} choose={choose}/>
       </> : <>
-        <FocusActions node={selected} inspect={inspect} edit={configure} clear={()=>select('')}/>
-        <div className="split-line"><span className="subtle">{selected.ip}</span><State node={selected}/></div>
+        <header className="ln-node-summary">
+          <div className="ln-node-identity">
+            <span className="avatar" data-gateway={gateway} aria-hidden>
+              {gateway ? <ArrowRightLeft/> : <Hexagon/>}
+            </span>
+            <div className="min-w-0">
+              <div className="ln-node-title">
+                <h3>{selected.name}</h3>
+                {role && <small>{role}</small>}
+              </div>
+              <span className="mono">{network.client_dhcp?'DHCP · ':selected.state==='waiting'?'预留地址 ':''}{selected.ip}</span>
+            </div>
+            <ClearFocus onClick={()=>select('')}/>
+          </div>
+          <div className="ln-node-controls">
+            <div className="ln-node-state">
+              {!selected.revoked && (selected.online || selected.observing) &&
+                <span className="status"><Circle className={selected.online?'dot green':'dot muted'} aria-hidden/>{selected.online?'在线':'未连接'}</span>}
+              <State node={selected}/>
+            </div>
+            <div className="focus-actions"><FocusLinks node={selected} inspect={inspect} edit={configure}/></div>
+          </div>
+        </header>
         <PeerLinks peers={peers} nodes={nodes}/>
         <ResourceList items={visible.filter(item=>item.gateways.includes(selected.id))} choose={choose}/>
         <section className="ln-node-report">

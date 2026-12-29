@@ -76,7 +76,8 @@
 }
 @media (min-width: 761px) {
   .ln-canvas[data-small=true] :is(button.ln-resource,button.ln-endpoint) { font-size: var(--type-section); }
-  .ln-canvas[data-small=true] :is(.ln-resource,.map-caption) small { font-size: var(--type-body); }
+  .ln-canvas[data-small=true] :is(.ln-resource,.map-caption) small,
+  .ln-canvas[data-small=true] button.link-delay { font-size: var(--type-body); }
 }
 .ln-resource > span { min-width: 0; }
 .ln-resource :is(strong,small) { display: block; overflow: hidden; text-overflow: ellipsis; }
@@ -93,11 +94,29 @@
 .ln-resources {
   border-top: 1px solid var(--line); margin-top: var(--group-space); padding-top: var(--group-space);
 }
-.ln-inspector .focus-actions:has(strong) { gap: var(--s1); }
-.ln-inspector .focus-actions strong { white-space: normal; overflow-wrap: anywhere; font-size: var(--type-section); }
+.ln-node-identity {
+  display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: start; gap: var(--s3);
+}
+.ln-node-identity > :is(.avatar,button) { margin-top: var(--s1); }
+.ln-node-identity .avatar {
+  width: var(--s10); height: var(--s10); border-radius: var(--radius-lg);
+  color: var(--blue); background: var(--ice);
+}
+.ln-node-identity .avatar[data-gateway=true] { color: var(--teal); background: var(--aqua); }
+.ln-node-identity .mono { color: var(--sub); overflow-wrap: anywhere; }
+.ln-node-title, .ln-node-controls, .ln-node-state {
+  display: flex; align-items: center; flex-wrap: wrap; gap: var(--s1) var(--s2);
+}
+.ln-node-title h3 { font-size: var(--type-heading); overflow-wrap: anywhere; }
+.ln-node-title small { white-space: nowrap; }
+.ln-node-controls {
+  justify-content: space-between; font-size: var(--type-label); margin-top: var(--s2);
+}
+.ln-node-controls .focus-actions, .ln-node-state .status { gap: var(--s1); }
+.ln-node-state .dot.green { color: var(--signal); }
 .ln-resource-heading h3 { overflow-wrap: anywhere; margin-right: auto; }
 .ln-resources button small { flex: none; }
-.ln-node-report, .ln-inspector .split-line + .ln-peers {
+.ln-node-report, .ln-node-summary + .ln-peers {
   border-top: 1px solid var(--line); margin-top: var(--group-space); padding-top: var(--group-space);
 }
 .ln-peers h3 { margin-bottom: var(--s2); }
@@ -129,7 +148,7 @@
   .ln-inspector {
     position: relative;
     min-height: 0; overflow-y: auto; overscroll-behavior-y: contain;
-    scrollbar-width: thin; padding-right: var(--s2);
+    scrollbar-width: thin; scrollbar-gutter: stable; padding-right: var(--s5);
   }
 }
 .ln-inspector strong { max-width: 100%; overflow-wrap: anywhere; font-size: var(--type-heading); }
@@ -292,7 +311,7 @@
 
 @media (max-width: 960px) {
   .ln-graph { grid-template-columns: minmax(0,1fr); gap: var(--s4); }
-  .ln-canvas { height: clamp(24rem, 60svh, 52rem); }
+  .ln-canvas { height: clamp(36rem, 60svh, 52rem); }
   .ln-inspector { border-left: 0; border-top: 1px solid var(--line); padding: var(--group-space) 0 0; }
   .ln-inspector dl { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 var(--s5); }
 }

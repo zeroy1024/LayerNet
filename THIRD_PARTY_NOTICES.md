@@ -32,7 +32,7 @@ easytier-proto = { path = "../EasyTier/easytier-proto", default-features = false
 
 ## 前端资源
 
-[前端第三方声明](web/public/assets/third-party.html)收录 shadcn/ui 的 MIT 许可，以及 Lucide 图标的 ISC 和 MIT 许可与版权声明。
+[前端第三方声明](web/public/assets/third-party.html)收录 shadcn/ui、Radix Colors 的 MIT 许可，以及 Lucide 图标的 ISC 和 MIT 许可与版权声明。
 
 ## 分发说明
 

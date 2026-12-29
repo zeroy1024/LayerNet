@@ -8,7 +8,7 @@
   font-variant-numeric: tabular-nums;
 }
 .pool-usage [data-slot=progress-track] { height: var(--s2); background: var(--line); }
-.pool-usage [data-slot=progress-indicator] { background: var(--plot-up); }
+.pool-usage [data-slot=progress-indicator] { background: var(--brand); }
 .pool-usage[data-full=true] [data-slot=progress-indicator] { background: var(--orange); }
 .network-peers .table-wrap { margin-top: var(--field-space); }
 @media (max-width: 760px) {

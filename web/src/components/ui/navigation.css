@@ -26,7 +26,7 @@
 .topbar [data-slot=tabs-trigger][data-active]::after { opacity: 1; }
 .topbar [data-slot=tabs-trigger][data-active] { color: var(--blue); }
 .topbar [data-slot=tabs-trigger]::after {
-  bottom: -1px; background: var(--plot-up); border-radius: var(--radius-full);
+  bottom: -1px; background: var(--brand); border-radius: var(--radius-full);
   transition-duration: var(--motion-menu);
 }
 .topbar [data-slot=tabs-trigger]:only-child {

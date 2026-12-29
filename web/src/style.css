@@ -106,7 +106,7 @@
   padding: 0;
   background: transparent;
 }
-.brand .brand-mark { width: var(--s7); height: var(--s7); color: var(--blue); stroke-width: 2; }
+.brand .brand-mark { width: var(--s7); height: var(--s7); color: var(--brand); stroke-width: 2; }
 .topbar .brand { font-size: var(--type-heading); font-weight: 650; letter-spacing: -.03em; }
 .topbar .brand .brand-mark { width: var(--icon-lg); height: var(--icon-lg); }
 .selector { display: flex; min-width: 0; align-items: center; }

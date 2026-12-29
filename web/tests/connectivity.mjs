@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {channelSummary, connectivity, indexTargets, linkReading} from '../src/lib/connectivity.ts'
 import {linkIntensity, linkTraffic, packetInterval} from '../src/lib/link-traffic.ts'
-import {branchLayout, branchesFor, coreLayout, topologyResources} from '../src/lib/topology-layout.ts'
+import {branchLayout, branchesFor, coreLayout, labelPositions, linkCurve, previewLayout, topologyResources} from '../src/lib/topology-layout.ts'
 
 const nodes=['a','b','c','d'].map((id,i)=>({id,ip:'10.0.0.'+(i+1),online:id!=='d'}))
 const peer=(peer_id,latency_ms,protocol='udp',loss_rate=null)=>({peer_id,latency_ms,protocol,loss_rate})
@@ -41,6 +41,25 @@ test('资源按画布宽度和网关聚合，组内保留每个网络的原始�
   assert.equal(branchesFor(items,true,'b').length,1)
 })
 
+test('概览拓扑为每个节点预留延迟和触控空间，窄屏不遮挡相邻节点或底部控件',()=>{
+  for (let count=1;count<=8;count++) {
+    for (const width of [296,327,440,533]) {
+      const height=count>=6 ? 280 : 256
+      const {positions,pointSize}=previewLayout(count,width,height)
+      const w=pointSize.width, h=pointSize.height+20+8
+      assert.equal(positions.length,count)
+      for (const [i,{x,y}] of positions.entries()) {
+        assert.ok(x>=0 && x+w<=width && y>=0 && y+h<=height)
+        assert.ok(x>=44 || y+h<=height-44,'遮挡动画开关')
+        assert.ok(x+w<=width-57 || y+h<=height-19,'遮挡署名')
+        for (const other of positions.slice(i+1)) {
+          assert.ok(Math.abs(x-other.x)>=w || Math.abs(y-other.y)>=h,'节点重叠 '+[count,width,i])
+        }
+      }
+    }
+  }
+})
+
 test('自动布局分离节点和资源，按网关位置排列分支，上报变化不移动节点',()=>{
   const owners=new Set(['a','b'])
   const core=coreLayout(nodes,owners,false)
@@ -61,6 +80,28 @@ test('自动布局分离节点和资源，按网关位置排列分支，上报�
         assert.ok(Math.abs(a.position.x-b.position.x)>=a.width ||
           Math.abs(a.position.y-b.position.y)>=a.height,'节点重叠 '+[compact,count,a.id,b.id])
       }
+    }
+  }
+})
+
+test('八节点三网关拓扑逐一聚焦，七条延迟都能在线上避让节点和其他读数',()=>{
+  const members=Array.from('abcdefgh',id=>({id}))
+  const core=coreLayout(members,new Set(['f','g','h']),false)
+  const anchors=new Map(core.map(n=>[n.id,{x:n.position.x+n.width/2,y:n.position.y+24}]))
+  for (const {id} of members) {
+    const links=members.filter(n=>n.id!==id).map(n=>{
+      const [source,target]=[id,n.id].sort()
+      return {id:source+':'+target,source,target}
+    })
+    const positions=labelPositions(links,core,id)
+    assert.equal(positions.size,7)
+    assert.deepEqual(labelPositions([...links].reverse(),core,id),positions)
+    const boxes=core.map(({position,width,height})=>({x:position.x+width/2,y:position.y+height/2,width,height}))
+    for (const link of links) {
+      const curve=linkCurve(link,anchors.get(link.source),anchors.get(link.target))
+      const {x,y}=curve.point(positions.get(link.id))
+      assert.ok(boxes.every(b=>Math.abs(x-b.x)>=b.width/2+40 || Math.abs(y-b.y)>=b.height/2+14),link.id)
+      boxes.push({x,y,width:80,height:28})
     }
   }
 })

@@ -32,6 +32,7 @@
   position: relative; height: clamp(16rem,31vh,21rem); flex: 1 0 auto;
   margin-block: var(--s1);
 }
+.overview-graph[data-dense=true] { min-height: 17.5rem; }
 .overview-graph .react-flow {
   --xy-background-color: var(--paper); --xy-attribution-background-color: transparent;
   color-scheme: inherit;
@@ -51,6 +52,7 @@
   flex-wrap: wrap; justify-content: space-between; font-size: var(--type-label); color: var(--sub);
 }
 .overview-counts strong { color: var(--ink); }
+.overview-counts .blue { color: var(--brand); }
 .overview-counts .relay { color: var(--relay); }
 .overview-counts .idle { color: var(--idle); }
 .overview-counts .unknown { color: var(--track); stroke: var(--muted); }
@@ -58,7 +60,7 @@
   height: var(--s2); margin-block: var(--s3); border-radius: var(--radius-full);
   background: linear-gradient(to right,var(--relay) var(--relay-stop),var(--idle) var(--relay-stop) var(--offline-stop),var(--track) var(--offline-stop));
 }
-.overview-digest [data-slot=progress-indicator] { background: var(--plot-up); }
+.overview-digest [data-slot=progress-indicator] { background: var(--brand); }
 .overview-digest .health { padding-block: var(--s3); color: var(--sub); font-size: var(--type-label); }
 .health svg, .digest-row > svg { width: var(--icon-sm); height: var(--icon-sm); }
 .overview-digest button.digest-row {
