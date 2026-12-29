@@ -324,7 +324,7 @@ function NetworkGeneral({scope, configure}: {scope:Scope; configure:(id?:string)
         </Field>
         <Field className="settings-row" data-invalid={checked && !!invalidRange}>
           <HelpLabel htmlFor={id+'-cidr'} label="IPv4 地址范围" descriptionId={id+'-range'}
-            help="使用前缀为 /16 至 /30 的私有网段。调整范围时须保留已分配地址，不能与独立 VPN 地址池重叠。"/>
+            help={networkHints.editSubnet}/>
           <Input id={id+'-cidr'} name="cidr" value={cidr} placeholder={networkHints.cidr} required spellCheck={false} disabled={locked}
             aria-invalid={checked && !!invalidRange}
             aria-describedby={id+'-range'+(checked && invalidRange ? ' '+id+'-range-error' : '')}

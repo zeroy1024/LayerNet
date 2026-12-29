@@ -24,7 +24,7 @@ cargo build --release --locked -p layernet-server
 要替换 EasyTier 库，在相邻目录 `../EasyTier` 中准备上述提交的完整源码并应用修改。在 LayerNet 根目录的 `Cargo.toml` 中，将 `[workspace.dependencies]` 下两个库的 `git` 和 `rev` 改为以下本地路径，保留所需功能开关。
 
 ```toml
-easytier-core = { path = "../EasyTier/easytier-core", default-features = false, features = ["aes-gcm", "web-client"] }
+easytier-core = { path = "../EasyTier/easytier-core", default-features = false, features = ["aes-gcm", "chacha20", "web-client"] }
 easytier-proto = { path = "../EasyTier/easytier-proto", default-features = false, features = ["api"] }
 ```
 

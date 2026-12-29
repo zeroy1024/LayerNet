@@ -1,6 +1,6 @@
 import {strict as assert} from 'node:assert'
 import test from 'node:test'
-import {addressCapacity, addressUsage, networkPool, occupiedAddresses, addressError, routeCidrError, routeMappingError} from '../src/lib/network-fields.ts'
+import {addressCapacity, addressUsage, networkPool, occupiedAddresses, addressError, addressNumber, cidrError, privateOrSharedAddress, routeCidrError, routeMappingError} from '../src/lib/network-fields.ts'
 
 test('待接入和离线节点占用已分配地址，上次回读的旧 IP 不占用地址池',()=>{
   const network={cidr:'10.42.0.0/24',nodes:[
@@ -15,7 +15,18 @@ test('待接入和离线节点占用已分配地址，上次回读的旧 IP 不�
   assert.equal(addressError('10.42.0.1',network,'a'),'')
 })
 
-test('手动路由支持规范 IPv4，发布网段和等长映射仅限私网',()=>{
+test('共享地址范围包含两端，主网仍要求对齐的 /16 至 /30 子网',()=>{
+  for (const ip of ['100.64.0.0','100.127.255.255','10.1.2.3','172.31.255.255','192.168.0.1'])
+    assert.ok(privateOrSharedAddress(addressNumber(ip)),ip)
+  for (const ip of ['100.63.255.255','100.128.0.0','172.32.0.0','192.169.0.0'])
+    assert.equal(privateOrSharedAddress(addressNumber(ip)),false,ip)
+  assert.equal(cidrError('100.64.0.0/16'),'')
+  assert.equal(cidrError('100.127.255.252/30'),'')
+  for (const cidr of ['100.64.0.0/10','100.64.0.0/15','100.64.0.0/31','100.64.0.1/24','100.63.0.0/16','100.128.0.0/16'])
+    assert.ok(cidrError(cidr),cidr)
+})
+
+test('手动路由支持规范 IPv4，发布网段和等长映射仅限私有或共享地址',()=>{
   for (const cidr of ['0.0.0.0/0','203.0.113.0/24','203.0.113.15/32']) {
     assert.equal(routeCidrError(cidr),'')
     assert.ok(routeCidrError(cidr,true))
@@ -26,7 +37,11 @@ test('手动路由支持规范 IPv4，发布网段和等长映射仅限私网',(
   const real='192.168.12.0/24'
   assert.equal(routeMappingError(real),'')
   assert.equal(routeMappingError(real,'10.8.12.0/24'),'')
-  for (const mapped of [real,'10.8.12.1/24','10.8.12.0/25','203.0.113.0/24']) {
+  assert.equal(routeCidrError('100.64.0.0/10',true),'')
+  assert.equal(routeCidrError('100.127.255.255/32',true),'')
+  assert.ok(routeCidrError('100.0.0.0/9',true))
+  assert.equal(routeMappingError(real,'100.64.12.0/24'),'')
+  for (const mapped of [real,'10.8.12.1/24','10.8.12.0/25','100.64.12.0/25','100.128.0.0/24','203.0.113.0/24']) {
     assert.ok(routeMappingError(real,mapped))
   }
 })

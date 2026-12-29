@@ -2283,7 +2283,7 @@
       },
       "Subnet": {
         "type": "string",
-        "description": "私有 IPv4 网段，前缀长度 16 至 30。网络地址与广播地址不可分配。",
+        "description": "私有 IPv4 地址段或 100.64.0.0/10 内的子网，前缀长度 16 至 30。网络地址与广播地址不可分配。",
         "pattern": "^[0-9]{1,3}(?:\\.[0-9]{1,3}){3}/(?:1[6-9]|2[0-9]|30)$"
       },
       "Revision": {
@@ -3726,7 +3726,7 @@
           },
           "cidr": {
             "type": "string",
-            "description": "私有 IPv4 网络地址和前缀，必须以网络地址开始。",
+            "description": "规范 IPv4 CIDR，须完全位于私有地址段或 100.64.0.0/10 内。",
             "pattern": "^[0-9]{1,3}(?:\\.[0-9]{1,3}){3}/(?:[1-9]|[12][0-9]|3[0-2])$"
           },
           "mapped_cidr": {
@@ -3739,7 +3739,7 @@
                 "type": "null"
               }
             ],
-            "description": "映射网段必须为与实际网段不同且前缀等长的私有 IPv4 网段。"
+            "description": "映射网段须位于私有 IPv4 地址段或 100.64.0.0/10 内，与实际网段不同且前缀等长。"
           }
         },
         "required": [
@@ -3784,7 +3784,7 @@
           "target_ip": {
             "type": "string",
             "format": "ipv4",
-            "description": "私有 IPv4 目标地址。"
+            "description": "私有 IPv4 地址或 100.64.0.0/10 内的地址。"
           },
           "target_port": {
             "type": "integer",
@@ -4274,7 +4274,7 @@
             "type": "array",
             "items": {
               "type": "string",
-              "description": "私有 IPv4 网络地址和前缀，必须以网络地址开始。",
+              "description": "规范 IPv4 CIDR，须完全位于私有地址段或 100.64.0.0/10 内。",
               "pattern": "^[0-9]{1,3}(?:\\.[0-9]{1,3}){3}/(?:[1-9]|[12][0-9]|3[0-2])$"
             },
             "maxItems": 128,
@@ -4296,7 +4296,7 @@
           "portal_ids",
           "clients"
         ],
-        "description": "独立私有 IPv4 地址池。不能与 ET 主网、其他 VPN 或启用的代理网段（含实际及映射网段）重叠。设备地址固定，停用仍保留。"
+        "description": "独立的私有或共享 IPv4 地址池。不能与 ET 主网、其他 VPN 或启用的代理网段（含实际及映射网段）重叠。设备地址固定，停用仍保留。"
       },
       "VpnClient": {
         "type": "object",
@@ -4321,7 +4321,7 @@
             "type": "array",
             "items": {
               "type": "string",
-              "description": "私有 IPv4 网络地址和前缀，必须以网络地址开始。",
+              "description": "规范 IPv4 CIDR，须完全位于私有地址段或 100.64.0.0/10 内。",
               "pattern": "^[0-9]{1,3}(?:\\.[0-9]{1,3}){3}/(?:[1-9]|[12][0-9]|3[0-2])$"
             },
             "maxItems": 128,

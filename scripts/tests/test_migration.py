@@ -133,6 +133,42 @@ class Migration(unittest.TestCase):
         return dict(virtual_ipv4=ip, network_name="Fixture", network_secret="disposable-snapshot",
                     instance_id=str(uuid.uuid4()), networking_method="Manual", **fields)
 
+    def test_shared_ipv4_import_and_staging(self):
+        service = dict(bind_ip="127.0.0.1", bind_port=4017, proto="tcp", dst_ip="100.127.255.254", dst_port=80)
+        cfg = self.staged_node("100.64.0.1", network_length=16, proxy_cidrs=["100.127.255.252/30"],
+                               port_forwards=[service])
+        draft = import_et.convert([cfg])
+        self.assertEqual(draft["cidr"], "100.64.0.0/16")
+        self.assertEqual(draft["policy"]["routes"][0]["cidr"], "100.127.255.252/30")
+        self.assertEqual(draft["policy"]["services"][0]["target_ip"], service["dst_ip"])
+
+        cfg = self.staged_node("100.127.255.254", network_length=30, proxy_cidrs=["100.64.0.0/24->100.65.0.0/24"],
+                               port_forwards=[dict(service, dst_ip="100.65.0.1")])
+        payload, _ = stage_et.prepare([cfg], "Staged")
+        self.assertEqual(payload["draft"]["cidr"], "100.127.255.252/30")
+        policy = payload["draft"]["policy"]
+        self.assertEqual(policy["routes"][0]["mapped_cidr"], "100.65.0.0/24")
+        self.assertTrue(policy["services"][0]["enabled"])
+
+    def test_shared_ipv4_bounds(self):
+        cfg = dict(virtual_ipv4="10.42.0.2", proxy_cidrs=["100.64.0.0/10"])
+        self.assertEqual(import_et.convert([cfg])["policy"]["routes"][0]["cidr"], "100.64.0.0/10")
+        for ip in ("100.63.255.254", "100.128.0.1"):
+            with self.subTest(ip=ip), self.assertRaises(import_et.Unsupported):
+                import_et.convert([dict(virtual_ipv4=ip)])
+            service = dict(bind_ip="127.0.0.1", bind_port=4017, proto="tcp", dst_ip=ip, dst_port=80)
+            with self.subTest(target=ip), self.assertRaises(import_et.Unsupported):
+                import_et.convert([dict(cfg, port_forwards=[service])])
+        for ip, prefix in (("100.64.0.1", 15), ("100.64.0.1", 31), ("100.64.0.0", 24), ("100.127.255.255", 24)):
+            with self.subTest(ip=ip, prefix=prefix), self.assertRaises(import_et.Unsupported):
+                import_et.convert([dict(virtual_ipv4=ip, network_length=prefix)])
+        for cidr in ("100.0.0.0/9", "100.64.0.1/24", "100.128.0.0/16", "10.1.0.0/24->100.63.255.0/24"):
+            with self.subTest(cidr=cidr), self.assertRaises(import_et.Unsupported):
+                import_et.convert([dict(cfg, proxy_cidrs=[cidr])], managed=True)
+        with self.assertRaisesRegex(import_et.Unsupported, "代理网段冲突"):
+            import_et.convert([dict(virtual_ipv4="100.64.0.1", proxy_cidrs=["10.1.0.0/24->100.64.0.0/24"])],
+                              managed=True)
+
     def test_stage_preserves_distinct_listeners_and_options(self):
         def pair(port):
             return [f"{proto}://0.0.0.0:{port}" for proto in ("udp", "tcp")]

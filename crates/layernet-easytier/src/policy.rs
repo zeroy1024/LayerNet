@@ -285,8 +285,8 @@ impl Policy {
             .target_ip
             .parse::<Ipv4Addr>()
             .map_err(|_| "目标必须是 IPv4 地址")?;
-        if !dst.is_private() {
-            return Err("服务目标必须是私有 IPv4 地址");
+        if !layernet_core::is_private_or_shared(dst) {
+            return Err("服务目标须为私有 IPv4 地址或 100.64.0.0/10 内的地址");
         }
         if s.enabled {
             if bind == node_ip

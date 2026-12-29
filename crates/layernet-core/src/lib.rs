@@ -3,6 +3,11 @@ use std::{collections::HashSet, net::Ipv4Addr};
 
 pub const DEFAULT_MTU: u32 = 1380;
 
+/// Address space for managed networks, routes and services (RFC 1918 and RFC 6598).
+pub fn is_private_or_shared(ip: Ipv4Addr) -> bool {
+    ip.is_private() || matches!(ip.octets(), [100, 64..=127, ..])
+}
+
 pub fn mtu(value: u32) -> Result<u32, &'static str> {
     (576..=9000)
         .contains(&value)
@@ -39,12 +44,12 @@ pub struct Subnet {
 
 impl Subnet {
     pub fn parse(raw: &str) -> Result<Self, &'static str> {
-        const FORMAT: &str = "请输入私有 IPv4 网络地址，例如 10.42.0.0/24";
+        const FORMAT: &str = "请输入 IPv4 网络地址，例如 10.42.0.0/24";
         let (addr, bits) = raw.trim().split_once('/').ok_or(FORMAT)?;
         let ip = addr.parse::<Ipv4Addr>().map_err(|_| FORMAT)?;
         let prefix = bits.parse::<u8>().map_err(|_| FORMAT)?;
-        if !ip.is_private() || !(16..=30).contains(&prefix) {
-            return Err("仅支持私有 IPv4 网段，前缀长度为 16 到 30");
+        if !is_private_or_shared(ip) || !(16..=30).contains(&prefix) {
+            return Err("请在私有 IPv4 地址段或 100.64.0.0/10 内选择 /16 至 /30 的子网");
         }
         let network = u32::from(ip);
         let mask = u32::MAX >> prefix;
@@ -97,6 +102,27 @@ mod tests {
         assert_eq!(remaining.to_string(), "192.168.7.6");
         used.insert(remaining);
         assert!(net.allocate(None, &used).is_err());
+    }
+
+    #[test]
+    fn cgnat_subnets_keep_prefix_and_host_limits() {
+        assert!(Subnet::parse("100.64.0.0/16").is_ok());
+        let net = Subnet::parse("100.127.255.252/30").unwrap();
+        let mut used = HashSet::new();
+        let first = net.allocate(None, &used).unwrap();
+        assert_eq!(first, Ipv4Addr::new(100, 127, 255, 253));
+        used.insert(first);
+        assert!(net.allocate(Some("100.127.255.254"), &used).is_ok());
+        assert!(net.allocate(Some("100.127.255.255"), &used).is_err());
+        for cidr in [
+            "100.63.255.0/24",
+            "100.128.0.0/16",
+            "100.64.0.0/10",
+            "100.64.0.0/31",
+            "100.64.0.1/24",
+        ] {
+            assert!(Subnet::parse(cidr).is_err(), "{cidr}");
+        }
     }
 
     #[test]

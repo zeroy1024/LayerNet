@@ -12,6 +12,7 @@ async-trait.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 uuid.workspace = true
+layernet-core = { path = "../layernet-core" }
 easytier-core.workspace = true
 easytier-proto.workspace = true
 serde = { version = "1", features = ["derive"] }

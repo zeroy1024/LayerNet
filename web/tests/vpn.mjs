@@ -66,6 +66,16 @@ test('地址池排除主网、停用的其他 VPN 网络、已启用路由的原
   assert.equal(vpnOverlapError(policy,'10.10.0.4/30'),'')
 })
 
+test('共享地址 VPN 池仍校验重叠和设备路由范围',()=>{
+  const pool={...group,cidr:'100.127.255.252/30',clients:[]}
+  const shared={...policy,vpn_networks:[pool]}
+  assert.equal(vpnCidrError(mesh.cidr,shared,pool),'')
+  assert.match(vpnCidrError('100.127.0.0/16',shared,pool),/重叠/)
+  assert.equal(vpnUsage(pool).next,'100.127.255.253')
+  assert.equal(vpnRoutesError(mesh.cidr,shared,[pool.cidr,'100.127.255.254/32']),'')
+  assert.ok(vpnRoutesError(mesh.cidr,shared,['100.127.255.0/24']))
+})
+
 test('入口与网络停用仍占用已启用设备名额，编辑时只释放当前设备的名额',()=>{
   const full=structuredClone(policy)
   full.vpn[0].enabled=false

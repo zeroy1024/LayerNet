@@ -1,7 +1,7 @@
 import type {ReviewFact} from './review'
 import {TableAction} from '@/components/table-action'
 import {EnableSwitch} from './confirm-action'
-import { addressNumber as ipv4, privateAddress, routeCidrError, routeMappingError } from '@/lib/network-fields'
+import { addressNumber as ipv4, privateOrSharedAddress, routeCidrError, routeMappingError } from '@/lib/network-fields'
 import { entranceRules } from '@/lib/firewall'
 import {useState, type ReactNode} from 'react'
 import { ArrowRight, ArrowRightLeft, ChevronRight, Plus, Route as RouteIcon, Search, Settings2, X } from 'lucide-react'
@@ -50,7 +50,7 @@ function addressError(entry:Entry) {
   const target = entry.target_ip.trim()
   if (target) {
     const ip = ipv4(target)
-    if (ip===undefined || !privateAddress(ip)) return '请输入有效的私有 IPv4 地址。'
+    if (ip===undefined || !privateOrSharedAddress(ip)) return '请输入私有 IPv4 地址或 100.64.0.0/10 内的地址。'
   }
   return ''
 }
@@ -393,7 +393,7 @@ function ForwardingList({scope,kind,openPath,openVpnNetwork,settings}:ListProps 
         }} />
       {'cidr' in entry ? <>
         <Field data-invalid={!!error}>
-          <HelpLabel htmlFor="route-cidr" label="目标网段" descriptionId="route-help" help="填写网关可访问的实际私有 IPv4 网段。"/>
+          <HelpLabel htmlFor="route-cidr" label="目标网段" descriptionId="route-help" help="填写网关可访问的实际网段。支持私有 IPv4 网段和 100.64.0.0/10 内的网段。"/>
           <Input id="route-cidr" value={entry.cidr} onChange={e=>setEntry({...entry,cidr:e.target.value.trim()})}
             aria-invalid={!!error} aria-describedby={error?'route-help route-error':'route-help'}
             required placeholder="例如 192.168.30.0/24" />
@@ -401,7 +401,7 @@ function ForwardingList({scope,kind,openPath,openVpnNetwork,settings}:ListProps 
         </Field>
         <Label><Checkbox checked={entry.mapped_cidr!=null}
           onCheckedChange={on=>setEntry({...entry,mapped_cidr:on?'':undefined})}/>启用地址映射</Label>
-        {entry.mapped_cidr!=null && <Field data-invalid={!!mappingError}><HelpLabel htmlFor="mapped-cidr" label="映射网段" descriptionId="mapping-usage" help="其他节点通过这个网段访问目标网段。前缀长度须与目标网段一致。"/>
+        {entry.mapped_cidr!=null && <Field data-invalid={!!mappingError}><HelpLabel htmlFor="mapped-cidr" label="映射网段" descriptionId="mapping-usage" help="其他节点通过这个网段访问目标网段。可使用私有 IPv4 网段或 100.64.0.0/10 内的网段，前缀长度须与目标网段一致。"/>
           <Input id="mapped-cidr" required value={entry.mapped_cidr} onChange={e=>setEntry({...entry,mapped_cidr:e.target.value.trim()})}
             aria-invalid={!!mappingError} aria-describedby={mappingError?'mapping-usage mapping-error':'mapping-usage'}
             placeholder="例如 10.80.30.0/24" />
@@ -440,7 +440,7 @@ function ForwardingList({scope,kind,openPath,openVpnNetwork,settings}:ListProps 
           <p className="notice">宿主机直连不经过 ET 防火墙。请在宿主机限制入口来源。</p>}
         <h3>转发目标</h3>
         <div className="two-cols">
-          <Field data-invalid={!!error}><HelpLabel htmlFor="service-ip" label="目标 IPv4" help="目标按 IP 保存。节点更换地址后，需同步修改转发目标。" descriptionId="target-address-help"/>
+          <Field data-invalid={!!error}><HelpLabel htmlFor="service-ip" label="目标 IPv4" help="支持私有 IPv4 地址和 100.64.0.0/10 内的地址。目标按 IP 保存，节点换址后需同步修改。" descriptionId="target-address-help"/>
             <Input id="service-ip" required autoCapitalize="none" spellCheck={false}
               value={entry.target_ip} placeholder="例如 192.168.1.10" aria-invalid={!!error}
               aria-describedby={error ? 'target-error' : 'target-address-help'+(entry.target_ip?' target-help':'')}

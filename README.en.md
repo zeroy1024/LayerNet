@@ -72,7 +72,7 @@ See [native builds and systemd](deploy/README.md#linux-单文件与-systemd) to 
 ## Connect your first nodes
 
 1. **Set the endpoint.** EasyTier management and Gateway share `127.0.0.1:22020` by default. For remote devices, [configure the listener and firewall](deploy/README.md#et-管理直连). In **System → Gateway** (系统 → Gateway), enter an address the devices can reach before joining the network.
-2. **Create a network.** Use the network picker at the top. Choose a private IPv4 subnet that does not overlap your LAN or VPN pools. Enable [Gateway](deploy/README.md#gateway) for peer discovery or set [manual peers](docs/guide.md#组网与中继). Gateway and traffic relay are off by default. Discovery works with relay disabled.
+2. **Create a network.** Use the network picker at the top. Choose a private IPv4 subnet or a subnet within `100.64.0.0/10`. Avoid overlaps with existing routes and VPN pools. Enable [Gateway](deploy/README.md#gateway) for peer discovery or set [manual peers](docs/guide.md#组网与中继). Gateway and traffic relay are off by default. Discovery works with relay disabled.
 3. **Enroll each device.** Go to **Nodes → Add node** (节点 → 接入节点). Run the command generated for that device, or set its configuration server address in the official client and enable secure mode. Keep the command private. It contains a long-lived credential.
 4. **Check connectivity.** Once both nodes are online and synced, inspect **Connections → Topology** (连接 → 网络拓扑). Try reaching a known service at the other node’s virtual IP. [Online status confirms only the management connection](docs/guide.md#接入两个节点).
 

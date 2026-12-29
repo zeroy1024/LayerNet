@@ -227,7 +227,13 @@ async fn client(d: &Desired) -> Runtime {
         false,
         &MeshSettings {
             secret: d.network_secret.clone(),
-            algorithm: "aes-gcm".into(),
+            algorithm: d
+                .policy
+                .defaults
+                .advanced
+                .encryption_algorithm
+                .clone()
+                .unwrap_or_else(|| "aes-gcm".into()),
         },
         Some(d.identity_keys[&format!("node/{}", d.node_id)].clone()),
     )
@@ -248,6 +254,25 @@ async fn dial(service: &Gateway, peer: &Runtime) -> bool {
     .unwrap();
     assert_eq!(accepted.is_ok(), connected.is_ok());
     accepted.is_ok()
+}
+
+#[tokio::test]
+async fn gateway_connects_with_chacha20_and_both_aes_defaults() {
+    let service = Gateway::new("lab.test:22020", true).unwrap();
+    let mut d = member("scope", "mesh");
+    for algorithm in ["aes-gcm", "chacha20", "aes-256-gcm"] {
+        d.revision += 1;
+        let defaults = &mut Arc::make_mut(&mut d.policy).defaults.advanced;
+        defaults.encryption_algorithm = Some(algorithm.into());
+        defaults.validate().unwrap();
+        service.authorize(&d).await.unwrap();
+        let hub = service.start_graph(&d).await.unwrap();
+        let peer = client(&d).await;
+        assert!(dial(&service, &peer).await, "{algorithm}");
+        assert!(peer.manager().has_directly_connected_conn(hub));
+        peer.stop().await;
+    }
+    service.shutdown().await;
 }
 
 // Let the actual ET client send its first Noise message, but withhold the

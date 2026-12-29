@@ -17,6 +17,7 @@ use easytier_proto::{
     },
     common::{Ipv4Inet, PortForwardConfigPb, SocketType, Url},
 };
+use layernet_core::is_private_or_shared;
 
 use crate::{
     Desired, advanced, firewall,
@@ -117,8 +118,8 @@ pub(super) fn dynamic_ipv4(c: &NetworkConfig) -> bool {
 fn vpn_subnet(cidr: &str) -> Outcome<(Ipv4Addr, u8)> {
     let network = advanced::ipv4_network(cidr)?;
     let ip = Ipv4Addr::from(network.address.ok_or("缺少 VPN 网络地址")?);
-    if !ip.is_private() || !(16..=30).contains(&network.network_length) {
-        return Err("VPN 网络需要 /16 至 /30 的私有 IPv4 网段");
+    if !is_private_or_shared(ip) || !(16..=30).contains(&network.network_length) {
+        return Err("VPN 网络须使用私有 IPv4 地址段或 100.64.0.0/10 内的 /16 至 /30 子网");
     }
     Ok((ip, network.network_length as u8))
 }
@@ -333,7 +334,7 @@ pub(super) fn isolated(config: &NetworkConfig) -> bool {
             s.bind_ip == "127.0.0.1"
                 && s.dst_ip
                     .parse::<Ipv4Addr>()
-                    .is_ok_and(|ip| ip.is_private() || ip.is_loopback())
+                    .is_ok_and(|ip| is_private_or_shared(ip) || ip.is_loopback())
         })
         && config.vpn_portal_config.as_ref().is_none_or(|v| {
             v.wireguard_listen
@@ -922,6 +923,28 @@ mod tests {
             ..Default::default()
         });
         policy
+    }
+
+    #[test]
+    fn cgnat_addresses_round_trip_in_et() {
+        let mut p = vpn_policy();
+        p.vpn_networks[0].cidr = "100.127.255.252/30".into();
+        p.vpn_networks[0].clients[0].ip = "100.127.255.254".into();
+        p.routes.push(Route {
+            node_id: "local".into(),
+            cidr: "100.65.0.0/24".into(),
+            mapped_cidr: Some("100.66.0.0/24".into()),
+            enabled: true,
+            ..Default::default()
+        });
+        let mut instance = plan(&p);
+        instance.ip = Ipv4Addr::new(100, 64, 0, 1);
+        let config = compile_instance(&instance).unwrap();
+        assert_eq!(config.routes, ["100.127.255.252/30"]);
+        assert_eq!(config.proxy_cidrs, ["100.65.0.0/24->100.66.0.0/24"]);
+        let portal = config.vpn_portal_config.as_ref().unwrap();
+        assert_eq!(portal.clients[0].virtual_ip, "100.127.255.254/30");
+        round_trip(&config);
     }
 
     #[test]

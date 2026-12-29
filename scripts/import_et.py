@@ -90,7 +90,9 @@ def read_db(path):
         return configs, skipped
 
 
-PRIVATE = tuple(map(IPv4Network, ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")))
+PRIVATE_OR_SHARED = tuple(map(IPv4Network, (
+    "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10",
+)))
 PORTABLE = set("""
     hostname virtual_ipv4 network_length network_name network_secret instance_id
     mtu advanced_settings latency_first enable_magic_dns proxy_cidrs port_forwards
@@ -250,8 +252,8 @@ def service(raw, node, number, allow_node_bind=False):
     require(all(type(raw[k]) is int and 1 <= raw[k] <= 65535 for k in ("bind_port", "dst_port")),
             "服务端口超出范围")
     dest = raw["dst_ip"]
-    require(isinstance(dest, str) and any(IPv4Address(dest) in net for net in PRIVATE),
-            "服务目标必须是私有 IPv4 地址")
+    require(isinstance(dest, str) and any(IPv4Address(dest) in net for net in PRIVATE_OR_SHARED),
+            "服务目标必须是私有 IPv4 地址或 100.64.0.0/10 内的共享地址")
     return dict(id=uid(), name=f"Service-{number}", node_id=node["id"], enabled=False,
                 bind_ip=raw["bind_ip"], bind_port=raw["bind_port"], target_ip=dest,
                 target_port=raw["dst_port"], protocol=raw["proto"])
@@ -275,8 +277,8 @@ def convert(configs, name="Imported", *, allow_node_bind=False, managed=False):
         require(isinstance(ip, str) and type(prefix) is int and 16 <= prefix <= 30, "需要静态 IPv4 和 /16 至 /30 前缀")
         addr = IPv4Address(ip)
         subnet = IPv4Network((addr, prefix), strict=False)
-        require(any(subnet.subnet_of(p) for p in PRIVATE) and addr not in (subnet[0], subnet[-1]),
-                "IP 不属于可用私有地址")
+        require(any(subnet.subnet_of(p) for p in PRIVATE_OR_SHARED) and addr not in (subnet[0], subnet[-1]),
+                "IP 必须是私有 IPv4 网段或 100.64.0.0/10 内的可用主机地址")
         require(not scopes or subnet == scopes[0], "配置跨越多个虚拟子网")
         if not scopes:
             scopes.append(subnet)
@@ -297,14 +299,16 @@ def convert(configs, name="Imported", *, allow_node_bind=False, managed=False):
             real, arrow, mapped = cidr.partition("->")
             require(not arrow or managed, "映射代理网段需要 --managed")
             route = subnet4(real)
-            require(any(route.subnet_of(p) for p in PRIVATE) and not any(route.overlaps(s) for s in originals),
-                    "同一节点代理网段冲突或超出私有 IPv4 范围")
+            require(any(route.subnet_of(p) for p in PRIVATE_OR_SHARED)
+                    and not any(route.overlaps(s) for s in originals),
+                    "同一节点代理网段冲突或超出私有和共享 IPv4 地址范围")
             originals.append(route)
             published = subnet4(mapped) if arrow else route
             require(not arrow or (route != published and route.prefixlen == published.prefixlen),
                     "映射网段必须与实际网段不同且前缀长度相等")
-            require(any(published.subnet_of(p) for p in PRIVATE) and not any(published.overlaps(s) for s in scopes),
-                    "代理网段冲突或超出私有 IPv4 范围")
+            require(any(published.subnet_of(p) for p in PRIVATE_OR_SHARED)
+                    and not any(published.overlaps(s) for s in scopes),
+                    "代理网段冲突或超出私有和共享 IPv4 地址范围")
             scopes.append(published)
             routes.append(dict(id=uid(), name=f"Route-{len(routes)+1}", node_id=node["id"],
                                cidr=str(route), enabled=False))
