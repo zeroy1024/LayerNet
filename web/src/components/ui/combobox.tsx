@@ -24,12 +24,22 @@ function ComboboxValue({ ...props }: ComboboxPrimitive.Value.Props) {
 function ComboboxTrigger({
   className,
   children,
+  onKeyDown,
   ...props
 }: ComboboxPrimitive.Trigger.Props) {
   return (
     <ComboboxPrimitive.Trigger
       data-slot="combobox-trigger"
       className={cn("[&_svg:not([class*='size-'])]:size-4", className)}
+      onKeyDown={event => {
+        onKeyDown?.(event)
+        // Before focus moves into the popup, Escape can still target its
+        // trigger. Let Base UI's document handler dismiss the topmost layer
+        // before a containing sheet handles the key.
+        if (event.key === "Escape" && event.currentTarget.ariaExpanded === "true") {
+          event.preventBaseUIHandler()
+        }
+      }}
       {...props}
     >
       {children}

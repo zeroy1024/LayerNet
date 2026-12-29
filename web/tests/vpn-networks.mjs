@@ -178,6 +178,13 @@ export async function vpnNetworks(context,origin,shots) {
     await button('新建 VPN 网络').click()
     await expect(gatewayPicker).toBeVisible()
     await expect(gatewayTags).toHaveCount(0)
+    // A fast Escape can land on the trigger before focus moves to the search input.
+    // Target it explicitly so this check does not depend on frame timing.
+    await openGateways()
+    await gatewayPicker.press('Escape')
+    await expect(options).toBeHidden()
+    await expect(gatewayPicker).toBeFocused()
+    await expect(button('取消',dialog)).toBeEnabled()
     await openGateways()
     await expect(options.getByRole('option')).toHaveCount(2)
     await expect(options.getByRole('option',{selected:true})).toHaveCount(0)
