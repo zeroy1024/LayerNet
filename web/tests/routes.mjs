@@ -114,7 +114,7 @@ async function exercise(width) {
     if (!shots || width===320) return
     await page.mouse.move(0,0)
     await page.locator('[data-slot=toast]:visible').first().waitFor({state:'hidden'})
-    const height=await page.evaluate(()=>document.documentElement.scrollHeight)
+    const height=await page.locator('#page-viewport').evaluate(el=>el.scrollHeight)
     if (height>viewport.height && !await dialog.count()) await page.setViewportSize({width,height})
     await page.screenshot({path:join(shots,name+'-'+width+'.png'),animations:'disabled'})
     await page.setViewportSize(viewport)

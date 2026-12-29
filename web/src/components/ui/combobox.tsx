@@ -6,6 +6,7 @@ import { Combobox as ComboboxPrimitive } from "@base-ui/react/combobox"
 import { cn } from "@/lib/utils"
 
 import { Button } from "./button"
+import { ScrollArea } from "./scroll-area"
 import {
   InputGroup,
   InputGroupAddon,
@@ -124,14 +125,9 @@ function ComboboxContent({
 
 function ComboboxList({ className, ...props }: ComboboxPrimitive.List.Props) {
   return (
-    <ComboboxPrimitive.List
-      data-slot="combobox-list"
-      className={cn(
-        "no-scrollbar max-h-[min(calc(--spacing(72)---spacing(9)),calc(var(--available-height)---spacing(9)))] scroll-py-1 overflow-y-auto overscroll-contain p-1 data-empty:p-0",
-        className
-      )}
-      {...props}
-    />
+    <ScrollArea className="combobox-scroll" viewport={<div tabIndex={-1}/>}>
+      <ComboboxPrimitive.List data-slot="combobox-list" className={className} {...props}/>
+    </ScrollArea>
   )
 }
 

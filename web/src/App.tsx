@@ -3,7 +3,7 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-quer
 import { createHashHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router'
 import { useTelemetry } from './lib/runtime'
 import { useTheme } from './lib/theme'
-import { Circle, CircleAlert, Ellipsis, Layers, LogOut, Moon, Sun } from 'lucide-react'
+import { Circle, CircleAlert, Ellipsis, Layers, LogOut, Moon, PanelLeftClose, PanelLeftOpen, Sun } from 'lucide-react'
 import { locationFor, navigation, pageKey, pages, standalone, type Page, type View } from './lib/navigation'
 import { NetworkSwitcher } from './components/network-switcher'
 import { WorkspaceSearch } from './components/workspace-search'
@@ -13,7 +13,7 @@ import { policyApi, type Policy } from './policy'
 import { ImportResult, Operations, useImportSession } from './operations'
 import { Networks, Nodes } from './components/lists'
 import {
-  Alert, AlertDescription, Button, Spinner, Tabs, TabsList, TabsTrigger, TabsContent,
+  Alert, AlertDescription, Button, ScrollArea, Spinner, Tabs, TabsList, TabsTrigger, TabsContent,
   Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription, SheetTrigger, useToastManager, Tooltip, TooltipTrigger, TooltipContent,
 } from '@/components/ui'
 import type { Scope } from './components/publish'
@@ -64,6 +64,8 @@ export function App() {
 
 type PolicyView = 'routes' | 'services' | 'firewall' | 'vpn' | 'network'
 
+const pageViewport = () => document.getElementById('page-viewport')
+
 function PolicyPage({network, coordinator, view, configure, onSuccess, enroll, overviewError, retryOverview,
   section, openSection, openPath, focus, clearFocus, portal, openPortal, showDetail, vpnNetwork, openVpnNetwork, openGateways}:{
   openPath:(from:string,to:string)=>void
@@ -103,7 +105,7 @@ function PolicyPage({network, coordinator, view, configure, onSuccess, enroll, o
     if (!focus || unavailable) return
     const row = document.querySelector('main [data-result=true], main [data-associated=true]')
     if (row) row.scrollIntoView({block:'center'})
-    else window.scrollTo(0,0)
+    else pageViewport()?.scrollTo(0,0)
   },[focus,unavailable])
   if (!data) return feedback
   const member = focus && network.nodes.find(n=>n.id===focus)
@@ -139,14 +141,21 @@ function Workspace() {
   const {dark,toggle,label:title}=useTheme()
   const {add} = useToastManager()
   const [more, setMore] = useState(false)
+  const [collapsed, setCollapsed] = useState(false)
   useEffect(() => {
     const desktop = window.matchMedia('(min-width: 761px)')
-    const reset = () => { if(desktop.matches) setMore(false) }
+    const reset = () => {
+      if (desktop.matches) setMore(false)
+      else setCollapsed(false)
+    }
     desktop.addEventListener('change', reset)
     return () => desktop.removeEventListener('change', reset)
   }, [])
   useEffect(() => {
-    if (!search.focus || search.view==='connections') window.scrollTo(0,0)
+    const viewport = pageViewport()
+    // Keep Page Up/Down working on entry, without stealing focus from a control.
+    if (document.activeElement===document.body) viewport?.focus({preventScroll:true})
+    if (!search.focus || search.view==='connections') viewport?.scrollTo(0,0)
   }, [search.view, search.network, search.section, search.portal, search.vpn_network, search.focus, search.detail])
 
   const overview = useQuery({
@@ -235,6 +244,9 @@ function Workspace() {
     setModal({kind:'edit', network:target, node})
   }
   const attention = alertHint && <Circle aria-hidden className="attention"/>
+  const railAction = collapsed ? '展开侧栏' : '收起侧栏'
+  const contentWidth = view==='connections' && (section==='topology' || section==='matrix') ? 'full'
+    : view==='network' || view==='system' ? 'settings' : undefined
 
   return (
     <Tabs className="workspace" data-single-view={group.pages.length===1 || undefined} value={pageKey(page)} onValueChange={value=>{
@@ -250,13 +262,15 @@ function Workspace() {
             choose={id=>go(standalone(view)?'overview':view,id,standalone(view)?undefined:section)}
             act={action=>action==='create'?setModal({kind:'create'}):go(action)}/>}
         </div>
-        <TabsList variant="line" aria-label={group.label+'视图'}>
-          {group.pages.map(p=><TabsTrigger key={pageKey(p)} value={pageKey(p)} aria-label={p.title}
-            onClick={p===page && (search.detail || search.portal || search.vpn_network || search.focus || (search.section ?? '') !== (p.section ?? '')) ? ()=>visit(p):undefined}
-            disabled={!network && !standalone(p.view)}>
-            {p.title}
-          </TabsTrigger>)}
-        </TabsList>
+        <ScrollArea className="tab-scroll" viewport={<div tabIndex={-1}/>}>
+          <TabsList variant="line" aria-label={group.label+'视图'}>
+            {group.pages.map(p=><TabsTrigger key={pageKey(p)} value={pageKey(p)} aria-label={p.title}
+              onClick={p===page && (search.detail || search.portal || search.vpn_network || search.focus || (search.section ?? '') !== (p.section ?? '')) ? ()=>visit(p):undefined}
+              disabled={!network && !standalone(p.view)}>
+              {p.title}
+            </TabsTrigger>)}
+          </TabsList>
+        </ScrollArea>
         <div className="utilities">
           <WorkspaceSearch network={network} networks={networks} go={go} openPortal={openPortal} openVpnNetwork={openVpnNetwork}
             inspect={showDetail}/>
@@ -276,18 +290,34 @@ function Workspace() {
         </div>
       </header>
       <Sheet open={more} onOpenChange={setMore}>
-        <nav className="rail" aria-label="控制面">
-          {navigation.map((item,i) => {
-            const target=entry(item)
-            return <Button key={item.label} variant="ghost" disabled={!target}
-              data-divider={item.divider || undefined}
-              className={i>=4?'wide-nav':undefined} aria-current={group===item?'page':undefined}
-              aria-description={item.label==='活动' && alertHint || undefined}
-              onClick={()=>target && visit(target)}>
-              <item.icon/>{item.label}
-              {item.label==='活动' && attention}
-            </Button>
-          })}
+        <nav className="rail" aria-label="控制面" data-collapsed={collapsed || undefined}>
+          <ScrollArea className="rail-scroll" viewport={<div id="workspace-nav-links"/>}>
+            <div className="rail-links">
+              {navigation.map((item,i) => {
+                const target=entry(item)
+                return <Tooltip key={item.label} disabled={!collapsed}>
+                  <TooltipTrigger render={<Button variant="ghost" disabled={!target} focusableWhenDisabled={collapsed}/>}
+                    delay={200} aria-label={item.label} data-divider={item.divider || undefined}
+                    className={i>=4?'wide-nav':undefined} aria-current={group===item?'page':undefined}
+                    aria-description={item.label==='活动' && alertHint || undefined}
+                    onClick={()=>target && visit(target)}>
+                    <item.icon/><span className="rail-label">{item.label}</span>
+                    {item.label==='活动' && attention}
+                  </TooltipTrigger>
+                  <TooltipContent side="right">{item.label}</TooltipContent>
+                </Tooltip>
+              })}
+            </div>
+          </ScrollArea>
+          <Tooltip disabled={!collapsed}>
+            <TooltipTrigger render={<Button variant="ghost" className="rail-toggle"/>}
+              aria-label={railAction} aria-expanded={!collapsed} aria-controls="workspace-nav-links"
+              onClick={()=>setCollapsed(value=>!value)}>
+              {collapsed ? <PanelLeftOpen/> : <PanelLeftClose/>}
+              <span className="rail-label">{railAction}</span>
+            </TooltipTrigger>
+            <TooltipContent side="right">{railAction}</TooltipContent>
+          </Tooltip>
           <SheetTrigger render={<Button variant="ghost" className="more-nav" />}
             data-active={navigation.slice(4).includes(group) || undefined}>
             <Ellipsis/>更多{attention}
@@ -298,7 +328,7 @@ function Workspace() {
             <SheetTitle>更多功能</SheetTitle>
             <SheetDescription className="sr-only">网络配置与控制面管理</SheetDescription>
           </SheetHeader>
-          <div className="nav-grid">
+          <ScrollArea><div className="nav-grid">
             {navigation.slice(4).map(item=>{
               const target=entry(item)
               return <Button key={item.label} variant="ghost" aria-current={group===item?'page':undefined}
@@ -307,10 +337,10 @@ function Workspace() {
                 <item.icon/>{item.label}{item.label==='活动' && attention}
               </Button>
             })}
-          </div>
+          </div></ScrollArea>
         </SheetContent>
       </Sheet>
-      <main>
+      <main data-width={contentWidth}>
         <TabsContent value={pageKey(page)}>
         {overview.error && <div className="pb-5"><Alert variant="destructive"><CircleAlert/><AlertDescription>
           {message(overview.error)}{overview.data && ' 当前显示上次获取的数据。'}

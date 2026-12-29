@@ -6,7 +6,7 @@ import { CircleAlert, Layers, Moon, Sun, KeyRound } from 'lucide-react'
 import { invalidations } from './lib/runtime'
 import { App } from './App'
 import { request, message } from './api'
-import { Alert, AlertDescription, Button, Field, FieldError, FieldLabel, Input, Toaster, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui'
+import { Alert, AlertDescription, Button, Field, FieldError, FieldLabel, Input, ScrollArea, Toaster, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui'
 import { useTheme } from './lib/theme'
 import './style.css'
 
@@ -124,5 +124,9 @@ function Gate(){
 }
 
 createRoot(document.getElementById('root')!).render(
-  <StrictMode><QueryClientProvider client={client}><TooltipProvider delay={450}><Gate/></TooltipProvider></QueryClientProvider></StrictMode>
+  <StrictMode><QueryClientProvider client={client}><TooltipProvider delay={450}>
+    <ScrollArea className="page-scroll" viewport={<div id="page-viewport" role="region" aria-label="页面内容"/>}>
+      <Gate/>
+    </ScrollArea>
+  </TooltipProvider></QueryClientProvider></StrictMode>
 )

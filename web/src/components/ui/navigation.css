@@ -10,8 +10,13 @@
 [data-slot=breadcrumb-page] { color: var(--ink); overflow-wrap: anywhere; }
 [data-slot=breadcrumb-separator] { color: var(--muted); }
 
-/* A single Tabs root spans the fixed header and its corresponding main panel. */
-.workspace { min-width: 0; gap: 0; }
+/* A single Tabs root spans the sticky header and its corresponding main panel. */
+.workspace {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  min-width: 0; min-height: 100dvh; gap: 0;
+}
 .topbar [data-slot=tabs-list] {
   align-self: stretch; min-width: 0; height: auto;
   justify-content: flex-start; gap: var(--s6); padding: 0;
@@ -47,7 +52,7 @@ main > [data-slot=tabs-content] {
 .topbar .utilities button.search-shortcut svg:first-child { color: inherit; width: var(--icon-action); height: var(--icon-action); }
 .topbar .utilities .search-shortcut svg:last-child { display: none; }
 .workspace-search[data-slot=combobox-content] { width: min(23rem, var(--available-width)); }
-.workspace-search [data-slot=combobox-list] { max-height: min(26rem, var(--available-height)); }
+.workspace-search .combobox-scroll { max-height: min(26rem, var(--available-height)); }
 .workspace-search [data-slot=combobox-item] { gap: var(--s3); }
 .workspace-search [data-slot=combobox-item] small { margin-top: var(--s1); }
 .rail button, .nav-grid button { position: relative; }
@@ -70,11 +75,16 @@ main > [data-slot=tabs-content] {
   .topbar [data-slot=tabs-list] { gap: var(--s4); }
   .topbar [data-slot=tabs-trigger] { font-size: var(--type-label); }
 }
+@media (min-width: 761px) {
+  .topbar .tab-scroll, .tab-scroll [data-scroll-viewport], .tab-scroll [data-scroll-content] { display: contents; }
+}
 @media (max-width: 760px) {
+  .workspace { grid-template-columns: minmax(0, 1fr); }
+  .tab-scroll { grid-column: 1 / -1; grid-row: 2; align-self: stretch; }
+  .tab-scroll [data-scroll-viewport] { overscroll-behavior-inline: contain; }
+  .tab-scroll [data-scroll-content] { height: 100%; display: flex; }
   .topbar [data-slot=tabs-list] {
-    grid-column: 1 / -1; grid-row: 2; width: 100%;
-    justify-content: center; gap: var(--s6);
-    overflow-x: auto; scrollbar-width: none; overscroll-behavior: contain;
+    width: 100%; min-width: max-content; justify-content: center; gap: var(--s6);
   }
   .topbar [data-slot=tabs-list]:has(> :nth-child(4)) {
     justify-content: space-between; gap: var(--s1);
@@ -85,7 +95,7 @@ main > [data-slot=tabs-content] {
   .workspace .nav-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
 }
 @media (min-width: 360px) and (max-width: 760px) {
-  .workspace[data-single-view] .topbar [data-slot=tabs-list] { grid-area: 1 / 2; }
+  .workspace[data-single-view] .topbar .tab-scroll { grid-area: 1 / 2; }
 }
 
 .network-switcher[data-slot=combobox-content] { width: min(19rem, var(--available-width)); }

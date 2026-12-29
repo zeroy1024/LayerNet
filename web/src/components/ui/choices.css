@@ -78,8 +78,10 @@
 [data-slot=combobox-content] > [data-slot=input-group]:is(:hover,:focus-within) {
   width: auto; flex: none; margin: var(--s1) var(--s1) 0; background: var(--field); border-color: transparent;
 }
-[data-slot=combobox-list] {
-  min-height: 0; max-height: min(var(--available-height), 20rem); padding: var(--s1);
+.combobox-scroll { max-height: min(var(--available-height), 20rem); }
+[data-slot=combobox-list] { padding: var(--s1); }
+[data-slot=select-content], [data-slot=dropdown-menu-content] { display: flex; flex-direction: column; }
+:is([data-slot=select-content],[data-slot=dropdown-menu-content],[data-slot=combobox-content]) [data-scroll-viewport] {
   overscroll-behavior: contain; scroll-padding: var(--s1);
 }
 [data-slot=combobox-list][data-empty] { padding: 0; }

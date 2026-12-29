@@ -9,6 +9,7 @@ import type {Scope} from './publish'
 import {
   Alert, AlertDescription, Button, Dialog, DialogContent, DialogDescription,
   DialogFooter, DialogHeader, DialogTitle,
+  ScrollPanel,
 } from '@/components/ui'
 
 export const vpnStateName = {online:'在线', offline:'离线', connecting:'连接中', error:'异常', unknown:'未知'}
@@ -105,7 +106,7 @@ export function Profile({scope, client, close:onClosed}: {scope:Scope; client:Vp
           <DialogTitle>WireGuard 配置</DialogTitle>
           <DialogDescription className="sr-only">配置文件包含此终端的私钥，请妥善保存。</DialogDescription>
         </DialogHeader>
-    <div className="body-fields" aria-busy={busy}>
+    <ScrollPanel className="body-fields" aria-busy={busy}>
       <div className="summary"><KeyRound size="var(--icon-md)"/><strong>{client.name}</strong><span>{client.ip}</span></div>
       {binding?.network && !stale && <p className="hint">{binding.network.name} · 当前入口 {portalLabel(scope.network,portal)}</p>}
       <p>配置文件包含设备私钥，仅用于此接入设备。请妥善保管，避免出现在录屏、日志和共享剪贴板中。</p>
@@ -121,7 +122,7 @@ export function Profile({scope, client, close:onClosed}: {scope:Scope; client:Vp
         </div>
       </>}
       {!blocked && error && <Alert variant="destructive"><CircleAlert/><AlertDescription>{error}</AlertDescription></Alert>}
-    </div>
+    </ScrollPanel>
     <DialogFooter>
       <Button variant="ghost" disabled={busy} onClick={close}>关闭</Button>
       {config ? <Button variant="default" disabled={busy || !!blocked} onClick={download}><Download/>下载 .conf</Button>

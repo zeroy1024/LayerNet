@@ -5,7 +5,7 @@ import {message, request, serverNowSec, type Coordinator} from '../api'
 import {bytes,rate} from '../lib/traffic'
 import {useOverlay} from '../lib/use-overlay'
 import {Header} from './publish'
-import {Alert, AlertDescription, Button, Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, HelpTip, ToggleGroup, ToggleGroupItem} from '@/components/ui'
+import {ScrollPanel, Alert, AlertDescription, Button, Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, HelpTip, ToggleGroup, ToggleGroupItem} from '@/components/ui'
 import './controller.css'
 
 const Trend=lazy(()=>import('../control-trend'))
@@ -55,12 +55,12 @@ function IncidentDetails({event,close}:{event:Incident;close:()=>void}){
   return <Dialog {...rootProps}><DialogContent>
     <DialogHeader><DialogTitle>{event.message}</DialogTitle>
       <DialogDescription>{guidance[event.rule]}</DialogDescription></DialogHeader>
-    <div className="body-fields"><dl>
+    <ScrollPanel className="body-fields"><dl>
       <div><dt>告警级别</dt><dd>{event.severity==='critical'?'严重':'警告'}</dd></div>
       <div><dt>发生时间</dt><dd>{stamp(event.started)}</dd></div>
       <div><dt>恢复时间</dt><dd>{event.ended?stamp(event.ended):'尚未恢复'}</dd></div>
       <div><dt>监控规则</dt><dd className="mono">{event.rule}</dd></div>
-    </dl></div>
+    </dl></ScrollPanel>
   </DialogContent></Dialog>
 }
 function Incidents({recent=false}:{recent?:boolean}){

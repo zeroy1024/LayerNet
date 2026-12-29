@@ -14,6 +14,7 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
   Button, Checkbox, Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription,
   DialogFooter, Field, FieldLabel, HelpLabel, FieldDescription, FieldError, Input, Label,
+  ScrollPanel, ScrollArea,
 } from '@/components/ui'
 import { useCredentialWarning, useOverlay } from '@/lib/use-overlay'
 import { preventRepeat } from '@/lib/use-review-step'
@@ -53,7 +54,7 @@ export function CreateNetwork({onClose, onSuccess}: CreationProps) {
         </DialogHeader>
         <form noValidate onSubmit={submit} onKeyDownCapture={preventRepeat} onChange={()=>setError('')} autoComplete="off"
           aria-describedby={error ? id+'-error' : undefined}>
-          <div className="body-fields">
+          <ScrollPanel className="body-fields">
             <Field data-invalid={!!errors.name}><FieldLabel><span>网络名称</span>
               <Input required maxLength={48} placeholder="例如 LocalLab" disabled={isSubmitting}
                 aria-invalid={!!errors.name} aria-describedby={errors.name ? id+'-name' : undefined}
@@ -79,7 +80,7 @@ export function CreateNetwork({onClose, onSuccess}: CreationProps) {
               <FieldError id={id+'-mtu'}>{errors.mtu?.message}</FieldError>
             </Field>
             {error && <Alert id={id+'-error'} variant="destructive"><CircleAlert/><AlertDescription>{error}</AlertDescription></Alert>}
-          </div>
+          </ScrollPanel>
           <DialogFooter>
             <Button type="button" variant="ghost" disabled={isSubmitting} onClick={close}>取消</Button>
             <Button type="submit" disabled={isSubmitting || !rootProps.open}>{isSubmitting ? '创建中…' : '创建网络'}</Button>
@@ -128,7 +129,7 @@ function EnrollmentResult({network, enrollment, onClose}: {
           <DialogTitle ref={title} tabIndex={-1}>启动官方客户端</DialogTitle>
           <DialogDescription className="sr-only">请保存本次生成的管理凭据。</DialogDescription>
         </DialogHeader>
-        <div className="body-fields">
+        <ScrollPanel className="body-fields">
           <div className="summary">
             <NetworkIcon className="blue" size="var(--icon-md)" />
             <div className="min-w-0 flex-1"><strong>{node.name}</strong><div className="muted">
@@ -159,7 +160,7 @@ function EnrollmentResult({network, enrollment, onClose}: {
             <Checkbox checked={saved} onCheckedChange={setSaved}/>
             我已保存管理地址
           </Label>
-        </div>
+        </ScrollPanel>
         <DialogFooter><Button type="button" disabled={!saved} onClick={close}>完成</Button></DialogFooter>
       </DialogContent>
     </Dialog>
@@ -220,7 +221,7 @@ export function CreateNode({network, rotate, onClose, onSuccess, unavailable, re
 
   const original = base.rotate
   if (original) return <AlertDialog {...rootProps}>
-    <AlertDialogContent className="max-h-dvh overflow-y-auto wrap-anywhere" onKeyDownCapture={preventRepeat}>
+    <AlertDialogContent className="wrap-anywhere" onKeyDownCapture={preventRepeat}>
       <AlertDialogHeader>
         <AlertDialogTitle>{original.revoked?'重新授权节点':'轮换管理凭据'}</AlertDialogTitle>
         <AlertDialogDescription>{original.revoked?'确认重新授权':'确认轮换'} {base.network.name} 下 <strong>{original.name}</strong>{original.revoked?'？':' 的管理凭据？'}客户端需使用新地址连接，旧地址将无法使用。</AlertDialogDescription>
@@ -250,7 +251,7 @@ export function CreateNode({network, rotate, onClose, onSuccess, unavailable, re
           name:fields.name.trim(), ip:fields.ip.trim() || undefined, revision:base.network.revision,
         })))} onKeyDownCapture={preventRepeat} onChange={()=>setError('')}
           aria-describedby={error ? id+'-error' : undefined} autoComplete="off">
-          <div className="body-fields">
+          <ScrollPanel className="body-fields">
             <div className="summary">
               <NetworkIcon className="blue" size="var(--icon-md)" />
               <div className="min-w-0 flex-1"><strong>{base.network.name}</strong><div className="muted">{base.network.cidr}</div></div>
@@ -288,7 +289,7 @@ export function CreateNode({network, rotate, onClose, onSuccess, unavailable, re
               {message(policy.error)} <Button type="button" variant="link" disabled={policy.isFetching} onClick={()=>void policy.refetch()}>重试</Button>
             </AlertDescription></Alert>}
             {error && <Alert id={id+'-error'} variant="destructive"><CircleAlert/><AlertDescription>{error}</AlertDescription></Alert>}
-          </div>
+          </ScrollPanel>
           <DialogFooter>
             <Button type="button" variant="ghost" disabled={pending} onClick={close}>取消</Button>
             <Button type="submit" disabled={blocked}>{pending ? '创建中…' : '生成管理地址'}</Button>
@@ -313,7 +314,7 @@ function DependencyList({items,visit}:{items:NodeDependency[];visit:(target:Remo
   const hasSwitchableResources = items.some(({target})=>target.view==='services' || target.view==='vpn' ||
     (target.view==='routes' && !('section' in target)))
   return <>
-    <ul className="node-dependencies" aria-label="阻止删除的关联资源">
+    <ScrollArea className="node-dependencies"><ul aria-label="阻止删除的关联资源">
       {items.map(({name,description,target})=>{
         const Icon = dependencyIcon(target)
         return <li key={target.view+('focus' in target?target.focus:'')}>
@@ -324,7 +325,7 @@ function DependencyList({items,visit}:{items:NodeDependency[];visit:(target:Remo
           </Button>
         </li>
       })}
-    </ul>
+    </ul></ScrollArea>
     {hasSwitchableResources && <p className="hint">仅停用资源不会解除关联。</p>}
   </>
 }
@@ -397,7 +398,7 @@ export function ConfirmAction({network, node, revoke, onClose, onSuccess, onVisi
     }
   }
   return <AlertDialog {...rootProps}>
-    <AlertDialogContent className="max-h-dvh overflow-y-auto wrap-anywhere" onKeyDownCapture={preventRepeat}>
+    <AlertDialogContent className="wrap-anywhere" onKeyDownCapture={preventRepeat}>
       <AlertDialogHeader>
         <AlertDialogTitle>{revoke?'撤销节点授权':'删除'+kind}</AlertDialogTitle>
         <AlertDialogDescription>{revoke ?

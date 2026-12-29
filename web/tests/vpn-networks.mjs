@@ -93,7 +93,7 @@ export async function vpnNetworks(context,origin,shots) {
     // On mobile the bottom navigation is fixed. Fit the full page into
     // the viewport for this capture, then restore the tested screen size.
     const viewport=page.viewportSize()
-    const height=await page.evaluate(()=>document.documentElement.scrollHeight)
+    const height=await page.locator('#page-viewport').evaluate(el=>el.scrollHeight)
     if (height>viewport.height) await page.setViewportSize({...viewport,height})
     await page.mouse.move(0,0)
     await page.screenshot({path:join(shots,'vpn-'+name+'-'+viewport.width+'.png'),animations:'disabled'})

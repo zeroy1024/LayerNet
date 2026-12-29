@@ -13,6 +13,7 @@ import {
   Alert, AlertDescription, Button, Dialog, DialogContent, DialogDescription,
   DialogFooter, DialogHeader, DialogTitle, Field, FieldLabel, Input,
   Tooltip, TooltipTrigger, TooltipContent, HelpTip,
+  ScrollPanel,
 } from '@/components/ui'
 import { useOverlay } from '@/lib/use-overlay'
 import { Readback } from './node-readback'
@@ -79,7 +80,7 @@ function ActivateDialog({network, node, onClose, onSuccess}:{
         <DialogTitle>确认接管并开启同步</DialogTitle>
         <DialogDescription>原实例 {base.node.instance_id}</DialogDescription>
       </DialogHeader>
-      <div className="body-fields">
+      <ScrollPanel className="body-fields">
         <p className="notice" id={id+'-note'}>
           开启同步会按当前网络设置发布配置，可能创建或重建实例并改变路由。请确认已有原配置备份，且旧控制面已停止下发。
         </p>
@@ -91,7 +92,7 @@ function ActivateDialog({network, node, onClose, onSuccess}:{
         </Field>
         {stale && <Alert variant="destructive"><CircleAlert/><AlertDescription>节点或网络版本已变更，请关闭后重试。</AlertDescription></Alert>}
         {error && <Alert variant="destructive"><CircleAlert/><AlertDescription>{error}</AlertDescription></Alert>}
-      </div>
+      </ScrollPanel>
       <DialogFooter>
         <Button type="button" variant="ghost" disabled={pending} onClick={close}>取消</Button>
         <Button type="button" variant="destructive" disabled={pending || stale || confirmation !== base.node.name}
@@ -134,11 +135,11 @@ export function NodeDetail({coordinator,network,node,showDetail,open,openResourc
         <div className="node-inspector-nav">{closeButton}</div>
       </div>
     </div>
-    <div className="node-inspector-body">
+    <ScrollPanel className="node-inspector-body">
       <Alert variant="destructive"><CircleAlert/>
         <AlertDescription>当前网络中找不到这个节点，请从左侧列表重新选择。</AlertDescription>
       </Alert>
-    </div>
+    </ScrollPanel>
   </section>
   const report = node.online && readings?.nodes.find(n=>n.id===node.id && n.online)
   const stats = report && report.stats
@@ -220,7 +221,7 @@ export function NodeDetail({coordinator,network,node,showDetail,open,openResourc
         <div className="entity-actions ml-auto">{menu}</div>
       </div>
     </div>
-    <div className="node-inspector-body">
+    <ScrollPanel className="node-inspector-body">
     {node.revoked ? <div className="notice-row node-alert-row">
       <span className="min-w-0">管理和 Gateway 连接已停用。既有直连或 DERP 通道仍可能可用。</span>
       <Button variant="secondary" onClick={()=>rotate(node)}><KeyRound/>重新授权</Button>
@@ -275,7 +276,7 @@ export function NodeDetail({coordinator,network,node,showDetail,open,openResourc
     </div>
     {info && policy && <NodeResources key={node.id} node={node} network={network} policy={policy}
       info={info} openResource={openResource} openPortal={openPortal} openVpnNetwork={openVpnNetwork} vpnFocus={vpnFocus}/>}
-    </div>
+    </ScrollPanel>
     {activating && <ActivateDialog network={network} node={node} onClose={()=>setActivating(false)} onSuccess={onSuccess}/>}
     {identityDraft?.id===node.id && policyScope && <NodeIdentityEditor
       scope={{...policyScope,policy:identityDraft.policy}} node={node} onClose={()=>setIdentityDraft(undefined)}/>}

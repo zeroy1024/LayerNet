@@ -37,11 +37,10 @@
 .features-table .order { display: inline-flex; align-items: center; gap: var(--s2); color: var(--sub); }
 .acl-address { display: block; white-space: normal; overflow-wrap: anywhere; max-width: 14rem; }
 td.ln-wrap { white-space: normal; overflow-wrap: anywhere; max-width: 38rem; }
-@media (min-width: 961px) and (max-width: 1120px) {
+@media (min-width: 961px) and (max-width: 1200px) {
   [data-slot=table]:not([data-layout=matrix]) :is(th,td) { padding-inline: var(--s2); font-size: var(--type-label); }
 }
 @media (max-width: 960px) {
-  [data-slot=table-container]:not(:has([data-layout=matrix])) { overflow: visible; }
   [data-slot=table]:not([data-layout=matrix]) { display: block; }
   [data-slot=table]:not([data-layout=matrix]) thead {
     position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden;

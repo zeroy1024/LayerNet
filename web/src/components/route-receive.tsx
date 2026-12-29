@@ -11,6 +11,7 @@ import {
   InputGroup, InputGroupAddon, InputGroupInput, Label,
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow, Textarea,
+  ScrollArea,
 } from '@/components/ui'
 import {Header, Publish, type Scope} from './publish'
 import {State} from './status'
@@ -169,7 +170,7 @@ function ReceiveEditor({scope,node,onClose}:{scope:Scope;node?:NetworkNode;onClo
           <InputGroupInput aria-label="筛选子网路由" type="search" placeholder="搜索路由名称或网段"
             value={search} onChange={e=>setSearch(e.target.value)}/>
         </InputGroup>}
-        <div className="route-selection">
+        <ScrollArea className="route-selection">
           {missing.map(key=><Label key={key} className="route-choice">
             <Checkbox checked aria-label={'已失效的路由 '+key} onCheckedChange={()=>setIds(prev=>prev.filter(v=>v!==key))}/>
             <span className="notice">已失效的路由<small className="micro mono">{key}</small></span>
@@ -182,7 +183,7 @@ function ReceiveEditor({scope,node,onClose}:{scope:Scope;node?:NetworkNode;onClo
             </span>
           </Label>)}
           {!visible.length && <p className="hint">{search?'没有匹配的路由。':'当前没有其他节点发布的子网。可在高级设置中填写额外网段。'}</p>}
-        </div>
+        </ScrollArea>
         {paused && <p className="notice">已停用的路由保留选择，重新启用时自动恢复接收。</p>}
       </FieldSet>
       <Collapsible open={advanced} onOpenChange={setAdvancedOpen}>

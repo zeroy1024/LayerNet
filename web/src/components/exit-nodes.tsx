@@ -9,6 +9,7 @@ import {
   Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Field, FieldDescription, FieldError,
   FieldLabel, HelpLabel, Label, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Switch,
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+  ScrollArea,
 } from '@/components/ui'
 import {ChooseNode, Header, nodeChoices, nodeLabel, Publish, type Scope} from './publish'
 import {State} from './status'
@@ -263,7 +264,7 @@ function ConsumerEditor({scope,node,onClose}:Props & {node?:NetworkNode;onClose:
         </Combobox>
         {error && <FieldError id={id+'-error'}>{error}</FieldError>}
       </Field>
-      {!!order.length && <ol className="route-selection">
+      {!!order.length && <ScrollArea className="route-selection"><ol>
         {order.map((ip,index)=>{
           const gateway = names.get(ip)
           const label = gateway?.name ?? ip
@@ -280,7 +281,7 @@ function ConsumerEditor({scope,node,onClose}:Props & {node?:NetworkNode;onClose:
             </div>
           </li>
         })}
-      </ol>}
+      </ol></ScrollArea>}
     </>}
     {warning}
   </Publish>

@@ -7,6 +7,7 @@ import {ArrowDown, ArrowRight, ArrowRightLeft, ArrowUp, ChevronRight, Circle, He
 import {
   Badge, Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
   Tooltip, TooltipContent, TooltipTrigger,
+  ScrollPanel,
 } from '@/components/ui'
 import {useOverlay} from '@/lib/use-overlay'
 import {linkReading, lossLimit, type Link} from '@/lib/connectivity'
@@ -261,7 +262,7 @@ function LinkQuality({link,traffic,nodes,focus,onClose,openPath}:{
         <DialogDescription>{!link?'该链路已不在最新上报中。':
           link.direct?'按上报方向列出直连通道。图上标注首个方向的最低通道延迟。':'中继路径延迟由节点上报，未提供端到端丢包率。'}</DialogDescription>
       </DialogHeader>
-      {link && <div className="body-fields link-readings">
+      {link && <ScrollPanel className="body-fields link-readings">
         {traffic && primary && <section className="link-rates">
           <h3>直连速率</h3>
           {[primary,primary===link.source?link.target:link.source].map(from=><div key={from}>
@@ -280,7 +281,7 @@ function LinkQuality({link,traffic,nodes,focus,onClose,openPath}:{
           {!channels.length && route && route.next_hop===route.peer_id && <p className="hint">未上报直连通道</p>}
         </section>)}
         {reports?.length===1 && <p className="hint">仅收到单侧上报</p>}
-      </div>}
+      </ScrollPanel>}
       {reports?.length ? <DialogFooter>
         <Button onClick={()=>{setPath(reports[0]);close()}}>分析路径<ArrowRight/></Button>
       </DialogFooter> : null}

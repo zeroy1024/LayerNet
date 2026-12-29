@@ -6,6 +6,7 @@ import { AlertDialog as AlertDialogPrimitive } from "@base-ui/react/alert-dialog
 import { cn } from "@/lib/utils"
 
 import { Button } from "./button"
+import { ScrollArea } from "./scroll-area"
 
 function AlertDialog({ ...props }: AlertDialogPrimitive.Root.Props) {
   return <AlertDialogPrimitive.Root data-slot="alert-dialog" {...props} />
@@ -41,6 +42,7 @@ function AlertDialogOverlay({
 
 function AlertDialogContent({
   className,
+  children,
   size = "default",
   ...props
 }: AlertDialogPrimitive.Popup.Props & {
@@ -57,7 +59,11 @@ function AlertDialogContent({
           className
         )}
         {...props}
-      />
+      >
+        <ScrollArea className="panel-scroll">
+          <div className="alert-dialog-body">{children}</div>
+        </ScrollArea>
+      </AlertDialogPrimitive.Popup>
     </AlertDialogPortal>
   )
 }

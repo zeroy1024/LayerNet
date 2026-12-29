@@ -8,6 +8,7 @@ import {
   Combobox, ComboboxTrigger, ComboboxValue, ComboboxContent, ComboboxInput, ComboboxEmpty, ComboboxList, ComboboxItem,
   Tooltip, TooltipTrigger, TooltipContent, HelpTip,
   SheetHeader, SheetTitle, SheetDescription, SheetFooter, AlertDescription,
+  ScrollPanel,
 } from '@/components/ui'
 import {useOverlay} from '@/lib/use-overlay'
 import {preventRepeat, useReviewStep} from '@/lib/use-review-step'
@@ -298,7 +299,7 @@ export function Publish({scope, title, description, draft, resetMtu, reviewDetai
         event.preventDefault()
         void submitEdit()
       }}>
-      <div className="body-fields" key={review ? 'review' : 'edit'}>
+      <ScrollPanel className="body-fields" key={review ? 'review' : 'edit'}>
         <div className="summary"><strong className="flex-1">{base.name}</strong><span className="sub">{base.cidr} · v{base.revision}</span></div>
         {review ? <>
           <section><h3>{title}</h3><p className="hint break-words">{description}</p></section>
@@ -319,7 +320,7 @@ export function Publish({scope, title, description, draft, resetMtu, reviewDetai
           </AlertDescription></Alert> : <p role="status" className="muted">{unavailable}</p>)}
         {stale && !pending && <Alert variant="destructive"><CircleAlert/><AlertDescription>网络版本已更新，请关闭并重新检查配置。</AlertDescription></Alert>}
         {error && <Alert id={errorId} variant="destructive"><CircleAlert/><AlertDescription>{error}</AlertDescription></Alert>}
-      </div>
+      </ScrollPanel>
       <SheetFooter>
         <Button type="button" variant="ghost" disabled={pending}
           onClick={() => {

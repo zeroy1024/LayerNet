@@ -102,13 +102,13 @@
   --ease-exit: cubic-bezier(.4, 0, 1, 1);
   --icon-sm: var(--s4);
   --icon-action: 18px;
-  --rail-item: calc(var(--s12) + var(--s1));
+  --scroll-thumb: 6px;
   --icon-md: var(--s5);
   --icon-lg: var(--s6);
   --control-height: var(--s9);
   --control-target: var(--s11);
   --top: calc(var(--s12) + var(--s1));
-  --side: var(--s18);
+  --side: 12rem;
   --gutter: var(--s8);
   --section-space: var(--s6);
   --panel-inset: var(--s6);
@@ -117,7 +117,7 @@
   --caption-height: var(--s6);
   --row-inset: var(--s2);
   --card-inset: var(--s4);
-  --body-width: 108rem;
+  --body-width: 90rem;
   --panel-width: 32rem;
   --inspector-width: 25rem;
   --bottom: 0px;
@@ -246,17 +246,16 @@
   :root { --caption-height: var(--s8); }
 }
 @media (max-width: 1200px) {
-  :root { --gutter: var(--s6); --side: var(--s16); }
+  :root { --gutter: var(--s6); --side: 10rem; }
 }
-@media (max-width: 960px) {
-  :root { --gutter: var(--s5); }
+@media (max-width: 1024px) {
+  :root { --gutter: var(--s5); --side: 8rem; }
 }
 @media (min-width: 360px) and (max-width: 760px) {
   :root:has(.workspace[data-single-view]) { --top: var(--s14); }
 }
 @media (max-width: 760px) {
   :root {
-    --side: 0px;
     --top: calc(var(--s14) + var(--s11));
     --gutter: var(--s4);
     --section-space: var(--s5);

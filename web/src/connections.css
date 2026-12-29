@@ -147,8 +147,8 @@
   }
   .ln-inspector {
     position: relative;
-    min-height: 0; overflow-y: auto; overscroll-behavior-y: contain;
-    scrollbar-width: thin; scrollbar-gutter: stable; padding-right: var(--s5);
+    min-height: 0; overscroll-behavior-y: contain;
+    padding-right: var(--s5);
   }
 }
 .ln-inspector strong { max-width: 100%; overflow-wrap: anywhere; font-size: var(--type-heading); }
@@ -172,7 +172,6 @@
 .ln-matrix {
   max-width: 100%;
   max-height: 68svh;
-  overflow: auto;
   overscroll-behavior-inline: contain;
   scroll-padding: var(--s12) var(--s1) var(--s1) calc(var(--s24) + var(--s10));
   padding-bottom: var(--s2);
@@ -348,5 +347,4 @@
   .ln-traffic button[role=combobox] { width: 100%; }
 }
 
-.ln-matrix [data-slot="table-container"] { overflow: visible; }
 .ln-matrix [data-slot="table-row"] { border: 0; }

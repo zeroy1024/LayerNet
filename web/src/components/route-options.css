@@ -1,8 +1,8 @@
 .route-selection {
   min-width: 0;
   max-height: min(42dvh, 26rem);
-  overflow-y: auto;
-  overscroll-behavior: contain;
+}
+.route-selection > [data-scroll-viewport] {
   scroll-padding: var(--s2);
   padding: var(--s1);
 }
@@ -19,15 +19,15 @@
   overflow-wrap: anywhere;
 }
 [data-slot=label].route-choice:has([data-disabled]) { color: var(--muted); cursor: default; }
-.route-selection > .route-choice {
+.route-selection .route-choice {
   padding-inline: var(--s3); border-radius: var(--radius-md);
   transition: background-color var(--motion-hover);
 }
 .route-choice + .route-choice { margin-top: var(--s1); }
-.route-selection > .route-choice:has([aria-checked=true]) { background: var(--ice); }
+.route-selection .route-choice:has([aria-checked=true]) { background: var(--ice); }
 @media (hover: hover) {
-  .route-selection > .route-choice:has([aria-checked=false]:not([data-disabled])):hover { background: var(--field); }
-  .route-selection > .route-choice:has([aria-checked=true]):hover { background: var(--field-accent-hover); }
+  .route-selection .route-choice:has([aria-checked=false]:not([data-disabled])):hover { background: var(--field); }
+  .route-selection .route-choice:has([aria-checked=true]):hover { background: var(--field-accent-hover); }
 }
 .route-exit-row { justify-content: space-between; }
 .route-exit-row .entity-actions { flex-wrap: nowrap; }

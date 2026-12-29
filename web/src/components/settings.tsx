@@ -16,6 +16,7 @@ import {
   Input, InputGroup, InputGroupInput, InputGroupAddon, InputGroupButton, Label, Progress,
   Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle,
   Table, TableHeader, TableHead, TableBody, TableRow, TableCell,
+  ScrollPanel,
 } from '@/components/ui'
 import { PeerSettings, peerChanges, peerPlan, peerRows, type PeerRow } from './peers'
 import { AffectedNodes, Publish, Header, type Scope } from './publish'
@@ -202,7 +203,7 @@ function NetworkReviewSheet({network,config,draft,changes,newRange,mtuChanged,un
         <SheetTitle ref={titleRef} tabIndex={-1}>预览网络变更</SheetTitle>
         <SheetDescription className="sr-only">确认网络配置变更与受影响的节点。</SheetDescription>
       </SheetHeader>
-      <div className="body-fields" aria-describedby={error ? errorId : undefined}>
+      <ScrollPanel className="body-fields" aria-describedby={error ? errorId : undefined}>
         <div className="summary">
           <div className="min-w-0 flex-1">
             <strong>{base.name}</strong>
@@ -227,7 +228,7 @@ function NetworkReviewSheet({network,config,draft,changes,newRange,mtuChanged,un
           </section>)}
         {stale && !pending && <Alert variant="destructive"><CircleAlert/><AlertDescription>网络配置已更新至 v{network.revision}，请关闭后重新核对。</AlertDescription></Alert>}
         {error && <Alert id={errorId} variant="destructive"><CircleAlert/><AlertDescription>{error}</AlertDescription></Alert>}
-      </div>
+      </ScrollPanel>
       <SheetFooter>
         <Button type="button" variant="ghost" disabled={pending} onClick={close}>返回修改</Button>
         <Button type="button" disabled={!confirmable} onClick={()=>void confirm()}>

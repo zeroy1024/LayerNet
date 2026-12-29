@@ -170,10 +170,6 @@
   gap: var(--s2);
 }
 .node-inspector-body {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
   padding: var(--s4) var(--panel-inset) var(--s6);
   display: grid;
   align-content: start;
@@ -194,7 +190,7 @@
 .node-reports dd.status svg { width: var(--icon-sm); height: var(--icon-sm); }
 .node-resources { margin-top: var(--s2); }
 .node-dependencies {
-  min-width: 0; max-height: 42dvh; overflow-y: auto; overscroll-behavior: contain;
+  min-width: 0; max-height: 42dvh;
 }
 .node-dependencies li + li { border-top: 1px solid var(--faint); }
 :is(.node-resources,.node-dependencies) button {

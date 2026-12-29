@@ -99,7 +99,15 @@ async function layout(page, overlay=false) {
     }
     await new Promise(resolve => requestAnimationFrame(()=>requestAnimationFrame(resolve)))
     const root = document.documentElement
-    const excess = Math.max(root.scrollWidth, document.body.scrollWidth) - root.clientWidth
+    const viewport = document.getElementById('page-viewport')
+    const excess = Math.max(root.scrollWidth, document.body.scrollWidth, viewport.scrollWidth) - root.clientWidth
+    const reserved = [...document.querySelectorAll('[data-scroll-viewport]')].some(el=>{
+      if (!el.clientWidth || !el.clientHeight) return false
+      const css = getComputedStyle(el)
+      const x = el.offsetWidth-el.clientWidth-parseFloat(css.borderLeftWidth)-parseFloat(css.borderRightWidth)
+      const y = el.offsetHeight-el.clientHeight-parseFloat(css.borderTopWidth)-parseFloat(css.borderBottomWidth)
+      return x>1 || y>1
+    })
     // Wide tables and matrices can scroll locally. The whole page and form
     // fields must still fit, even if an ancestor is hiding overflow.
     const bounds = el => {
@@ -130,7 +138,7 @@ async function layout(page, overlay=false) {
       const main=panel.closest('main'), css=getComputedStyle(main)
       const contentWidth=main.clientWidth-parseFloat(css.paddingLeft)-parseFloat(css.paddingRight)
       const bar=tabs.getBoundingClientRect(), body=panel.getBoundingClientRect()
-      return main.contains(tabs) || body.top+scrollY<bar.bottom-1 || body.width<contentWidth-1 ||
+      return main.contains(tabs) || body.top+viewport.scrollTop<bar.bottom-1 || body.width<contentWidth-1 ||
         [...tabs.querySelectorAll('[role=tab]')].some(tab=>tab.scrollWidth>tab.clientWidth+1)
     })
     const stackedToolbar = innerWidth >= 1024 && [...document.querySelectorAll('.feature-actions:has(> .resource-search)')].some(bar => {
@@ -140,9 +148,10 @@ async function layout(page, overlay=false) {
       const first = cy(items[0])
       return items.some(el => Math.abs(cy(el) - first) > 8)
     })
-    return {excess, misaligned, misplaced, stackedToolbar, dialog:!overlay || (dialog && bounds(dialog) && !clipped)}
+    return {excess, reserved, misaligned, misplaced, stackedToolbar, dialog:!overlay || (dialog && bounds(dialog) && !clipped)}
   }, overlay)
   if (result.excess > 1) issues.add(step + ' · 横向溢出 ' + result.excess + 'px')
+  if (result.reserved) issues.add(step+' · 滚动条占用了内容区域')
   if (result.misplaced) issues.add(step+' · 顶部标签与正文面板未关联、遮挡或宽度不足')
   if (result.misaligned) issues.add(step + ' · 容器四边内距未按 4px 等距对齐')
   if (result.stackedToolbar) issues.add(step + ' · 桌面端工具栏搜索框与操作按钮异常纵向换行')
@@ -370,6 +379,7 @@ async function review(page, origin, width, height, touch) {
     step = width + 'px · ' + theme + ' · 导航'
     const nav = page.getByRole('navigation',{name:'控制面'})
     if (width <= 390 || await button(nav,'更多').isVisible()) {
+      assert.ok(!await button(nav,'收起侧栏').isVisible())
       await activate(button(nav,'更多'),touch)
       const menu = page.getByRole('dialog',{name:'更多功能'})
       await menu.waitFor()
@@ -381,7 +391,21 @@ async function review(page, origin, width, height, touch) {
       await activate(button(menu,'系统'),touch)
       await menu.waitFor({state:'hidden'})
     } else {
+      const railWidth = () => nav.evaluate(async el=>{
+        await Promise.allSettled(el.getAnimations().map(a=>a.finished))
+        return el.offsetWidth
+      })
+      const expanded = await railWidth()
+      await activate(button(nav,'收起侧栏'),touch)
+      assert.ok(await railWidth() < expanded)
+      assert.equal(await nav.locator('.rail-label:visible').count(),0)
+      if (!touch) {
+        await button(nav,'系统').hover()
+        await page.locator('[data-slot=tooltip-content]').filter({hasText:'系统'}).waitFor()
+      }
       await activate(button(nav,'系统'),touch)
+      await activate(button(nav,'展开侧栏'),touch)
+      assert.equal(await railWidth(),expanded)
     }
     await main.getByRole('heading',{name:'控制面',exact:true}).first().waitFor()
     assert.equal(await page.getByRole('tab',{name:/常规与地址|组网与中继|引擎默认|网络默认|节点覆盖|地址分配|地址管理|网络配置/}).count(),0)
@@ -439,6 +463,7 @@ async function run() {
     const touch = width < 1024
     const context = await chromium.launchPersistentContext(join(dir,'chrome-'+width),{
       executablePath:chrome, headless:true, locale:'zh-CN', reducedMotion:reduced?'reduce':'no-preference',
+      ignoreDefaultArgs:['--hide-scrollbars'],
       args:['--disable-background-networking','--no-proxy-server','--disable-sync',
         '--disable-component-update','--disable-extensions','--disable-default-apps',
         '--disable-quic','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'],

@@ -5,6 +5,7 @@ import {
   EmptyHeader, EmptyMedia, EmptyTitle, Field, FieldError, FieldLabel, HelpLabel, HelpTip, Input,
   InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, Label, Switch,
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+  ScrollArea,
 } from '@/components/ui'
 import {derpDraft, derpLimit, derpReports, matchEndpoint, normalizeDerpUrl, regionError} from '@/lib/derp'
 import type {DerpEndpoint} from '@/lib/network-options'
@@ -161,9 +162,9 @@ function DerpEditor({scope,edit,close,published}:{scope:Scope;edit:Edit;close:()
     reviewDetails={reviewItems.length>0 && <Collapsible>
       <CollapsibleTrigger><ChevronRight/>核对{edit.kind==='import'?'新增':'启用'}地址（{reviewItems.length}）</CollapsibleTrigger>
       <CollapsibleContent>
-        <ul className="derp-candidates">{reviewItems.map(item=>
+        <ScrollArea className="derp-candidates"><ul>{reviewItems.map(item=>
           <li key={item.url} className="ln-wrap py-2">{item.region && <span>{item.region} · </span>}<span className="mono">{item.url}</span></li>
-        )}</ul>
+        )}</ul></ScrollArea>
       </CollapsibleContent>
     </Collapsible>}
     draft={derpDraft(base,{enabled,endpoints:next})} onClose={close} onPublished={published}

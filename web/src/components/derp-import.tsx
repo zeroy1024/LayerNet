@@ -3,6 +3,7 @@ import {ChevronLeft, ChevronRight, CircleAlert, FileUp, Search} from 'lucide-rea
 import {
   Alert, AlertDescription, Button, Checkbox, Field, FieldDescription, HelpLabel, HelpTip, Input, InputGroup,
   InputGroupAddon, InputGroupInput, Label, Spinner, Textarea,
+  ScrollArea,
 } from '@/components/ui'
 import {message, pathOf, request, type Network} from '../api'
 import {derpCandidates, derpLimit, matchEndpoint, sourceError, sourceLimit, type DerpMap} from '@/lib/derp'
@@ -112,13 +113,13 @@ export function DerpImport({network,saved,draft,change}:{
         <Button type="button" variant="link" disabled={!selected.size} onClick={()=>change({...draft,selected:new Set()})}>清空选择</Button>
       </div>
       <p className="hint" role="status">已选 {selected.size} 个 · 还可选择 {capacity-selected.size} 个{filtered.length-count>capacity-selected.size?'，批量选择将按顺序取满剩余名额。':''}</p>
-      {!visible.length?<p className="hint">没有匹配的地区或地址。</p>:<div className="derp-candidates">
+      {!visible.length?<p className="hint">没有匹配的地区或地址。</p>:<ScrollArea className="derp-candidates">
         {visible.map(item=><Label key={item.url}>
           <Checkbox checked={selected.has(item.url)} aria-label={'选择 '+item.url}
             disabled={!selected.has(item.url) && selected.size>=capacity} onCheckedChange={checked=>select([item],checked)}/>
           <span>{item.region??'未指定地区'}<span className="micro mono">{item.url}</span></span>
         </Label>)}
-      </div>}
+      </ScrollArea>}
       {filtered.length>pageSize && <div className="split-line">
         <Button type="button" variant="outline" disabled={page===0} onClick={()=>setPage(page-1)}><ChevronLeft/>上一页</Button>
         <span className="sub">{page+1} / {Math.ceil(filtered.length/pageSize)}</span>

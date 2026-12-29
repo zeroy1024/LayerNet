@@ -24,6 +24,7 @@ import {
   ToggleGroup, ToggleGroupItem,
   InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput,
   Tooltip, TooltipTrigger, TooltipContent, HelpTip,
+  ScrollPanel,
 } from '@/components/ui'
 import {AffectedNodes, Header} from './components/publish'
 import {GatewaySettings} from './components/gateway'
@@ -217,7 +218,7 @@ function Restore({network,rev,onClosed}:{network:Network;rev:number;onClosed:(re
         <SheetTitle>{'配置版本 v'+rev}</SheetTitle>
         <SheetDescription className="sr-only">预览目标配置和受影响节点</SheetDescription>
       </SheetHeader>
-      <div className="body-fields">
+      <ScrollPanel className="body-fields">
         {comparison.isFetching && <p role="status">正在读取版本…</p>}
         {!saving&&stale&&<Alert variant="destructive"><CircleAlert/><AlertDescription>
           当前版本已变更，请关闭后重新比较。
@@ -230,7 +231,7 @@ function Restore({network,rev,onClosed}:{network:Network;rev:number;onClosed:(re
             void comparison.refetch()
           }}>重新比较</Button>}
         </AlertDescription></Alert>}
-      </div>
+      </ScrollPanel>
       <SheetFooter>
         <Button variant="ghost" onClick={close} disabled={saving}>取消</Button>
         {rev<base&&<Button variant="default" disabled={!allowed} onClick={restore}>
@@ -677,7 +678,7 @@ function ImportDialog({review,importSession}:{review:CheckedImport;importSession
         <DialogTitle ref={titleRef} tabIndex={-1}>{result?'网络已创建':'确认导入网络'}</DialogTitle>
         <DialogDescription className="sr-only">{result?'分别保存接入地址':'核对名称、地址和导入警告。'}</DialogDescription>
       </DialogHeader>
-      {result?<div className="body-fields">
+      {result?<ScrollPanel className="body-fields">
         <div className="notice-row" role="status">{result.network.name} · {result.enrollments.length} 个新节点
           {result.enrollments.length>0&&'，管理地址包含长期凭据。请逐一复制并妥善保存。'}
         </div>
@@ -686,7 +687,7 @@ function ImportDialog({review,importSession}:{review:CheckedImport;importSession
         {result.enrollments.length>0&&<Label>
           <Checkbox checked={saved} onCheckedChange={setSaved}/>我已保存管理地址或稍后轮换凭据
         </Label>}
-      </div>:<div className="body-fields">
+      </ScrollPanel>:<ScrollPanel className="body-fields">
         <div className="summary"><strong>{payload.name}</strong><span>{payload.cidr}</span></div>
         <dl>
           <div><dt>网络节点</dt><dd>{payload.nodes.length} 个 · 默认 MTU {payload.mtu} B</dd></div>
@@ -707,7 +708,7 @@ function ImportDialog({review,importSession}:{review:CheckedImport;importSession
         {error&&<Alert variant="destructive"><CircleAlert/><AlertDescription>
           {error} 请核对网络列表后重新校验。
         </AlertDescription></Alert>}
-      </div>}
+      </ScrollPanel>}
       <DialogFooter>
         {result?<Button disabled={!saved&&result.enrollments.length>0} onClick={close}>完成</Button>:<>
           <Button variant="ghost" disabled={saving} onClick={close}>返回修改</Button>

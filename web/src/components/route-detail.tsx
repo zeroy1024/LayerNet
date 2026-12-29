@@ -8,6 +8,7 @@ import {advertisement, prefixOf, recipients, references} from '@/lib/route-plan'
 import {
   Button, Collapsible, CollapsibleContent, CollapsibleTrigger, HelpTip,
   Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle,
+  ScrollPanel,
 } from '@/components/ui'
 import {State} from './status'
 import type {Scope} from './publish'
@@ -61,7 +62,7 @@ export function RouteDetail({scope,route,edit,dismiss,openPath,manage}:DetailPro
         <SheetTitle className="wrap-anywhere">{route.name}</SheetTitle>
         <SheetDescription className="sr-only">子网路由详情</SheetDescription>
       </SheetHeader>
-      <div className="body-fields route-detail">
+      <ScrollPanel className="body-fields route-detail">
         <section>
           <div className="split-line"><h3>发布配置</h3><span className={route.enabled?'green':'muted'}>{route.enabled?'已启用':'已停用'}</span></div>
           <dl>
@@ -103,7 +104,7 @@ export function RouteDetail({scope,route,edit,dismiss,openPath,manage}:DetailPro
           </Collapsible>}
           {!services.length && !rules.length && !networks.length && !devices.length && <p className="hint mt-3">暂无关联配置</p>}
         </section>
-      </div>
+      </ScrollPanel>
       <SheetFooter><Button variant="secondary" onClick={close}>关闭详情</Button>
         <Button disabled={!!scope.unavailable} onClick={()=>{setAfter(()=>edit);close()}}><Pencil/>编辑路由</Button>
       </SheetFooter>

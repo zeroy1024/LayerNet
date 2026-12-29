@@ -1,0 +1,51 @@
+/* Base UI positions each track over the viewport. Only its thumb is painted. */
+[data-slot=scroll-area] {
+  display: grid; grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0,1fr);
+  min-width: 0; min-height: 0;
+}
+:where([data-scroll-viewport]) { min-width: 0; min-height: 0; }
+[data-scroll-viewport] { scrollbar-width: none; scrollbar-gutter: auto; }
+[data-scroll-viewport]::-webkit-scrollbar { display: none; }
+[data-scroll-viewport]:not(textarea):focus-visible { outline-offset: calc(-1 * var(--s1)); }
+[data-slot=scroll-bar] {
+  z-index: 5; opacity: 0; padding: var(--s1);
+  transition: opacity var(--motion-menu) var(--motion-hover);
+}
+[data-slot=scroll-bar][data-orientation=vertical] { width: var(--s3); padding-inline: 0; }
+[data-slot=scroll-bar][data-orientation=horizontal] { height: var(--s3); padding-block: 0; }
+[data-slot=scroll-thumb] {
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--sub) 46%, transparent);
+  transition: background-color var(--motion-hover);
+}
+[data-slot=scroll-thumb][data-orientation=vertical] { width: var(--scroll-thumb); margin-inline: auto; }
+[data-slot=scroll-thumb][data-orientation=horizontal] {
+  height: var(--scroll-thumb); margin-block: calc((var(--s3) - var(--scroll-thumb)) / 2);
+}
+[data-slot=scroll-bar]:is([data-scrolling],:hover,:active),
+[data-slot=scroll-area]:not(.page-scroll) > [data-slot=scroll-bar][data-hovering] {
+  opacity: 1; transition-delay: 0s;
+}
+[data-slot=scroll-bar]:is(:hover,:active) [data-slot=scroll-thumb] { background: var(--sub); }
+@media (hover: none) {
+  [data-slot=scroll-bar] { pointer-events: none; }
+}
+@media (forced-colors: active) {
+  [data-slot=scroll-thumb] { forced-color-adjust: none; background: CanvasText; }
+}
+.page-scroll { height: 100dvh; }
+#page-viewport {
+  outline: none;
+  scroll-padding-block: calc(var(--top) + var(--safe-top) + var(--s4)) calc(var(--bottom) + var(--safe-bottom) + var(--s4));
+}
+.page-scroll:has(.workspace) > [data-slot=scroll-bar][data-orientation=vertical] {
+  margin-block: calc(var(--top) + var(--safe-top)) calc(var(--bottom) + var(--safe-bottom));
+}
+.panel-scroll { flex: 1 1 auto; }
+.textarea-scroll { width: 100%; }
+.textarea-scroll > [data-slot=scroll-bar][data-orientation=vertical] { margin-bottom: var(--s4); }
+.node-dependencies > [data-scroll-viewport], .derp-candidates > [data-scroll-viewport],
+.route-selection > [data-scroll-viewport] { overscroll-behavior: contain; }
+.panel-scroll > [data-scroll-viewport] {
+  overscroll-behavior: contain; scroll-padding: var(--panel-inset);
+}

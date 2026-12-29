@@ -321,7 +321,8 @@ export async function overviewChecks(page,network,touch,interactions,step) {
     const bottom=innerHeight-parseFloat(getComputedStyle(document.querySelector('main')).paddingBottom)
     const style=getComputedStyle(el)
     return style.overflowY==='auto' && parseFloat(style.paddingRight)>=16 && Math.abs(side.height-canvas.height)<=1 &&
-      Math.abs(side.bottom-bottom)<=1 && document.documentElement.scrollHeight<=innerHeight+1
+      Math.abs(side.bottom-bottom)<=1 && document.documentElement.scrollHeight<=innerHeight+1 &&
+      document.getElementById('page-viewport').scrollHeight<=innerHeight+1
   }),'桌面拓扑应占满剩余高度，超出部分仅在右侧栏滚动')
   await focusChecks(page.locator('.ln-canvas'),true)
   await page.goBack()

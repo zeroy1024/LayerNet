@@ -21,7 +21,7 @@ import {nodeChoices, nodeLabel} from './components/publish'
 import {State} from './components/status'
 import {nodeSummary} from './lib/node-info'
 import {
-  Alert, AlertDescription, Badge, Button, Empty, EmptyHeader, EmptyMedia, EmptyTitle, Table,
+  Alert, AlertDescription, Badge, Button, Empty, EmptyHeader, EmptyMedia, EmptyTitle, ScrollArea, Table,
   TableHeader, TableHead, TableBody, TableRow, TableCell, ToggleGroup, ToggleGroupItem,
   Combobox, ComboboxTrigger, ComboboxValue, ComboboxContent, ComboboxInput, ComboboxEmpty, ComboboxList, ComboboxItem,
   Tooltip, TooltipTrigger, TooltipContent, HelpTip, Select, SelectTrigger, SelectValue, SelectContent, SelectItem,
@@ -199,7 +199,7 @@ function Graph({network, telemetry, selected, select, compact, inspect, configur
       <span className="ln-legend">{edges.length ? direct+' 对直连'+(relay?' · '+relay+' 对中继':'') : '尚无已上报的节点间链路'}</span>
       {dialog}
     </div>
-    <aside className="ln-inspector" ref={inspector} aria-label="拓扑节点信息">
+    <ScrollArea viewport={<aside className="ln-inspector" ref={inspector} aria-label="拓扑节点信息"/>}>
       {compact && <Combobox {...nodeChoices(nodes,selected?.id)} onValueChange={item=>{if (item) focus(item.id)}}>
         <ComboboxTrigger render={<Button variant="outline"/>} aria-label="拓扑节点" aria-description={selected && nodeLabel(selected)}>
           <span className="min-w-0 truncate"><ComboboxValue placeholder="选择节点聚焦">{selected?.name}</ComboboxValue></span>
@@ -273,7 +273,7 @@ function Graph({network, telemetry, selected, select, compact, inspect, configur
           {missingReport && <p className="hint">{missingReport}</p>}
         </section>
       </>}
-    </aside>
+    </ScrollArea>
   </div>
 }
 
@@ -345,9 +345,10 @@ function Matrix({network,readings,inspect,metric,setMetric}:{
       {pager('目标',targetPage,setTargetPage)}
       <span className="hint">共 {total} 个节点</span>
     </div>}
-    <div className="table-wrap ln-matrix" role="region" aria-label="链路矩阵滚动区域" tabIndex={0}
-      onPointerLeave={()=>setAxis(undefined)} onBlur={()=>setAxis(undefined)}>
-      <Table aria-label="链路矩阵" data-layout="matrix"><TableHeader><TableRow><TableHead scope="col">来源 / 目标</TableHead>
+      <Table aria-label="链路矩阵" data-layout="matrix" viewport={
+        <div className="table-wrap ln-matrix" role="region" aria-label="链路矩阵滚动区域" tabIndex={0}
+          onPointerLeave={()=>setAxis(undefined)} onBlur={()=>setAxis(undefined)}/>
+      }><TableHeader><TableRow><TableHead scope="col">来源 / 目标</TableHead>
         {targets.map(n=><TableHead key={n.id} scope="col" data-axis={axis?.to===n.id}>{n.name}</TableHead>)}</TableRow></TableHeader>
         <TableBody>{sources.map(({from,lookup})=><Tooltip key={from.id}>{({payload})=><>
           <TableRow><TableHead scope="row" data-axis={axis?.from===from.id}>{from.name}</TableHead>
@@ -381,7 +382,6 @@ function Matrix({network,readings,inspect,metric,setMetric}:{
           </TooltipContent>
         </>}</Tooltip>)}</TableBody>
       </Table>
-    </div>
   </>
 }
 

@@ -7,6 +7,7 @@ import {
   Alert, AlertDescription, Button, Field, FieldLabel, HelpLabel, FieldDescription, FieldError, Input,
   Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription, SheetFooter,
   Select, SelectTrigger, SelectValue, SelectContent, SelectItem,
+  ScrollPanel,
 } from '@/components/ui'
 import { State, OverviewNotice, type OverviewStatus } from './status'
 import { addressError, addressNumber, cidrError, nameError, mtuLimits, mtuError, networkPool, occupiedAddresses } from '@/lib/network-fields'
@@ -252,7 +253,7 @@ export function EditConfig({network,node,onClose,onSuccess,unavailable,retryOver
         </SheetHeader>
       <form noValidate onSubmit={submit} autoComplete="off" onKeyDownCapture={preventRepeat} onChange={()=>setError('')}
         aria-describedby={error ? id+'-error' : undefined}>
-        <div className="body-fields" key={preview ? 'preview' : 'edit'}>
+        <ScrollPanel className="body-fields" key={preview ? 'preview' : 'edit'}>
           <div className="summary">
             <div className="min-w-0 flex-1">
               <strong>{node?.name || network.name}</strong>
@@ -381,7 +382,7 @@ export function EditConfig({network,node,onClose,onSuccess,unavailable,retryOver
           {error && <Alert id={id+'-error'} variant="destructive"><CircleAlert/><AlertDescription>{error}</AlertDescription></Alert>}
           {!pending && <OverviewNotice unavailable={stale ? '此配置已被更新。请关闭后重新打开，再核对变更。' : unavailable}
             retryOverview={stale ? undefined : retryOverview}/>}
-        </div>
+        </ScrollPanel>
         <SheetFooter>
           <Button type="button" variant="ghost" disabled={!!pending} onClick={preview ? back : close}>
             {preview ? '返回修改' : '关闭'}

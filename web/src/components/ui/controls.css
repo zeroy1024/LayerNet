@@ -124,9 +124,12 @@ button:is([data-variant=secondary],[data-variant=ghost],[data-variant=outline]):
 [data-slot=alert-dialog-content] {
   max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - var(--s8));
   width: min(var(--panel-width), calc(100% - var(--s8)));
-  overflow-y: auto;
-  padding: var(--panel-inset); gap: var(--group-space);
+  display: flex; flex-direction: column; overflow: hidden; padding: 0;
   background: var(--surface); box-shadow: var(--shadow-lg);
+}
+.alert-dialog-body {
+  display: grid; grid-template-columns: minmax(0,1fr);
+  padding: var(--panel-inset); gap: var(--group-space);
 }
 [data-slot=alert-dialog-content] .body-fields { padding: 0; }
 [data-slot=alert-dialog-content] form { display: grid; gap: var(--group-space); }
@@ -154,10 +157,10 @@ button:is([data-variant=secondary],[data-variant=ghost],[data-variant=outline]):
   width: var(--icon-md); height: var(--icon-md);
 }
 .body-fields {
-  padding: var(--panel-inset); overflow: auto; overscroll-behavior: contain;
+  padding: var(--panel-inset);
   display: grid; grid-template-columns: minmax(0,1fr);
-  gap: var(--group-space); align-content: start; flex: 1 1 auto;
-  min-height: 0; overflow-wrap: anywhere; scroll-padding: var(--panel-inset);
+  gap: var(--group-space); align-content: start;
+  min-height: 0; overflow-wrap: anywhere;
 }
 .body-fields > *, .body-fields section { min-width: 0; }
 .body-fields .heading { margin-bottom: var(--s2); flex-wrap: wrap; }
