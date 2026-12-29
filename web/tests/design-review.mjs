@@ -350,6 +350,24 @@ async function review(page, origin, width, height, touch) {
         }
         await selectTab('常规与地址')
       }
+      if (view==='network&section=engine') {
+        const group = button(main,'直连与打洞')
+        const search = main.getByLabel('搜索引擎参数')
+        const limit = main.getByLabel('接收限速（B/s）',{exact:true})
+        await activate(group,touch)
+        await search.fill('传输与性能')
+        await limit.fill('0')
+        assert.equal(await limit.getAttribute('aria-invalid'),'true')
+        await search.fill('没有这个参数')
+        await main.getByText('没有匹配的引擎参数。').waitFor()
+        assert.ok(await button(main,/预览变更/).isDisabled())
+        await activate(button(main,'接收限速（B/s）'),touch)
+        assert.equal(await limit.inputValue(),'0')
+        await activate(button(main,'放弃更改'),touch)
+        await activate(button(main,'清除搜索'),touch)
+        assert.equal(await group.getAttribute('aria-expanded'),'true')
+        await layout(page)
+      }
       if (view==='system&section=maintenance') {
         await activate(button(main,/系统日志/),touch)
         await main.getByText('控制面启动',{exact:true}).waitFor()

@@ -1,10 +1,11 @@
 import {useState} from 'react'
-import {Pencil, Plus, Trash2} from 'lucide-react'
+import {Pencil, Plus, ShieldCheck, Trash2} from 'lucide-react'
 import {serverNowMs, type NetworkNode} from '../api'
 import {dnsKinds, type Dns, type Zone, type DnsRecord, type Grant, type NetworkOptions} from '@/lib/network-options'
-import {Button, HelpTip, Field, FieldLabel, Input, Label, Select, SelectTrigger, SelectValue, SelectContent, SelectItem, Switch,
+import {Button, HelpLabel, Field, FieldLabel, Input, Label, Select, SelectTrigger, SelectValue, SelectContent, SelectItem, Switch,
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow} from '@/components/ui'
 import {Header, Publish, type Scope} from './publish'
+import {SettingsGroup} from './settings-controls'
 
 export const formatGrantDate = (epoch:number)=>new Date(epoch*1000).toLocaleString('zh-CN',{hour12:false})
 function dateField(epoch:number){
@@ -67,45 +68,52 @@ export function NetworkSecurity({scope,showDetail,openMesh}:{scope:Scope;showDet
   const options=policy.network_options??{}
   const grants=options.credentials??{}
   const peerKeys=options.peer_keys??{}
-  const limited=Object.keys(grants).length
+  const limited=network.nodes.filter(node=>grants[node.id]).length
   const pins=Object.keys(peerKeys).length
   const peerUrls=[...new Set([...policy.peers,...Object.keys(peerKeys)])]
 
   return <>
-    <Header title="接入安全" note={'托管网络强制启用安全模式 · '+limited+' 个凭证节点'}/>
-    <section className="grid gap-3">
-      <div className="help-caption"><h3>节点接入身份</h3>
-        <HelpTip label="节点接入身份">正式节点持有网络密钥，可使用 Gateway 和 DERP 中继。凭证节点仅能发布分配的子网，到期后无法新建连接。</HelpTip>
+    <Header title="接入安全"/>
+    <div className="access-summary split-line">
+      <span className="status"><ShieldCheck className="green"/>托管网络强制启用安全模式</span>
+      <div className="flex flex-wrap gap-4">
+        <span>正式节点 <strong>{network.nodes.length-limited}</strong></span>
+        <span>凭证节点 <strong>{limited}</strong></span>
       </div>
+    </div>
+    <SettingsGroup title="节点接入身份" count={network.nodes.length}
+      help="正式节点持有网络密钥，可使用 Gateway 和 DERP 中继。凭证节点仅能发布分配的子网，到期后无法新建连接。">
       {network.nodes.length>0?<div className="table-wrap">
         <Table aria-label="节点接入身份">
           <TableHeader><TableRow>
-            <TableHead>节点</TableHead><TableHead>身份</TableHead><TableHead>有效期</TableHead><TableHead>凭证权限</TableHead>
+            <TableHead>节点</TableHead><TableHead>身份</TableHead><TableHead>有效期</TableHead>
+            {!!limited && <TableHead>凭证权限</TableHead>}
           </TableRow></TableHeader>
           <TableBody>{network.nodes.map(node=>{
             const g=grants[node.id]
             return <TableRow key={node.id}>
               <TableCell data-kind="title" data-label="节点">
-                <Button variant="link" className="row-label" aria-label={'查看节点 '+node.name} onClick={()=>showDetail(node.id)}><strong>{node.name}</strong></Button>
-                <small className="micro mono">{node.ip}</small>
+                <div className="flex flex-wrap items-center gap-x-3">
+                  <Button variant="link" className="row-label" aria-label={'查看节点 '+node.name} onClick={()=>showDetail(node.id)}><strong>{node.name}</strong></Button>
+                  <small className="mono">{node.ip}</small>
+                </div>
               </TableCell>
               <TableCell data-label="身份"><span className={'pill '+(g?'orange':'blue')}>{g?'凭证节点':'正式节点'}</span></TableCell>
               <TableCell data-label="有效期">{node.revoked?<span className="notice">已撤销授权</span>:g?<span className={g.expiry_unix*1000<=serverNowMs()?'notice':''}>
                 {formatGrantDate(g.expiry_unix)}{g.expiry_unix*1000<=serverNowMs()?' · 已过期':''}</span>:'长期'}</TableCell>
-              <TableCell data-label="凭证权限">{g?(g.allow_relay?'允许中继':'禁止中继')+(g.reusable?' · 可复用':' · 单次使用'):'—'}</TableCell>
+              {!!limited && <TableCell data-label="凭证权限">{g?(g.allow_relay?'允许中继':'禁止中继')+(g.reusable?' · 可复用':' · 单次使用'):'—'}</TableCell>}
             </TableRow>
           })}</TableBody>
         </Table>
       </div>:<p className="hint">接入节点后可在此查看身份和凭证。</p>}
-    </section>
+    </SettingsGroup>
 
-    {peerUrls.length>0 && <div className="network-runtime-strip mt-6">
-      <span className="hint">
-        手动对端（Peers） · 已绑定公钥 {pins} / {peerUrls.length}
-        {openMesh && <Button type="button" variant="link" className="ml-2 h-auto p-0" onClick={openMesh}>组网与中继</Button>}
-      </span>
-    </div>}
-
+    {peerUrls.length>0 && <SettingsGroup title="手动对端（Peers）"
+      actions={openMesh && <Button type="button" variant="link" onClick={openMesh}>组网与中继</Button>}>
+      <div className="settings-row">
+        <span>已绑定公钥</span><span>{pins} / {peerUrls.length}</span>
+      </div>
+    </SettingsGroup>}
   </>
 }
 
@@ -161,57 +169,63 @@ export function NetworkDns({scope,configure}:{scope:Scope;configure?:(id?:string
     update({records:zone!.zone.records.map((r,i)=>index===i?{...r,...patch}:r)})
   }
   return <>
-    <Header title="DNS 管理" note={'已开启 '+enabled.length+' / '+network.nodes.length+' 个节点（'+synced.length+' 个在线已同步）'}>
-      <Button onClick={()=>setEdit({kind:'zone',index:zones.length,zone:{origin:'',records:[]}})}><Plus/>新增区域</Button>
-    </Header>
-    <div className="settings-card">
-      <div className="setting-line">
-        <div className="min-w-0">
-          <div className="help-caption"><Label htmlFor="dns-magic-switch">Magic DNS（网络默认）</Label>
-            <HelpTip label="Magic DNS" descriptionId="dns-magic-help">继承默认配置的节点可以通过节点名解析虚拟地址，并使用默认域名与自定义区域。</HelpTip>
+    <Header title="DNS 管理"/>
+    <SettingsGroup title="默认设置">
+      <div className="settings-row">
+        <HelpLabel htmlFor="dns-magic-switch" label="Magic DNS" descriptionId="dns-magic-help"
+          help="继承默认配置的节点可以通过节点名解析虚拟地址，并使用默认域名与自定义区域。"/>
+        <div>
+          <div className="split-line">
+            <Label className="status">
+              <Switch id="dns-magic-switch" aria-describedby="dns-magic-help" aria-label="Magic DNS 网络默认开关" checked={magicDefault}
+                onCheckedChange={checked=>setEdit({kind:'magic',enabled:checked})}/>
+              {magicDefault?'开启':'关闭'}
+            </Label>
+            <span className="subtle">已开启 {enabled.length} / {network.nodes.length} 个节点 · {synced.length} 个在线已同步</span>
           </div>
           {!!overridden.length && configure && <p className="hint override-inline">
-              独立覆盖：
-              {overridden.map(n=><Button key={n.id} type="button" variant="link" onClick={()=>configure(n.id)}>
-                {n.name}（{policy.overrides[n.id]?.magic_dns?'开':'关'}）
-              </Button>)}
+            独立配置：
+            {overridden.map(n=><Button key={n.id} type="button" variant="link" onClick={()=>configure(n.id)}>
+              {n.name}（{policy.overrides[n.id]?.magic_dns?'开':'关'}）
+            </Button>)}
           </p>}
         </div>
-        <Label className="status shrink-0">
-          <Switch id="dns-magic-switch" aria-describedby="dns-magic-help" aria-label="Magic DNS 网络默认开关" checked={magicDefault}
-            onCheckedChange={checked=>setEdit({kind:'magic',enabled:checked})}/>
-          {magicDefault?'开启':'关闭'}
-        </Label>
       </div>
-      <div className="setting-line">
-        <div className="min-w-0 wrap-anywhere"><h3>默认域名</h3><p className="hint mono">{dns.domain||'跟随 EasyTier 默认值'}</p></div>
-        <Button variant="link" onClick={()=>setEdit({kind:'domain',value:dns.domain??''})}><Pencil/>编辑域名</Button>
-      </div>
-    </div>
-    {!magicDefault && !enabled.length && (dns.domain || zones.length>0) && <p className="notice mb-4">
-      当前网络与节点均未开启 Magic DNS，下方的默认域名与自定义区域暂不生效。
-    </p>}
-    {!zones.length?<p className="hint">暂无自定义区域。</p>:
-    zones.map((z,i)=><section className="dns-zone-card" key={z.origin}>
-      <div className="split-line gap-2 wrap">
-        <div className="min-w-0 wrap-anywhere"><h3 className="mono">{z.origin}</h3><p className="hint">{z.records.length} 条记录 · 默认 TTL {z.ttl===undefined?'跟随客户端':z.ttl+' 秒'}</p></div>
-        <div className="flex gap-1">
-          <Button variant="secondary" aria-label={'编辑区域 '+z.origin} onClick={()=>setEdit({kind:'zone',index:i,zone:z})}><Pencil/>编辑</Button>
-          <Button variant="ghost" size="icon" aria-label={'删除区域 '+z.origin} onClick={()=>setEdit({kind:'zone',index:i,zone:z,remove:true})}><Trash2/></Button>
+      <div className="settings-row">
+        <span>默认域名</span>
+        <div className="split-line">
+          <span className={dns.domain?'mono wrap-anywhere':'sub'}>{dns.domain||'跟随 EasyTier 默认值'}</span>
+          <Button variant="link" onClick={()=>setEdit({kind:'domain',value:dns.domain??''})}><Pencil/>编辑域名</Button>
         </div>
       </div>
-      {z.records.length>0&&<div className="table-wrap">
-        <Table aria-label={z.origin+' 解析记录'}>
-          <TableHeader><TableRow><TableHead>名称</TableHead><TableHead>类型</TableHead><TableHead>记录值</TableHead><TableHead>TTL</TableHead></TableRow></TableHeader>
-          <TableBody>{z.records.map((r,j)=><TableRow key={j}>
-            <TableCell data-label="名称" data-kind="title" className="whitespace-normal wrap-anywhere mono">{r.name}</TableCell>
-            <TableCell data-label="类型"><span className="pill blue mono">{r.kind}</span></TableCell>
-            <TableCell data-label="记录值" className="whitespace-normal wrap-anywhere mono">{r.value}</TableCell>
-            <TableCell data-label="TTL">{r.ttl===undefined?'继承':r.ttl+' 秒'}</TableCell>
-          </TableRow>)}</TableBody>
-        </Table>
-      </div>}
-    </section>)}
+      {!magicDefault && !enabled.length && (dns.domain || zones.length>0) && <p className="notice">
+        当前网络与节点均未开启 Magic DNS，默认域名与自定义区域暂不生效。
+      </p>}
+    </SettingsGroup>
+    <SettingsGroup title="自定义区域" count={zones.length}
+      actions={<Button onClick={()=>setEdit({kind:'zone',index:zones.length,zone:{origin:'',records:[]}})}><Plus/>新增区域</Button>}>
+      {!zones.length?<p className="hint">暂无自定义区域。</p>:
+        zones.map((z,i)=><section className="dns-zone" key={z.origin}>
+          <div className="split-line gap-2 wrap">
+            <div className="min-w-0 wrap-anywhere"><h4 className="mono font-semibold">{z.origin}</h4><p className="hint">{z.records.length} 条记录 · 默认 TTL {z.ttl===undefined?'跟随客户端':z.ttl+' 秒'}</p></div>
+            <div className="flex gap-1">
+              <Button variant="secondary" aria-label={'编辑区域 '+z.origin} onClick={()=>setEdit({kind:'zone',index:i,zone:z})}><Pencil/>编辑</Button>
+              <Button variant="ghost" size="icon" aria-label={'删除区域 '+z.origin} onClick={()=>setEdit({kind:'zone',index:i,zone:z,remove:true})}><Trash2/></Button>
+            </div>
+          </div>
+          {z.records.length>0&&<div className="table-wrap">
+            <Table aria-label={z.origin+' 解析记录'}>
+              <TableHeader><TableRow><TableHead>名称</TableHead><TableHead>类型</TableHead><TableHead>记录值</TableHead><TableHead>TTL</TableHead></TableRow></TableHeader>
+              <TableBody>{z.records.map((r,j)=><TableRow key={j}>
+                <TableCell data-label="名称" data-kind="title" className="whitespace-normal wrap-anywhere mono">{r.name}</TableCell>
+                <TableCell data-label="类型"><span className="pill blue mono">{r.kind}</span></TableCell>
+                <TableCell data-label="记录值" className="whitespace-normal wrap-anywhere mono">{r.value}</TableCell>
+                <TableCell data-label="TTL">{r.ttl===undefined?'继承':r.ttl+' 秒'}</TableCell>
+              </TableRow>)}</TableBody>
+            </Table>
+          </div>}
+        </section>)}
+    </SettingsGroup>
     {edit&&<Publish scope={scope} title={title} description={description} danger={zone?.remove} fast={!zone?.remove}
       disabled={publishDisabled} draft={draft} onClose={()=>setEdit(undefined)}>
       {edit.kind==='magic'?undefined:edit.kind==='domain'?<Field><FieldLabel><span>默认域名</span>

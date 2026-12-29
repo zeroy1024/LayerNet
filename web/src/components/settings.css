@@ -1,19 +1,14 @@
-.pool-usage, .settings-card, .gateway-options {
+.gateway-options {
   padding: var(--card-inset); border-radius: var(--radius-lg); background: var(--group-fill);
 }
 .pool-usage {
   display: grid;
-  gap: var(--s3);
-  margin-bottom: var(--section-space);
+  gap: var(--s2);
   font-variant-numeric: tabular-nums;
 }
 .pool-usage [data-slot=progress-track] { height: var(--s2); background: var(--line); }
 .pool-usage [data-slot=progress-indicator] { background: var(--brand); }
 .pool-usage[data-full=true] [data-slot=progress-indicator] { background: var(--orange); }
-.network-peers .table-wrap { margin-top: var(--field-space); }
-@media (max-width: 760px) {
-  .pool-usage .split-line { gap: var(--s2); }
-}
 .network-summary {
   display: grid; grid-template-columns: repeat(auto-fit,minmax(10rem,1fr));
   gap: var(--group-space); padding-block: var(--s2);
@@ -25,9 +20,6 @@
 .network-summary dd {
   display: flex; min-height: var(--control-height); align-items: center; text-align: left;
   font-size: var(--type-heading); font-weight: var(--weight-label); font-variant-numeric: tabular-nums;
-}
-.network-defaults {
-  border-top: 1px solid var(--line); padding-top: var(--section-space); margin-top: var(--section-space);
 }
 .network-overrides { display: flex; justify-content: flex-end; gap: var(--s1); flex-wrap: wrap; }
 .network-overrides button[data-variant=link] { max-width: 100%; white-space: normal; overflow-wrap: anywhere; height: auto; }
@@ -72,34 +64,82 @@
 .advanced-section .config-flags [data-slot=field-description] { overflow-wrap: anywhere; }
 .advanced-section .advanced-input [data-slot=field-description] { margin-top: 0; }
 .advanced-section .algorithm-line [data-slot=select-trigger] { min-width: 12rem; }
-.network-defaults .advanced-groups { margin-bottom: var(--s3); }
-.network-defaults .advanced-section [data-slot=collapsible-content] { padding-inline: var(--s1); }
 @media (max-width: 480px) {
   .advanced-section .config-flags .algorithm-line { grid-template-columns: minmax(0,1fr); }
   .advanced-section .algorithm-line [data-slot=select-trigger] { width: 100%; min-width: 0; }
   .advanced-section .advanced-input .split-line { gap: var(--s2); }
 }
-.network-editor { display: grid; gap: 0; max-width: 64rem; }
-.network-editor-section {
-  display: grid; gap: var(--group-space);
-  padding-block: var(--section-space);
+/* Network settings share the same control column. Drawers keep their compact controls. */
+main[data-width=network-settings] .feature-head { margin-bottom: var(--section-space); }
+.settings-group > .heading { margin-bottom: var(--group-space); }
+.settings-group > .heading:has(+ :is(.settings-row,.config-flags)) { margin-bottom: var(--s1); }
+.settings-group > .heading small { margin-left: var(--s1); font-size: var(--type-label); }
+:is(.settings-group,.network-editor) + .settings-group, .network-editor + .derp {
+  margin-top: var(--section-space); padding-top: var(--section-space);
   border-top: 1px solid var(--line);
 }
-.network-editor > .network-editor-section:last-child { padding-bottom: 0; }
-.network-editor > .network-editor-section:first-child { padding-top: 0; border-top: 0; }
-.settings-card {
-  display: grid; gap: var(--s4); max-width: 64rem; margin-bottom: var(--section-space);
+.settings-group .settings-row, .network-editor :is(.setting-line,.advanced-input) {
+  display: grid; grid-template-columns: minmax(0,30%) minmax(0,1fr); align-items: center;
+  gap: var(--field-space) var(--section-space); padding-block: var(--s3);
+  border-bottom: 1px solid var(--faint);
 }
-.settings-card > .setting-line { padding: 0; border: 0; }
-.dns-zone-card {
-  display: grid; gap: var(--s4);
-  padding-top: var(--section-space); margin-top: var(--section-space);
-  border-top: 1px solid var(--line);
+.settings-row > *, .network-editor :is(.setting-line,.advanced-input) > * { min-width: 0; }
+.settings-row > :first-child {
+  font-size: var(--type-label); font-weight: var(--weight-label); color: var(--sub);
 }
-.network-basic-grid {
-  display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: var(--group-space);
+.settings-row:last-child, .network-editor .config-flags .setting-line:last-child {
+  padding-bottom: 0; border-bottom: none;
 }
-.network-port-field { max-width: 24rem; }
+.settings-row > [data-slot=input], .network-editor .advanced-input > [data-slot=input] { max-width: 26rem; }
+.settings-row > [type=number], .network-editor .advanced-input > [type=number],
+.network-editor .config-flags [data-slot=select-trigger] { width: min(100%,14rem); }
+:is(.settings-row,.network-editor .advanced-input) > :is([data-slot=field-description],[data-slot=field-error]) {
+  grid-column: 2; margin-block: 0;
+}
+.settings-row .hint { margin-top: var(--s1); }
+.settings-row .split-line { gap: var(--s1) var(--s3); }
+.settings-group > .config-flags:has(+ .settings-row) {
+  padding-bottom: var(--s3); border-bottom: 1px solid var(--faint);
+}
+.settings-group .ln-peer-settings { max-width: none; padding-top: var(--s3); }
+.access-summary {
+  margin-bottom: var(--section-space); padding: var(--s3) var(--card-inset);
+  border-radius: var(--radius-lg); background: var(--group-fill); color: var(--sub);
+}
+.access-summary svg { width: var(--icon-action); height: var(--icon-action); }
+.access-summary strong { color: var(--ink); margin-left: var(--s1); }
+.dns-zone { display: grid; grid-template-columns: minmax(0,1fr); gap: var(--s3); }
+.dns-zone + .dns-zone { margin-top: var(--section-space); padding-top: var(--group-space); border-top: 1px solid var(--faint); }
+.network-editor .advanced-groups { margin-top: 0; }
+.network-editor .advanced-section > [data-slot=collapsible-trigger] {
+  padding: var(--s4) var(--s3); font-weight: var(--weight-title);
+}
+.network-editor .advanced-section h3 > span { font-size: var(--type-label); font-weight: 400; }
+.network-editor .advanced-section .config-flags { padding: 0 0 var(--s4); }
+.network-editor .advanced-input .split-line { gap: var(--s1) var(--s2); }
+.settings-group .settings-row:has(.pool-usage), .network-editor .advanced-input:has(textarea) { align-items: start; }
+.settings-changes.floating-bar { bottom: calc(var(--bottom) + var(--safe-bottom) + var(--s3)); }
+.settings-changes .floating-bar-status { flex: 1 1 18rem; }
+.settings-change-summary {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+}
+.network-editor:has(~ .settings-changes) [data-slot=field] { scroll-margin-bottom: var(--s24); }
+@media (max-width: 640px) {
+  .settings-group .settings-row, .network-editor .advanced-input { grid-template-columns: minmax(0,1fr); }
+  :is(.settings-row,.network-editor .advanced-input) > :is([data-slot=field-description],[data-slot=field-error]) { grid-column: 1; }
+  .settings-row > [data-slot=input], .network-editor .advanced-input > [data-slot=input] { width: 100%; max-width: none; }
+  .network-editor .config-flags .setting-line { grid-template-columns: minmax(0,1fr) auto; gap: var(--s2); }
+  .network-editor .config-flags [data-slot=select-trigger] { width: 8.5rem; }
+  .network-editor .advanced-section .algorithm-line { grid-template-columns: minmax(0,1fr); }
+  .network-editor .algorithm-line [data-slot=select-trigger] { width: 100%; }
+  .settings-changes.floating-bar { gap: var(--s1); padding: var(--s2) var(--s3); }
+  .settings-changes .floating-bar-status:has(.settings-change-summary) { flex-basis: auto; gap: var(--s1); }
+  .settings-change-summary > span { display: none; }
+}
+@media (max-width: 359px) {
+  .network-editor .config-flags .setting-line { grid-template-columns: minmax(0,1fr); }
+  .network-editor .config-flags [data-slot=select-trigger] { width: 100%; }
+}
 .network-runtime-strip {
   display: flex; flex-wrap: wrap; gap: var(--s2) var(--s5);
   padding: var(--s2) var(--s3); background: var(--hover);
@@ -112,6 +152,6 @@
 .override-inline button[data-variant=link] {
   height: auto; min-height: 0; padding: 0; font-size: inherit;
 }
-@media (max-width: 960px) {
-  .network-basic-grid { grid-template-columns: minmax(0,1fr); }
+.network-editor .override-inline button, .settings-row .override-inline button {
+  max-width: 100%; white-space: normal; overflow-wrap: anywhere;
 }

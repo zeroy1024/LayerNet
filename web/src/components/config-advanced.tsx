@@ -1,4 +1,4 @@
-import {useId} from 'react'
+import {useId, useState} from 'react'
 import {ChevronRight, RotateCcw} from 'lucide-react'
 import type {NetworkNode} from '../api'
 import type {Advanced,Settings} from '../policy'
@@ -15,6 +15,7 @@ type Props={
   member:boolean
   disabled:boolean
   port:number
+  query?:string
   errors:ReturnType<typeof advancedErrors>
   change:(next:Partial<Settings>)=>void
   overrideNodes?:Map<string,NetworkNode[]>
@@ -22,27 +23,38 @@ type Props={
 }
 
 export function AdvancedSettings(props:Props) {
-  const {values,member,errors,overrideNodes}=props
-  return <div className="advanced-groups">{groups.map(({name,items})=>{
+  const {values,member,errors,overrideNodes,query=''}=props
+  const [expanded,setExpanded]=useState<string[]>([])
+  const needle=query.trim().toLowerCase().replaceAll('-', '_')
+  const visible=needle ? groups.map(({name,items})=>({
+    name, items:items.filter(item=>[name,item.name,item.id].some(text=>text.toLowerCase().includes(needle))),
+  })).filter(group=>group.items.length) : groups
+  if (!visible.length) return <p role="status" className="hint">没有匹配的引擎参数。</p>
+
+  return <div className="advanced-groups">{visible.map(({name,items})=>{
     const count=items.filter(({id})=>values.advanced?.[id]!==undefined).length
     const overridden=member ? 0 : items.filter(({id})=>(overrideNodes?.get(id)?.length ?? 0)>0).length
     const invalid=items.filter(({id})=>errors[id]).length
-    return <Collapsible key={name} className="advanced-section">
+    const summary=<span className={invalid?'notice':count||overridden?'blue':'sub'}>
+      {invalid ? invalid+' 项待修正' :
+        [
+          count ? count+(member?' 项独立配置':' 项自定义') : '',
+          overridden ? overridden+' 项节点覆盖' : '',
+        ].filter(Boolean).join(' · ') || items.length+' 项'}
+    </span>
+    const fields=<div className="config-flags">{items.map(option=>
+      <AdvancedField key={option.id} {...props} option={option}/>
+    )}</div>
+    if (needle) return <section key={name} className="advanced-section">
+      <h3 className="split-line">{name}{summary}</h3>
+      {fields}
+    </section>
+    return <Collapsible key={name} className="advanced-section" open={expanded.includes(name)}
+      onOpenChange={open=>setExpanded(current=>open?[...current,name]:current.filter(group=>group!==name))}>
       <CollapsibleTrigger type="button" aria-label={name}>
-        <ChevronRight aria-hidden/>{name}
-        <span className={invalid?'notice':count||overridden?'blue':'sub'}>
-          {invalid ? invalid+' 项待修正' :
-            [
-              count ? count+(member?' 项独立配置':' 项自定义') : '',
-              overridden ? overridden+' 项节点覆盖' : '',
-            ].filter(Boolean).join(' · ') || items.length+' 项'}
-        </span>
+        <ChevronRight aria-hidden/>{name}{summary}
       </CollapsibleTrigger>
-      <CollapsibleContent>
-        <div className="config-flags">{items.map(option=>
-          <AdvancedField key={option.id} {...props} option={option}/>
-        )}</div>
-      </CollapsibleContent>
+      <CollapsibleContent>{fields}</CollapsibleContent>
     </Collapsible>
   })}</div>
 }

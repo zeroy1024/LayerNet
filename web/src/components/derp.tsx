@@ -1,15 +1,15 @@
 import {useId, useState} from 'react'
-import {ChevronRight, CloudUpload, Network, Pencil, Plus, Search, Trash2, X} from 'lucide-react'
+import {ChevronRight, CloudUpload, Pencil, Plus, Trash2} from 'lucide-react'
 import {
-  Button, Collapsible, CollapsibleContent, CollapsibleTrigger, Empty, EmptyDescription,
-  EmptyHeader, EmptyMedia, EmptyTitle, Field, FieldError, FieldLabel, HelpLabel, HelpTip, Input,
-  InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, Label, Switch,
+  Button, Collapsible, CollapsibleContent, CollapsibleTrigger,
+  Field, FieldError, FieldLabel, HelpLabel, Input, Label, Switch,
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
   ScrollArea,
 } from '@/components/ui'
 import {derpDraft, derpLimit, derpReports, matchEndpoint, normalizeDerpUrl, regionError} from '@/lib/derp'
 import type {DerpEndpoint} from '@/lib/network-options'
-import {Header, Publish, type Scope} from './publish'
+import {Publish, type Scope} from './publish'
+import {SettingsGroup, SettingsSearch} from './settings-controls'
 import {State} from './status'
 import {DerpImport, type ImportDraft} from './derp-import'
 import './derp.css'
@@ -17,7 +17,7 @@ import './derp.css'
 type Edit = {kind:'master'|'add'|'import'} | {kind:'update'|'remove'|'toggle';entry:DerpEndpoint}
 const empty={enabled:false,endpoints:[]}
 
-export function DerpPage({scope,openSecurity,embedded=false}:{scope:Scope;openSecurity?:()=>void;embedded?:boolean}) {
+export function DerpPage({scope,openSecurity}:{scope:Scope;openSecurity?:()=>void}) {
   const {network,policy,stats}=scope
   const [edit,setEdit]=useState<Edit>()
   const [query,setQuery]=useState('')
@@ -39,24 +39,25 @@ export function DerpPage({scope,openSecurity,embedded=false}:{scope:Scope;openSe
     </Button>
     <Button disabled={locked || full} onClick={()=>setEdit({kind:'add'})}><Plus/>添加中继地址</Button>
   </>
-  return <div className={'derp'+(embedded?' network-defaults':'')}>
-    {embedded ? <div className="heading wrap">
-      <div className="help-caption"><h3>DERP 中继</h3><HelpTip label="DERP 中继">{help}</HelpTip></div>
-      <div className="feature-actions">{controls}</div>
-    </div> : <Header title="DERP 中继" help={help}>{controls}</Header>}
-    <section className="derp-summary">
-      <div className="split-line">
-        <Label className="status">
-          <Switch aria-label="DERP 中继总开关" checked={enabled} disabled={locked || (!enabled && !selected)}
-            onCheckedChange={()=>setEdit({kind:'master'})}/>
-          <strong>{enabled?'中继已开启':'中继已关闭'}</strong>
-        </Label>
-        {credentials>0 && openSecurity && <Button variant="link" onClick={openSecurity}>接入安全</Button>}
+  return <div className="derp">
+    <SettingsGroup title="DERP 中继" help={help} actions={controls}>
+      <div className="settings-row derp-summary">
+        <Label htmlFor="derp-master">中继总开关</Label>
+        <div>
+          <div className="split-line">
+            <Label className="status">
+              <Switch id="derp-master" aria-label="DERP 中继总开关" aria-describedby="derp-status"
+                checked={enabled} disabled={locked || (!enabled && !selected)} onCheckedChange={()=>setEdit({kind:'master'})}/>
+              {enabled?'开启':'关闭'}
+            </Label>
+            {credentials>0 && openSecurity && <Button variant="link" onClick={openSecurity}>接入安全</Button>}
+          </div>
+          <p className="hint" id="derp-status">{enabled
+            ? '已向 '+included.length+' 个正式节点下发 '+selected+' 个中继地址。'
+            : selected?'当前仅保存地址，开启总开关后下发。':endpoints.length?'请先启用至少一个中继地址。':'请先添加并启用至少一个中继地址。'}
+            {credentials>0 && ' '+credentials+' 个凭证节点不接收 DERP 地址。'}</p>
+        </div>
       </div>
-      <p className="hint">{enabled
-        ? '已向 '+included.length+' 个正式节点下发 '+selected+' 个中继地址。'
-        : selected?'当前仅保存地址，开启总开关后下发。':'请先添加并启用至少一个地址。'}
-        {credentials>0 && ' '+credentials+' 个凭证节点不接收 DERP 地址。'}</p>
       {enabled && reports.length>0 && <Collapsible>
         <CollapsibleTrigger className="derp-report" aria-label="查看下发范围与路由">
           <ChevronRight/><span>下发范围与路由</span>
@@ -78,21 +79,10 @@ export function DerpPage({scope,openSecurity,embedded=false}:{scope:Scope;openSe
           </div>
         </CollapsibleContent>
       </Collapsible>}
-    </section>
-    {!endpoints.length?<Empty>
-      <EmptyHeader><EmptyMedia variant="icon"><Network/></EmptyMedia>
-        <EmptyTitle>还没有中继地址</EmptyTitle>
-        <EmptyDescription>可以手动添加 derp:// 地址，或从 DERP Map 中选择所需的地区和地址。</EmptyDescription>
-      </EmptyHeader>
-    </Empty>:<>
-      <div className="heading wrap">
-        <h3>中继地址 <small>{query.trim()?rows.length+' / '+endpoints.length+' 个':selected+' 个启用 · 共 '+endpoints.length+' 个'}</small></h3>
-        <InputGroup className="resource-search">
-          <InputGroupAddon align="inline-start"><Search aria-hidden/></InputGroupAddon>
-          <InputGroupInput aria-label="搜索中继地址" placeholder="搜索地址或地区" value={query} onChange={event=>setQuery(event.target.value)}/>
-          {query && <InputGroupAddon align="inline-end"><InputGroupButton size="icon-sm" aria-label="清除搜索" onClick={()=>setQuery('')}><X/></InputGroupButton></InputGroupAddon>}
-        </InputGroup>
-      </div>
+    </SettingsGroup>
+    {!!endpoints.length && <SettingsGroup title="中继地址"
+      count={query.trim()?rows.length+' / '+endpoints.length+' 个':selected+' 个启用 · 共 '+endpoints.length+' 个'}
+      actions={<SettingsSearch label="搜索中继地址" placeholder="搜索地址或地区" value={query} onChange={setQuery}/>}>
       {full && <p className="notice">已达到 {derpLimit} 个地址上限。移除已有地址后可继续添加。</p>}
       {rows.length?<div className="table-wrap">
         <Table aria-label="DERP 中继地址">
@@ -113,7 +103,7 @@ export function DerpPage({scope,openSecurity,embedded=false}:{scope:Scope;openSe
           </TableRow>)}</TableBody>
         </Table>
       </div>:<p className="hint" role="status">没有匹配的中继地址。</p>}
-    </>}
+    </SettingsGroup>}
     {edit && <DerpEditor edit={edit} scope={scope} close={()=>setEdit(undefined)} published={()=>setQuery('')}/>}
   </div>
 }

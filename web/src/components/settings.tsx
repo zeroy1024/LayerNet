@@ -5,7 +5,7 @@ import { nodeInfo } from '@/lib/node-info'
 import { vpnUsage } from '@/lib/vpn'
 import { useId, useMemo, useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowUpRight, Circle, CircleAlert, Pencil, RotateCcw, Search, Settings2, X } from 'lucide-react'
+import { ArrowUpRight, CircleAlert, Pencil, Settings2 } from 'lucide-react'
 import {
   advancedChanges, advancedErrors, advancedOptions, flagText, meshOptions, normalizeSettings,
 } from './config-options'
@@ -13,7 +13,7 @@ import { AdvancedSettings } from './config-advanced'
 import { ConfigFlags, policyDraft, subnetError, type Flags } from './config'
 import {
   Alert, AlertDescription, Button, Checkbox, Field, HelpTip, HelpLabel, FieldLabel, FieldDescription, FieldError,
-  Input, InputGroup, InputGroupInput, InputGroupAddon, InputGroupButton, Label, Progress,
+  Input, Label, Progress,
   Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle,
   Table, TableHeader, TableHead, TableBody, TableRow, TableCell,
   ScrollPanel,
@@ -25,6 +25,7 @@ import { DerpPage } from './derp'
 import { policyApi, type Policy } from '../policy'
 import { useOverlay } from '@/lib/use-overlay'
 import { preventRepeat, useReviewStep } from '@/lib/use-review-step'
+import { SettingsChanges, SettingsGroup, SettingsSearch } from './settings-controls'
 import './settings.css'
 
 const ipNumber = (value:string) => addressNumber(value) ?? NaN
@@ -60,20 +61,66 @@ function AllocationSection({scope}:{scope:Scope}){
   const proposed=edit && !startError && !endError && addressUsage(edit,occupied)
   const changed=edit && (followRange ? !!scope.policy.ipv4_pool :
     edit.start!==pool.start || edit.end!==pool.end || edit.automatic!==pool.automatic)
-  return <section className="network-defaults">
-    <div className="heading wrap">
-      <div>
-        <div className="help-caption"><h3>地址分配与占用</h3>
-          <HelpTip label="地址分配与占用">{dynamic?'预留地址不限制客户端的动态分配范围。':'节点和主网直连 VPN 设备共用此池，离线或停用仍占用地址。'}</HelpTip>
+  return <>
+    <SettingsGroup title="地址分配"
+      help={dynamic?'预留地址不限制客户端的动态分配范围。':'节点和主网直连 VPN 设备共用此池，离线或停用仍占用地址。'}
+      actions={<Button variant="secondary" onClick={()=>change(pool,!scope.policy.ipv4_pool)}><Pencil/>编辑地址池</Button>}>
+      <div className="settings-row">
+        <span>分配方式</span>
+        <div>
+          <div className="split-line">
+            <span>{dynamic?'客户端 DHCP':pool.automatic?'控制面自动分配固定 IPv4':'手动指定固定 IPv4'}</span>
+            <Button variant="link" disabled={vpnFixed} onClick={()=>setSwitching(true)}>{toggle}</Button>
+          </div>
+          {vpnFixed && <p className="hint">VPN 需要固定地址。使用客户端 DHCP 前请先移除 VPN 网络和网关。</p>}
         </div>
-        <p className="hint">{scope.network.cidr}{dynamic?' · 客户端协商 IPv4，控制面保留预留地址。':' · 新节点'+(pool.automatic?'自动分配固定 IPv4':'需手动指定 IPv4')}</p>
       </div>
-      <div className="feature-actions">
-        <Button variant="secondary" disabled={vpnFixed} onClick={()=>setSwitching(true)}>{toggle}</Button>
-        <Button variant="secondary" onClick={()=>change(pool,!scope.policy.ipv4_pool)}><Pencil/>编辑地址池</Button>
+      <div className="settings-row">
+        <span>{dynamic?'恢复时使用的预留池':pool.automatic?'地址池范围':'保留的地址池'}</span>
+        <span className="mono">{pool.start} – {pool.end}</span>
       </div>
-    </div>
-    {vpnFixed && <p className="hint mb-3">VPN 需要固定地址。使用客户端 DHCP 前请先移除 VPN 网络和网关。</p>}
+      <div className="settings-row">
+        <span>地址使用情况</span>
+        <div className="pool-usage" data-full={!usage.remaining}>
+          <div className="split-line">
+            <span>池内已用 {usage.used} / {usage.total}</span>
+            <span className="subtle">剩余 {usage.remaining}</span>
+          </div>
+          <Progress aria-label="地址池占用" value={usage.used} max={usage.total}/>
+          {pool.automatic && (usage.next
+            ? <span className="hint">下一可分配地址 <span className="mono">{usage.next}</span></span>
+            : <span className="notice">地址池已满，请调整范围或手动指定可用地址。</span>)}
+        </div>
+      </div>
+    </SettingsGroup>
+    {!!scope.policy.vpn_networks?.length && <SettingsGroup title="独立 VPN 地址池"
+      help="在 VPN 页面管理，设备地址不占用主网地址池。">
+      {scope.policy.vpn_networks.map(v=>{
+        const usage=vpnUsage(v)
+        return <div className="settings-row" key={v.id}>
+          <span className="wrap-anywhere">{v.name}</span>
+          <div className="split-line"><span className="mono">{v.cidr}</span><span className="subtle">已用 {usage.used} / {usage.total}</span></div>
+        </div>
+      })}
+    </SettingsGroup>}
+    <SettingsGroup title="地址占用"
+      count={<>{needle?filtered.length+' / '+assignments.length:assignments.length} 个{occupied.size>usage.used && !needle?' · 池外 '+(occupied.size-usage.used)+' 个':''}</>}
+      actions={!!assignments.length && <SettingsSearch label="搜索地址占用" placeholder="搜索名称或虚拟 IP" value={search} onChange={setSearch}/>}>
+      {filtered.length ? <div className="table-wrap">
+        <Table aria-label="地址占用">
+          <TableHeader><TableRow><TableHead>{dynamic?'预留 IPv4':'虚拟 IP'}</TableHead><TableHead>使用者</TableHead><TableHead>{dynamic?'实际 IPv4':'类型 / 网关'}</TableHead><TableHead>地址位置</TableHead></TableRow></TableHeader>
+          <TableBody>{filtered.map(a=>{
+            const inPool = ipNumber(a.ip)>=ipNumber(pool.start)&&ipNumber(a.ip)<=ipNumber(pool.end)
+            return <TableRow key={a.ip}>
+              <TableCell data-kind="title" data-label={dynamic?'预留 IPv4':'虚拟 IP'}><strong className="mono">{a.ip}</strong></TableCell>
+              <TableCell data-label="使用者">{a.name}</TableCell>
+              <TableCell data-label={dynamic?'实际 IPv4':'类型 / 网关'} className={'whitespace-normal wrap-anywhere'+(dynamic?' mono':'')}>{a.kind}</TableCell>
+              <TableCell data-label="地址位置"><span className={'pill '+(inPool?'green':'orange')}>{inPool?'池内':'池外'}</span></TableCell>
+            </TableRow>
+          })}</TableBody>
+        </Table>
+      </div> : <p className="hint" role="status">{search.trim()?'没有匹配的地址记录。':'还没有已分配的地址。'}</p>}
+    </SettingsGroup>
     {switching&&<Publish scope={scope} title={toggle} onClose={()=>setSwitching(false)}
       draft={{...scope.policy,network_options:Object.values(nextOptions).some(Boolean)?nextOptions:undefined}}
       description={dynamic?'所有节点将使用表中的预留地址。':'EasyTier 在 '+scope.network.cidr+' 内协商地址，虚拟 IPv4 可能改变。'}>
@@ -82,49 +129,6 @@ function AllocationSection({scope}:{scope:Scope}){
           '网络范围作为协商起始网段。原固定地址和分配范围将保留，供恢复时使用。依赖固定地址的 VPN、出口列表和端口转发需先解除。'}</p>
       </section>
     </Publish>}
-    <div className="pool-usage" data-full={!usage.remaining}>
-      <div className="split-line">
-        <strong>{dynamic?'恢复时使用的预留池':pool.automatic?'地址池':'保留的地址池'}　{pool.start} – {pool.end}</strong>
-        <span className="subtle">池内已用 {usage.used} / {usage.total} · 剩余 {usage.remaining}</span>
-      </div>
-      <Progress aria-label="地址池占用" value={usage.used} max={usage.total}/>
-      {pool.automatic && <div className="split-line">
-        {usage.next?<span>下一可分配地址　<strong className="mono">{usage.next}</strong></span>
-          :<span className="notice">地址池已满，请调整范围或手动指定可用地址。</span>}
-      </div>}
-    </div>
-    {!!scope.policy.vpn_networks?.length && <section className="mb-4">
-      <div className="help-caption"><h3>独立 VPN 地址池</h3>
-        <HelpTip label="独立 VPN 地址池">在 VPN 页面管理，设备地址不占用主网地址池。</HelpTip>
-      </div>
-      <dl>{scope.policy.vpn_networks.map(v=>{
-        const usage=vpnUsage(v)
-        return <div key={v.id}><dt className="wrap-anywhere">{v.name}</dt>
-          <dd className="mono">{v.cidr} · 已用 {usage.used} / {usage.total}</dd></div>
-      })}</dl>
-    </section>}
-    <div className="heading wrap">
-      <h3>地址占用 <small>{needle?filtered.length+' / '+assignments.length:assignments.length} 个{occupied.size>usage.used && !needle?' · 池外 '+(occupied.size-usage.used)+' 个':''}</small></h3>
-      {!!assignments.length && <InputGroup className="resource-search">
-        <InputGroupAddon align="inline-start"><Search aria-hidden/></InputGroupAddon>
-        <InputGroupInput aria-label="搜索地址占用" placeholder="搜索名称或虚拟 IP" value={search} onChange={e=>setSearch(e.target.value)}/>
-        {search && <InputGroupAddon align="inline-end"><InputGroupButton size="icon-sm" aria-label="清除搜索" onClick={()=>setSearch('')}><X/></InputGroupButton></InputGroupAddon>}
-      </InputGroup>}
-    </div>
-    {filtered.length ? <div className="table-wrap">
-      <Table aria-label="地址占用">
-        <TableHeader><TableRow><TableHead>{dynamic?'预留 IPv4':'虚拟 IP'}</TableHead><TableHead>使用者</TableHead><TableHead>{dynamic?'实际 IPv4':'类型 / 网关'}</TableHead><TableHead>地址位置</TableHead></TableRow></TableHeader>
-        <TableBody>{filtered.map(a=>{
-          const inPool = ipNumber(a.ip)>=ipNumber(pool.start)&&ipNumber(a.ip)<=ipNumber(pool.end)
-          return <TableRow key={a.ip}>
-            <TableCell data-kind="title" data-label={dynamic?'预留 IPv4':'虚拟 IP'}><strong className="mono">{a.ip}</strong></TableCell>
-            <TableCell data-label="使用者">{a.name}</TableCell>
-            <TableCell data-label={dynamic?'实际 IPv4':'类型 / 网关'} className={'whitespace-normal wrap-anywhere'+(dynamic?' mono':'')}>{a.kind}</TableCell>
-            <TableCell data-label="地址位置"><span className={'pill '+(inPool?'green':'orange')}>{inPool?'池内':'池外'}</span></TableCell>
-          </TableRow>
-        })}</TableBody>
-      </Table>
-    </div> : <p className="hint" role="status">{search.trim()?'没有匹配的地址记录。':'还没有已分配的地址。'}</p>}
     {edit&&<Publish scope={scope} title="编辑地址池" fast
       description={(followRange?'跟随网络地址范围自动分配':edit.automatic?'自动分配':'仅手动分配，保留地址池')+' · '+edit.start+' 至 '+edit.end+'。现有节点地址不变。'}
       draft={{...scope.policy,ipv4_pool:followRange?undefined:edit}} onClose={()=>setEdit(undefined)}
@@ -149,7 +153,7 @@ function AllocationSection({scope}:{scope:Scope}){
         {proposed.next?'调整后剩余 '+proposed.remaining+' 个地址，下一可分配地址为 '+proposed.next+'。':'所选范围已满，新节点无法自动分配地址。'}
       </p>}
     </Publish>}
-  </section>
+  </>
 }
 
 function NetworkReviewSheet({network,config,draft,changes,newRange,mtuChanged,unavailable,onClose,onPublished}:{
@@ -313,62 +317,44 @@ function NetworkGeneral({scope, configure}: {scope:Scope; configure:(id?:string)
     </AlertDescription></Alert>}
 
     <form id={formId} className="network-editor" noValidate autoComplete="off" onSubmit={submit} onKeyDownCapture={preventRepeat}>
-      <section className="network-editor-section">
-        <h3>基础信息</h3>
-        <div className="network-basic-grid">
-          <Field data-invalid={checked && !!invalidName}>
-            <FieldLabel><span>网络名称</span>
-              <Input name="name" value={name} maxLength={48} required spellCheck={false} disabled={locked}
-                aria-invalid={checked && !!invalidName}
-                aria-describedby={checked && invalidName ? id+'-name-error' : undefined}
-                onChange={e=>patch({name:e.target.value})}/>
-            </FieldLabel>
-            {checked && <FieldError id={id+'-name-error'}>{invalidName}</FieldError>}
-          </Field>
-          <Field data-invalid={checked && !!invalidRange}>
-            <HelpLabel htmlFor={id+'-cidr'} label="IPv4 地址范围" descriptionId={id+'-range'}
-              help="使用前缀为 /16 至 /30 的私有网段。调整范围时须保留已分配地址，不能与独立 VPN 地址池重叠。"/>
-            <Input id={id+'-cidr'} name="cidr" value={cidr} required spellCheck={false} disabled={locked}
-                aria-invalid={checked && !!invalidRange}
-                aria-describedby={id+'-range'+(checked && invalidRange ? ' '+id+'-range-error' : '')}
-                onChange={e=>patch({cidr:e.target.value})}/>
-            {checked && <FieldError id={id+'-range-error'}>{invalidRange}</FieldError>}
-          </Field>
-          <Field data-invalid={checked && invalidMtu}>
-            <HelpLabel htmlFor={id+'-mtu-input'} label="默认 MTU（字节）" descriptionId={id+'-mtu'}
-              help={'范围 '+mtuLimits.min+' 至 '+mtuLimits.max+' 字节。新节点和继承默认值的节点使用此设置。'}/>
-            <Input id={id+'-mtu-input'} name="mtu" value={mtuText} {...mtuLimits} required disabled={locked}
-                aria-invalid={checked && invalidMtu}
-                aria-describedby={id+'-mtu'+(mtuOverrides.length?' '+id+'-overrides':'')+(checked && invalidMtu ? ' '+id+'-mtu-error' : '')}
-                onChange={e=>patch({mtu:e.target.value})}/>
-            {!!mtuOverrides.length && <FieldDescription id={id+'-overrides'}>
-              <span className="override-inline">
-                独立配置：
-                {mtuOverrides.map(n=><Button key={n.id} type="button" variant="link" onClick={()=>configure(n.id)}>{n.name}（{n.mtu_override}）</Button>)}
-              </span>
-            </FieldDescription>}
-            {checked && <FieldError id={id+'-mtu-error'}>{invalidMtu && mtuError}</FieldError>}
-          </Field>
-        </div>
-      </section>
-
-      {(dirty || !!edit) && <div className="floating-bar" role="status">
-        <span className="floating-bar-status">
-          <Circle aria-hidden className={'dot '+(dirty?'blue':'muted')}/>
-          <span className="min-w-0">
-            {dirty
-              ? <>有 <strong>{changes.length}</strong> 项未发布修改：{changes.slice(0,2).join('；')}{changes.length>2?' 等':''}</>
-              : '未检测到有效变更'}
-          </span>
-        </span>
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <Button type="button" variant="ghost" onClick={resetDraft}><RotateCcw/>放弃更改</Button>
-          <Button type="submit" disabled={!canReview}>{dirty ? '预览变更（'+changes.length+'）' : '预览变更'}</Button>
-        </div>
-      </div>}
+      <SettingsGroup title="基础信息">
+        <Field className="settings-row" data-invalid={checked && !!invalidName}>
+          <FieldLabel htmlFor={id+'-name'}>网络名称</FieldLabel>
+          <Input id={id+'-name'} name="name" value={name} maxLength={48} required spellCheck={false} disabled={locked}
+            aria-invalid={checked && !!invalidName}
+            aria-describedby={checked && invalidName ? id+'-name-error' : undefined}
+            onChange={e=>patch({name:e.target.value})}/>
+          {checked && <FieldError id={id+'-name-error'}>{invalidName}</FieldError>}
+        </Field>
+        <Field className="settings-row" data-invalid={checked && !!invalidRange}>
+          <HelpLabel htmlFor={id+'-cidr'} label="IPv4 地址范围" descriptionId={id+'-range'}
+            help="使用前缀为 /16 至 /30 的私有网段。调整范围时须保留已分配地址，不能与独立 VPN 地址池重叠。"/>
+          <Input id={id+'-cidr'} name="cidr" value={cidr} required spellCheck={false} disabled={locked}
+            aria-invalid={checked && !!invalidRange}
+            aria-describedby={id+'-range'+(checked && invalidRange ? ' '+id+'-range-error' : '')}
+            onChange={e=>patch({cidr:e.target.value})}/>
+          {checked && <FieldError id={id+'-range-error'}>{invalidRange}</FieldError>}
+        </Field>
+        <Field className="settings-row" data-invalid={checked && invalidMtu}>
+          <HelpLabel htmlFor={id+'-mtu-input'} label="默认 MTU（字节）" descriptionId={id+'-mtu'}
+            help={'范围 '+mtuLimits.min+' 至 '+mtuLimits.max+' 字节。新节点和继承默认值的节点使用此设置。'}/>
+          <Input id={id+'-mtu-input'} name="mtu" value={mtuText} {...mtuLimits} required disabled={locked}
+            aria-invalid={checked && invalidMtu}
+            aria-describedby={id+'-mtu'+(mtuOverrides.length?' '+id+'-overrides':'')+(checked && invalidMtu ? ' '+id+'-mtu-error' : '')}
+            onChange={e=>patch({mtu:e.target.value})}/>
+          {!!mtuOverrides.length && <FieldDescription id={id+'-overrides'}>
+            <span className="override-inline">
+              独立配置：
+              {mtuOverrides.map(n=><Button key={n.id} type="button" variant="link" onClick={()=>configure(n.id)}>{n.name}（{n.mtu_override}）</Button>)}
+            </span>
+          </FieldDescription>}
+          {checked && <FieldError id={id+'-mtu-error'}>{invalidMtu && mtuError}</FieldError>}
+        </Field>
+      </SettingsGroup>
     </form>
-
     <AllocationSection scope={scope}/>
+    <SettingsChanges formId={formId} changes={changes} canReview={canReview} reset={resetDraft}
+      error={checked && (invalidName || invalidRange || invalidMtu) ? '请先修正基础信息中的错误项' : undefined}/>
 
     {reviewing && <NetworkReviewSheet network={network} config={config} draft={policy} changes={changes}
       newRange={newRange} mtuChanged={mtuChanged} unavailable={unavailable}
@@ -447,60 +433,44 @@ function NetworkMesh({scope, coordinator, configure, openSection}: {
     </AlertDescription></Alert>}
 
     <form id={formId} className="network-editor" noValidate autoComplete="off" onSubmit={submit} onKeyDownCapture={preventRepeat}>
-      <section className="network-editor-section">
-        <div className="help-caption"><h3>默认连接策略</h3>
-          <HelpTip label="默认连接策略">仅影响继承默认值的节点。Magic DNS 在「DNS 管理」中设置。</HelpTip>
-        </div>
+      <SettingsGroup title="默认连接策略" help="仅影响继承默认值的节点。Magic DNS 在「DNS 管理」中设置。">
         <ConfigFlags defaults={policy.defaults} values={inputs} member={false} items={meshOptions}
           disabled={locked} change={next=>patch({flags:next})} overrides={coreOverrides} onConfigureNode={configure}/>
-        {coordinator && coordination && <div className="network-runtime-strip">
-          <span className="hint">
-            Gateway · 仅限正式节点 · {coordinator.relay_data?'允许中继业务流量':'仅转发信令'}
-            {coordination.label && <span className={coordination.failed?'notice':undefined}> · {scope.statsPending?'正在读取…':coordination.label}</span>}
-            {!!coordination.disabled && <> · {coordination.disabled} 台未开启打洞</>}
-          </span>
+        {coordinator && coordination && <div className="settings-row">
+          <span>Gateway</span>
+          <div>
+            <div className="split-line">
+              <span>{coordinator.relay_data?'允许中继业务流量':'仅转发信令'}</span>
+              <span className={coordination.failed?'notice':'subtle'}>{scope.statsPending?'正在读取…':coordination.label}</span>
+            </div>
+            <p className="hint">仅限正式节点{!!coordination.disabled && <> · {coordination.disabled} 台未开启打洞</>}</p>
+          </div>
         </div>}
         {!coordinator && !rows.length && !policy.network_options?.derp?.enabled && <p className="notice mt-3" role="status">
           尚未配置组网入口。请在「系统 → Gateway」启用 Gateway，或在高级设置中添加手动对端。
         </p>}
-      </section>
+      </SettingsGroup>
 
-      {plan && <section className="network-editor-section">
-        <h3>监听与对端</h3>
-        <div className="config-fields">
-          <Field className="network-port-field" data-invalid={listenError}>
-            <HelpLabel htmlFor={id+'-port'} label="组网监听端口" descriptionId={id+'-protocols'}
-              help="同时监听 TCP 和 UDP。单独设置监听地址的节点不使用此端口。"/>
-            <Input id={id+'-port'} name="listen" type="number" min={1} max={65535} step={1} required value={listenText}
-                disabled={locked} onChange={e=>patch({listen:e.target.value})}
-                aria-invalid={listenError} aria-describedby={id+'-protocols'+(policy.defaults.advanced?.listener_urls!==undefined?' '+id+'-listen':'')+(listenError?' '+id+'-listen-error':'')}/>
-            {policy.defaults.advanced?.listener_urls!==undefined && <FieldDescription id={id+'-listen'}>
-              已自定义监听地址。恢复默认监听后才会使用此端口。
-            </FieldDescription>}
-            <FieldError id={id+'-listen-error'}>{listenError && '端口须为 1 至 65535 的整数。'}</FieldError>
-          </Field>
-          <PeerSettings focus={scope.focus} secure={policy.network_options?.secure_mode} nodes={network.nodes} rows={rows}
-            error={plan.error} busy={locked} change={next=>patch({peers:next})}/>
-        </div>
-      </section>}
-
-      {(dirty || !!edit) && <div className="floating-bar" role="status">
-        <span className="floating-bar-status">
-          <Circle aria-hidden className={'dot '+(plan?.error || listenError ? 'red' : dirty ? 'blue' : 'muted')}/>
-          <span className="min-w-0">
-            {plan?.error || listenError ? '请先修正上方错误项'
-              : dirty ? <>有 <strong>{changes.length}</strong> 项未发布修改：{changes.slice(0,2).join('；')}{changes.length>2?' 等':''}</>
-              : '未检测到有效变更'}
-          </span>
-        </span>
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <Button type="button" variant="ghost" onClick={resetDraft}><RotateCcw/>放弃更改</Button>
-          <Button type="submit" disabled={!canReview}>{dirty ? '预览变更（'+changes.length+'）' : '预览变更'}</Button>
-        </div>
-      </div>}
+      {plan && <SettingsGroup title="监听与对端">
+        <Field className="settings-row" data-invalid={listenError}>
+          <HelpLabel htmlFor={id+'-port'} label="组网监听端口" descriptionId={id+'-protocols'}
+            help="同时监听 TCP 和 UDP。单独设置监听地址的节点不使用此端口。"/>
+          <Input id={id+'-port'} name="listen" type="number" min={1} max={65535} step={1} required value={listenText}
+            disabled={locked} onChange={e=>patch({listen:e.target.value})}
+            aria-invalid={listenError} aria-describedby={id+'-protocols'+(policy.defaults.advanced?.listener_urls!==undefined?' '+id+'-listen':'')+(listenError?' '+id+'-listen-error':'')}/>
+          {policy.defaults.advanced?.listener_urls!==undefined && <FieldDescription id={id+'-listen'}>
+            已自定义监听地址。恢复默认监听后才会使用此端口。
+          </FieldDescription>}
+          <FieldError id={id+'-listen-error'}>{listenError && '端口须为 1 至 65535 的整数。'}</FieldError>
+        </Field>
+        <PeerSettings focus={scope.focus} secure={policy.network_options?.secure_mode} nodes={network.nodes} rows={rows}
+          error={plan.error} busy={locked} change={next=>patch({peers:next})}/>
+      </SettingsGroup>}
     </form>
 
-    <DerpPage scope={scope} embedded openSecurity={openSection ? ()=>openSection('security') : undefined}/>
+    <DerpPage scope={scope} openSecurity={openSection ? ()=>openSection('security') : undefined}/>
+    <SettingsChanges formId={formId} changes={changes} canReview={canReview} reset={resetDraft}
+      error={edit && (plan?.error || listenError) ? '请先修正监听与对端中的错误项' : undefined}/>
 
     {reviewing && <NetworkReviewSheet network={network} draft={draft} changes={changes}
       unavailable={unavailable} onClose={()=>setReviewing(false)}
@@ -517,6 +487,7 @@ function NetworkEngine({scope, configure}: {scope:Scope; configure:(id?:string)=
   const formId = id+'-form'
   const [edit, setEdit] = useState<{baseRevision:number; flags:Flags} | null>(null)
   const [reviewing, setReviewing] = useState(false)
+  const [query, setQuery] = useState('')
 
   const stale = !!edit && edit.baseRevision !== network.revision
   const locked = stale || !!unavailable
@@ -529,6 +500,7 @@ function NetworkEngine({scope, configure}: {scope:Scope; configure:(id?:string)=
   const draft = policyDraft(policy, undefined, values, port)
   const changes = advancedChanges(savedFlags, values, policy.defaults, false, port, port)
   const dirty = changes.length > 0
+  const firstError = advancedOptions.find(option=>errors[option.id])
   const canReview = !locked && dirty && !Object.keys(errors).length
 
   const advOverrides = useMemo(()=>{
@@ -544,9 +516,19 @@ function NetworkEngine({scope, configure}: {scope:Scope; configure:(id?:string)=
   const customNodes = network.nodes.filter(n=>infoMap.get(n.id)?.custom.length)
 
   const resetDraft = () => setEdit(null)
+  function showError(key:string) {
+    setQuery(key)
+    requestAnimationFrame(()=>{
+      const form = document.getElementById(formId)
+      const field = form instanceof HTMLFormElement && form.elements.namedItem(key)
+      if (field instanceof HTMLElement) field.focus()
+    })
+  }
 
   return <>
-    <Header title="引擎默认" count={advancedOptions.length} help="未自定义的参数沿用 EasyTier 客户端默认值。节点独立配置优先。"/>
+    <Header title="引擎默认" count={advancedOptions.length} help="未自定义的参数沿用 EasyTier 客户端默认值。节点独立配置优先。">
+      <SettingsSearch label="搜索引擎参数" placeholder="搜索参数或分组" value={query} onChange={setQuery}/>
+    </Header>
 
     {stale && <Alert variant="destructive" className="mb-4"><CircleAlert/><AlertDescription>
       网络配置已更新至 v{network.revision}，当前未保存的修改基于旧版本。
@@ -555,36 +537,14 @@ function NetworkEngine({scope, configure}: {scope:Scope; configure:(id?:string)=
 
     <form id={formId} className="network-editor" noValidate autoComplete="off"
       onSubmit={e=>{e.preventDefault(); if (canReview) setReviewing(true)}} onKeyDownCapture={preventRepeat}>
-      <section className="network-editor-section">
-        <AdvancedSettings defaults={policy.defaults} values={inputs} member={false}
-          errors={errors} port={port} disabled={locked}
-          change={next=>setEdit({baseRevision: edit?.baseRevision ?? network.revision, flags: next})}
-          overrideNodes={advOverrides} onConfigureNode={configure}/>
-      </section>
-
-      {(dirty || !!edit) && <div className="floating-bar" role="status">
-        <span className="floating-bar-status">
-          <Circle aria-hidden className={'dot '+(Object.keys(errors).length ? 'red' : dirty ? 'blue' : 'muted')}/>
-          <span className="min-w-0">
-            {Object.keys(errors).length ? '请先修正标红的配置项'
-              : dirty ? <>有 <strong>{changes.length}</strong> 项未发布修改：{changes.slice(0,2).join('；')}{changes.length>2?' 等':''}</>
-              : '未检测到有效变更'}
-          </span>
-        </span>
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <Button type="button" variant="ghost" onClick={resetDraft}><RotateCcw/>放弃更改</Button>
-          <Button type="submit" disabled={!canReview}>{dirty ? '预览变更（'+changes.length+'）' : '预览变更'}</Button>
-        </div>
-      </div>}
+      <AdvancedSettings defaults={policy.defaults} values={inputs} member={false} query={query}
+        errors={errors} port={port} disabled={locked}
+        change={next=>setEdit({baseRevision: edit?.baseRevision ?? network.revision, flags: next})}
+        overrideNodes={advOverrides} onConfigureNode={configure}/>
     </form>
 
-    <section className="network-defaults">
-      <div className="heading wrap">
-        <h3>节点独立配置汇总</h3>
-        <span className="subtle">{network.nodes.length
-          ? (network.nodes.length-customNodes.length)+' 台全部继承 · '+customNodes.length+' 台有独立配置'
-          : '新节点接入后默认继承以上配置'}</span>
-      </div>
+    <SettingsGroup title="节点独立配置汇总"
+      count={customNodes.length ? (network.nodes.length-customNodes.length)+' 台全部继承 · '+customNodes.length+' 台有独立配置' : undefined}>
       {customNodes.length ? <div className="table-wrap">
         <Table aria-label="节点独立配置">
           <TableHeader><TableRow>
@@ -603,7 +563,9 @@ function NetworkEngine({scope, configure}: {scope:Scope; configure:(id?:string)=
           })}</TableBody>
         </Table>
       </div> : <p className="hint">{network.nodes.length ? '当前所有节点均完全继承网络默认配置。' : '接入节点后，可在此集中查看各节点的覆盖项。'}</p>}
-    </section>
+    </SettingsGroup>
+    <SettingsChanges formId={formId} changes={changes} canReview={canReview} reset={resetDraft}
+      error={edit && firstError && <span>请先修正<Button type="button" variant="link" onClick={()=>showError(firstError.id)}>{firstError.name}</Button></span>}/>
 
     {reviewing && <NetworkReviewSheet network={network} draft={draft} changes={changes}
       unavailable={unavailable} onClose={()=>setReviewing(false)}
