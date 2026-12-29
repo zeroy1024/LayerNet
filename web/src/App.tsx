@@ -367,7 +367,7 @@ function Workspace() {
               open={n => configure(network.id,n.id)} />}
             <Suspense fallback={<p className="loading-line" role="status"><Spinner aria-hidden/>正在读取{page.title}…</p>}>
               {network && view==='overview' && <NetworkOverview key={network.id} network={network}
-                go={go} openPath={openPath} showDetail={showDetail} configure={id=>configure(network.id,id)} enroll={()=>setModal({kind:'enroll',network})}/>}
+                go={go} openPath={openPath} enroll={()=>setModal({kind:'enroll',network})}/>}
               {network && (view==='routes'||view==='services'||view==='firewall'||view==='vpn'||view==='network') &&
                 <PolicyPage key={network.id+view+(view==='routes'?pageKey(page):section)+(search.focus??'')} overviewError={overviewError} retryOverview={retryOverview} view={view} network={network} onSuccess={changed}
                   section={section} openSection={panel=>go(view,network.id,panel||undefined)} openPath={openPath} coordinator={coordinator} focus={search.focus} clearFocus={()=>go(view)} portal={search.portal} openPortal={openPortal} showDetail={showDetail}

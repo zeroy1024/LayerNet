@@ -1,5 +1,5 @@
 .overview-throughput, .overview-usage { min-width: 0; font-variant-numeric: tabular-nums; }
-.overview-throughput { display: flex; flex-direction: column; gap: var(--s3); }
+.overview-throughput { display: flex; flex-direction: column; gap: var(--s3); container-type: inline-size; }
 .throughput-head, .throughput-rates, .throughput-foot, .usage-head {
   display: flex; align-items: center; flex-wrap: wrap; gap: var(--s2) var(--s4);
 }
@@ -43,6 +43,11 @@
 .overview-trend { width: 100%; height: var(--s7); pointer-events: none; }
 .usage-table tr > :last-child svg { width: var(--icon-sm); height: var(--icon-sm); color: var(--muted); margin-left: auto; }
 @media (min-width: 961px) {
+  .overview-usage > [data-slot=scroll-area] {
+    max-height: var(--overview-list-height);
+  }
+  .overview-usage .usage-table thead { position: sticky; top: 0; z-index: 2; }
+  .overview-usage .usage-table button.row-label { height: auto; min-height: var(--s7); }
   .overview-usage .usage-table[data-slot=table] :is(th,td) {
     padding: var(--s2); text-align: right; font-size: var(--type-label);
   }
@@ -73,10 +78,12 @@
   .overview-usage .usage-table[data-slot=table] tbody tr > :last-child { display: none; }
   .overview-trend { max-width: 8rem; }
 }
-@media (max-width: 540px) {
-  .throughput-foot { align-items: baseline; }
+@container (max-width: 30rem) {
   .throughput-head { gap: var(--s1) var(--s2); }
   .throughput-rates { order: 1; width: 100%; }
+}
+@media (max-width: 540px) {
+  .throughput-foot { align-items: baseline; }
   .usage-head { gap: var(--s1); }
   .usage-head .select-group button { padding-inline: var(--s2); }
   .usage-head h2 small { display: none; }
