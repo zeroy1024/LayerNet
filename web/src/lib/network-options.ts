@@ -8,7 +8,6 @@ export type DerpEndpoint = {url:string;region?:string;enabled:boolean}
 export type Derp = {enabled:boolean;endpoints:DerpEndpoint[]}
 export type NetworkOptions = {
   dns?:Dns
-  secure_mode?:boolean
   credentials?:Record<string,Grant>
   peer_keys?:Record<string,string>
   derp?:Derp

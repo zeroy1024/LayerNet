@@ -17,7 +17,11 @@ use uuid::Uuid;
 
 #[test]
 fn advertised_endpoints_are_addresses_without_url_options_or_credentials() {
-    for good in ["10.0.0.1:22020", "controller:443", "coord.example.net:1234"] {
+    for good in [
+        "10.0.0.1:22020",
+        "controller:443",
+        "gateway.example.net:1234",
+    ] {
         assert!(valid_authority(good), "{good}");
     }
     for bad in [
@@ -79,7 +83,7 @@ fn member(owner: &str, name: &str) -> Desired {
         ..Default::default()
     })
     .unwrap();
-    let mut d = Desired {
+    Desired {
         network_id: owner.into(),
         node_id: id,
         instance_id: Uuid::new_v4(),
@@ -96,9 +100,7 @@ fn member(owner: &str, name: &str) -> Desired {
         addresses: Default::default(),
         vpn_key: None,
         identity_keys: [(format!("node/{id}"), mode.local_private_key.unwrap())].into(),
-    };
-    Arc::make_mut(&mut d.policy).network_options.secure_mode = Some(true);
-    d
+    }
 }
 
 #[tokio::test]
@@ -164,7 +166,10 @@ async fn fail_closed_on_invalid_or_ineligible_identity() {
         let policy = Arc::make_mut(&mut invalid.policy);
         match case {
             0 => invalid.identity_keys.clear(),
-            1 => policy.network_options.secure_mode = Some(false),
+            1 => invalid
+                .identity_keys
+                .values_mut()
+                .for_each(|key| key.clear()),
             2 => invalid.observing = true,
             _ => {
                 policy.network_options.credentials.insert(

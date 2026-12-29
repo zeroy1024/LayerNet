@@ -20,7 +20,7 @@ pub(super) fn render(
     text: &str,
     draft: &Blueprint,
     portal: &Portal,
-    network: Option<&VpnNetwork>,
+    network: &VpnNetwork,
     client: &VpnClient,
 ) -> ApiResult<String> {
     let endpoint = portal
@@ -58,25 +58,10 @@ pub(super) fn render(
     {
         return Err(invalid());
     }
-    let override_routes = profile_routes(draft, network, client);
-    let mut allowed = Vec::new();
     for cidr in routes.split(',').map(str::trim) {
         crate::validation::range(cidr).map_err(|_| invalid())?;
-        if override_routes.is_none() {
-            // Legacy clients inherit live routes only inside the published set.
-            if cidr != draft.cidr
-                && !draft
-                    .policy
-                    .routes
-                    .iter()
-                    .any(|r| r.enabled && r.advertised() == cidr)
-            {
-                return Err(invalid());
-            }
-            allowed.push(cidr);
-        }
     }
-    let routes = override_routes.unwrap_or_else(|| allowed.join(", "));
+    let routes = profile_routes(draft, network, client);
     Ok(format!(
         "[Interface]\nPrivateKey = {private}\nAddress = {address}\n\n[Peer]\nPublicKey = {public}\nAllowedIPs = {routes}\nEndpoint = {endpoint}\nPersistentKeepalive = 25\n"
     ))
@@ -100,26 +85,33 @@ mod tests {
             endpoint: Some("vpn.example.org:1234".into()),
             ..Default::default()
         };
+        let network = VpnNetwork {
+            cidr: "10.2.0.0/24".into(),
+            ..Default::default()
+        };
         let mut client = VpnClient {
-            ip: "10.1.0.2".into(),
+            ip: "10.2.0.2".into(),
             ..Default::default()
         };
         let private = STANDARD.encode([1; 32]);
         let public = STANDARD.encode([2; 32]);
         let text = format!(
-            "[Interface]\nPrivateKey = {private}\nAddress = 10.1.0.2/32\n\n[Peer]\nPublicKey = {public}\nAllowedIPs = 10.1.0.0/24\nEndpoint = 0.0.0.0:51820 # replace wildcard with the public address\nPersistentKeepalive = 25\n"
+            "[Interface]\nPrivateKey = {private}\nAddress = 10.2.0.2/32\n\n[Peer]\nPublicKey = {public}\nAllowedIPs = 10.1.0.0/24\nEndpoint = 0.0.0.0:51820 # replace wildcard with the public address\nPersistentKeepalive = 25\n"
         );
-        let export = |input: &str| render(input, &draft, &portal, None, &client);
+        let export = |input: &str| render(input, &draft, &portal, &network, &client);
         let result = export(&text.replace('\n', "\r\n")).unwrap();
         assert!(result.contains("Endpoint = vpn.example.org:1234\n"));
         assert!(!result.contains('#'));
+        assert!(result.contains("AllowedIPs = 10.1.0.0/24, 10.2.0.0/24"));
+        let injected = export(&text.replace("10.1.0.0/24", "10.3.0.0/24")).unwrap();
+        assert_eq!(injected, result);
         for bad in [
             text.replace("[Peer]", "PostUp = invalid\n[Peer]"),
             text.replace("[Interface]", "[Interface]\n[Interface]"),
-            text.replace("Address = ", "Address = 10.1.0.2/32\nAddress = "),
+            text.replace("Address = ", "Address = 10.2.0.2/32\nAddress = "),
             text.replace(&private, "invalid"),
-            text.replace("10.1.0.2", "10.1.0.3"),
-            text.replace("10.1.0.0/24", "10.2.0.0/24"),
+            text.replace("10.2.0.2", "10.1.0.3"),
+            text.replace("10.1.0.0/24", "bad-cidr"),
             text.replace("51820", "51821"),
             text.replace("PersistentKeepalive = 25", ""),
             format!("{text}[Peer]\n"),
@@ -127,7 +119,7 @@ mod tests {
             assert!(export(&bad).is_err());
         }
         client.allowed_ips.push("10.1.0.1/32".into());
-        let scoped = render(&text, &draft, &portal, None, &client).unwrap();
+        let scoped = render(&text, &draft, &portal, &network, &client).unwrap();
         assert!(scoped.contains("AllowedIPs = 10.1.0.1/32\n"));
     }
 }

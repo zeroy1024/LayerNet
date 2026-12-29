@@ -169,7 +169,7 @@ async function run() {
     await dialogue.waitFor({state: 'hidden'})
     await row.getByText('10.245.67.1', {exact: true}).waitFor()
     if(bindings) {
-      assert.equal(initial.mode,'managed')
+      assert.ok(!('mode' in initial))
       await go('服务')
       await serviceBindings(page,dialogue)
       assert.ok(!pageError,'网页抛出异常')

@@ -71,16 +71,16 @@ export function matchEndpoint(item:DerpEndpoint,query:string) {
 }
 
 export function derpDraft(policy:Policy,derp:Derp):Policy {
-  const options={...policy.network_options,secure_mode:true}
+  const options={...policy.network_options}
   if (!derp.enabled && !derp.endpoints.length) delete options.derp
   else options.derp=derp
-  return {...policy,network_options:options}
+  return {...policy,network_options:Object.keys(options).length?options:undefined}
 }
 
 export function derpReports(nodes:NetworkNode[],policy:Policy,stats?:Telemetry) {
   const reports=new Map(stats?.nodes.filter(row=>row.online).map(row=>[row.id,row.stats]))
-  const {credentials,derp,secure_mode}=policy.network_options??{}
-  const active=!!(derp?.enabled && secure_mode && derp.endpoints.some(e=>e.enabled))
+  const {credentials,derp}=policy.network_options??{}
+  const active=!!(derp?.enabled && derp.endpoints.some(e=>e.enabled))
   return nodes.map(node=>{
     const credential=!!credentials?.[node.id]
     const included=active && !credential && !node.observing && !node.revoked

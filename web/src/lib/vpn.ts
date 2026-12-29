@@ -7,16 +7,16 @@ export const vpnNetworkLimit=128
 export const vpnDeviceLimit=512
 export const vpnNetworkLabel=(group:VpnNetwork)=>group.name+' · '+group.cidr
 
-export type Binding = {client:VpnClient; portal:Portal; network?:VpnNetwork}
+export type Binding = {client:VpnClient; portal:Portal; network:VpnNetwork}
 
 // A client occupies a single portal, even when its network has many.
 // Keep disabled clients for inventory and explicit address references.
 export function vpnBindings(policy:Policy) {
   const portals=new Map(policy.vpn.map(p=>[p.id,p]))
-  const result:Binding[]=policy.vpn.flatMap(portal=>portal.clients.map(client=>({portal,client})))
+  const result:Binding[]=[]
   for (const network of policy.vpn_networks??[]) {
     for (const client of network.clients) {
-      const portal=client.portal_id && portals.get(client.portal_id)
+      const portal=portals.get(client.portal_id)
       if (portal && network.portal_ids.includes(portal.id)) result.push({client,portal,network})
     }
   }
@@ -24,7 +24,7 @@ export function vpnBindings(policy:Policy) {
 }
 
 export function activeBinding({client,portal,network}:Binding) {
-  return client.enabled && portal.enabled && (network?.enabled??true)
+  return client.enabled && portal.enabled && network.enabled
 }
 
 // The previous gateway can still report a live session after a switch.
@@ -33,8 +33,8 @@ export function vpnStates({network,policy,stats}:{network:Network;policy:Policy;
   const nodes=new Map(network.nodes.map(n=>[n.id,n]))
   const reports=new Map(stats?.nodes.filter(n=>n.online).map(n=>[n.id,n.stats?.vpn]))
   const portals=new Map(policy.vpn.map(p=>[p.id,p]))
-  return (entry:VpnNetwork|Portal,client:VpnClient)=>{
-    const portal='portal_ids' in entry ? portals.get(client.portal_id??'') : entry
+  return (entry:VpnNetwork,client:VpnClient)=>{
+    const portal=portals.get(client.portal_id)
     // A disabled binding expects no report. A missing report on an active
     // binding is unknown and must not be counted as offline.
     if (!entry.enabled || !client.enabled || !portal?.enabled) return null

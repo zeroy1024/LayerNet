@@ -117,7 +117,7 @@ def address_pool_checks(api):
 
     check("client_dhcp" not in net, "网络不应返回已移除的动态地址开关")
     for value in (True, False):
-        rejected = dict(policy, network_options=dict(policy["network_options"], client_dhcp=value))
+        rejected = dict(policy, network_options=dict(client_dhcp=value))
         for suffix, method in (("/preview", "POST"), ("/policy", "PUT")):
             api(base + suffix, method, {"revision": net["revision"], "policy": rejected}, 422)
     check(current()["revision"] == net["revision"], "无效分配策略不应改变网络版本")
@@ -134,65 +134,37 @@ def address_pool_checks(api):
     gateway = add("Gateway", "10.81.40.3")
     check(gateway["ip"] == "10.81.40.3", "关闭自动分配后应支持池外的静态地址")
 
-    reserved = "10.81.40.101"
     pool["automatic"] = True
-    policy["vpn"] = [dict(id=str(uuid.uuid4()), name="Test-VPN", enabled=True,
-                          node_id=gateway["id"], listen_port=51824,
-                          clients=[dict(id=str(uuid.uuid4()), name="Test-Phone", enabled=True, ip=reserved)])]
+    portal_id = str(uuid.uuid4())
+    policy["vpn"] = [dict(id=portal_id, name="Test-VPN", enabled=True,
+                          node_id=gateway["id"], listen_port=51824)]
+    policy["vpn_networks"] = [dict(id=str(uuid.uuid4()), name="Mobile", enabled=True,
+        cidr="10.81.41.0/24", portal_ids=[portal_id], clients=[dict(id=str(uuid.uuid4()),
+        name="Test-Phone", enabled=True, portal_id=portal_id, ip="10.81.41.101")])]
     save()
     check(api(base + "/policy")["ipv4_pool"] == pool, "自定义地址池未保存")
-    add("Conflict", reserved, 422)
+    add("Explicit", "10.81.40.101")
+    add("Conflict", "10.81.40.101", 422)
     check(add("First")["ip"] == pool["start"], "自动分配未从地址池起点开始")
-    check(add("Last")["ip"] == pool["end"], "自动分配未跳过 VPN 占用的地址")
+    check(add("Last")["ip"] == pool["end"], "自动分配未跳过已占用的节点地址")
     full = current()
     add("Exhausted", status=409)
-    check(current() == full and len(full["nodes"]) == 3, "地址池耗尽后错误分配了节点")
-    print("✓ 地址池边界及耗尽、禁用自动分配、手工静态地址、避开 VPN 地址")
+    check(current() == full and len(full["nodes"]) == 4, "地址池耗尽后错误分配了节点")
+    print("✓ 地址池边界及耗尽、禁用自动分配、手工静态地址、VPN 独立地址池")
 
 
-def restore_legacy_backup(api, env, secret, saved, original):
-    # Work on a separate, closed SQLite file, leaving the genuine snapshot intact.
-    saved_bytes = saved.read_bytes()
+def reject_obsolete_backup(api, saved, original):
+    # A previous configuration must not be silently converted on restore.
     legacy = saved.with_name(str(uuid.uuid4()) + ".backup")
     with legacy.open("xb") as output:
-        output.write(saved_bytes)
+        output.write(saved.read_bytes())
     with closing(sqlite3.connect(legacy)) as db:
-        changed = db.execute("""UPDATE networks SET policy=json_remove(policy, '$.network_options.secure_mode')
-            WHERE id=? AND json_extract(policy, '$.network_options.secure_mode')=1""", (original["id"],))
-        check(changed.rowcount == 1, "未构造旧版托管策略")
-        db.execute("""UPDATE revisions SET snapshot=json_remove(snapshot, '$.policy.network_options.secure_mode')
-            WHERE network_id=?""", (original["id"],))
-        # Include a real pre-epoch minute. Upgrade must preserve the reading
-        # without treating it as part of a newly connected client's counters.
-        db.execute("ALTER TABLE samples DROP COLUMN counter_epoch")
-        db.execute("DROP TABLE backup_policy")
-        db.execute("DROP TABLE gateway_settings")
-        db.execute("DROP TABLE control_samples")
-        db.execute("DROP TABLE control_incidents")
-        db.execute("DELETE FROM _sqlx_migrations WHERE version>=9")
-        db.execute("INSERT INTO samples(node_id,minute,rx,tx) VALUES(?,?,10,20)",
-                   (original["nodes"][0]["id"], int(time.time() // 60)))
+        db.execute("""UPDATE networks SET policy=json_set(policy, '$.network_options.secure_mode', json('true'))""")
         db.commit()
-    legacy_bytes = legacy.read_bytes()
-    item = api("/backups/" + legacy.stem + "/restore", "POST")["id"]
-    restored = legacy.with_name(item + ".restored")
-    check(restored.read_bytes() == legacy_bytes, "恢复预检提前改写了旧版策略")
-    with server(dict(env, LAYERNET_DB=str(restored))) as upgraded:
-        upgraded.login(secret)
-        net, = upgraded("/networks")["networks"]
-        check(net["id"] == original["id"] and net["revision"] == original["revision"] + 1,
-              "旧版托管恢复副本未生成升级版本")
-        check(upgraded("/networks/" + net["id"] + "/policy")["network_options"]["secure_mode"] is True,
-              "旧版托管恢复副本启动后未升级策略")
-        sample, = upgraded("/networks/" + net["id"] + "/samples")["samples"]
-        check(sample["counter_epoch"] is None and (sample["rx"], sample["tx"]) == (10, 20),
-              "旧流量样本在迁移中丢失或被错误归入新计数周期")
-        check({n["id"]: n["revision"] for n in net["nodes"]} ==
-              {n["id"]: n["revision"] + 1 for n in original["nodes"]}, "旧版节点升级版本不匹配")
-    check(saved.read_bytes() == saved_bytes and legacy.read_bytes() == legacy_bytes,
-          "恢复或启动副本改写了原始备份")
-    check(api("/networks")["networks"] == [original], "恢复或升级副本修改了运行库")
-    print("✓ 旧版托管快照只读预检、独立副本启动升级、两份备份及运行库保持原样")
+    before = legacy.read_bytes()
+    api("/backups/" + legacy.stem + "/restore", "POST", status=422)
+    check(legacy.read_bytes() == before and api("/networks")["networks"] == [original],
+          "不支持的快照不应改写备份或运行库")
 
 
 def run(work):
@@ -235,7 +207,7 @@ def run(work):
         with closing(http.client.HTTPConnection("127.0.0.1", api.port, timeout=4)) as conn:
             conn.request("GET", "/api/v1/session", headers={"Host": "evil.example", "X-LayerNet": "1"})
             check(conn.getresponse().status == 403, "回环 HTTP 监听必须拒绝非本地 Host 头")
-        check(api("/session") == {"authenticated": False, "required": True, "mode": "managed"},
+        check(api("/session") == {"authenticated": False},
               "管理员会话初始状态错误")
         api("/networks", status=401)
         api("/gateway", status=401)
@@ -260,7 +232,12 @@ def run(work):
         check(settings == dict(revision=0, address="", enabled=False, relay_data=False), "Gateway 应默认关闭")
         api("/gateway", "PUT", dict(settings, enabled=True), 422)
         api("/gateway", "PUT", dict(settings, relay_data=True), 422)
-        api("/gateway", "PUT", dict(settings, address="tcp://example.com:443"), 200)
+        check(set(api("/networks")) == {"networks", "management_addr"}, "停用时不应返回 Gateway 或旧字段")
+        api("/gateway", "PUT", dict(settings, address="tcp://example.com:443", enabled=True), 200)
+        inventory = api("/networks")
+        check(set(inventory) == {"networks", "management_addr", "gateway"} and
+              inventory["gateway"] == dict(address="tcp://example.com:443", relay_data=False),
+              "Gateway 启用后的网络清单不符合接口约定")
         api("/gateway", "PUT", settings, 409)
         api("/gateway", "PUT", dict(settings, revision=1))
         check(api("/gateway")["effective_address"].startswith("127.0.0.1:"), "回环地址未恢复")
@@ -275,7 +252,7 @@ def run(work):
             else:
                 raise AssertionError("控制面未就绪")
         status = api("/status")
-        check(status["online"] == 0, "隔离库不应存在在线客户端")
+        check("mode" not in status and status["online"] == 0, "控制面状态字段或在线数错误")
         check(status["runtime"]["health"] == "healthy", "没有节点时应正常运行")
         check(api("/status/history")["points"] and api("/status/history?range=24h")["points"], "缺少控制面采样")
         api("/status/history?range=1m", status=422)
@@ -327,18 +304,17 @@ def run(work):
             return next(n for n in api("/networks")["networks"] if n["id"] == net["id"])
 
         mandatory = api(path + "/policy")
-        check(mandatory["network_options"]["secure_mode"] is True, "导入缺省应启用安全模式")
-        draft["policy"]["network_options"] = dict(secure_mode=True)
-        for option in [False, None]:
+        check("secure_mode" not in mandatory.get("network_options", {}), "策略不应公开安全开关")
+        for option in [True, False, None]:
             downgrade = copy.deepcopy(draft)
-            downgrade["policy"]["network_options"]["secure_mode"] = option
+            downgrade["policy"]["network_options"] = dict(secure_mode=option)
             api("/import/preview", "POST", downgrade, 422)
             api("/import", "POST", downgrade, 422)
             change = dict(revision=net["revision"],policy=downgrade["policy"])
             api(path+"/preview","POST",change,422)
             api(path+"/policy","PUT",change,422)
             api(path,"PATCH",dict(change,mtu=1380),422)
-        for setting in [dict(disable_encryption=True), dict(encryption_algorithm="xor")]:
+        for setting in [dict(disable_encryption=True), dict(disable_encryption=False), dict(encryption_algorithm="xor")]:
             change = copy.deepcopy(mandatory)
             change["overrides"].setdefault(nodes[0]["id"], {})["advanced"] = setting
             api(path+"/policy","PUT",dict(revision=net["revision"],policy=change),422)
@@ -389,7 +365,7 @@ def run(work):
             restored_api.login(secret)
             check(restored_api("/networks")["networks"][0]["nodes"] == original["nodes"], "副本未能独立启动")
         print("✓ 控制面备份、权限、独立恢复副本启动和原库不变")
-        restore_legacy_backup(api, env, secret, saved, original)
+        reject_obsolete_backup(api, saved, original)
         legacy = base / (str(uuid.uuid4()) + ".backup")
         with legacy.open("xb") as output:
             output.write(saved.read_bytes())
@@ -431,7 +407,7 @@ def run(work):
         check(current() == after, "被拒绝的恢复改动了节点")
         temp = api("/networks", "POST", {"name": "Temp", "cidr": "10.41.1.0/24"}, 201)
         temp_path = "/networks/" + temp["id"]
-        check(api(temp_path+"/policy")["network_options"]["secure_mode"], "新建网络未强制安全模式")
+        check("secure_mode" not in api(temp_path+"/policy").get("network_options", {}), "不应下发安全开关")
         api(temp_path + "/nodes/" + nodes[1]["id"] + "/rotate", "POST",
             {"revision": temp["revision"]}, 404)
         api(temp_path, "DELETE", {"revision": temp["revision"]}, 204)

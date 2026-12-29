@@ -101,10 +101,7 @@ pub fn validate_derp_identity(name: &str, secret: &str) -> Result<()> {
 }
 
 impl Derp {
-    pub(super) fn active_urls(&self, secure_mode: bool) -> Result<Vec<String>> {
-        if self.enabled && !secure_mode {
-            return Err("请先启用网络安全模式，再开启 DERP");
-        }
+    pub(super) fn active_urls(&self) -> Result<Vec<String>> {
         if self.endpoints.len() > 256 {
             return Err("每个网络最多配置 256 个 DERP 地址");
         }
@@ -135,13 +132,8 @@ impl Derp {
         Ok(active)
     }
 
-    pub(super) fn apply(
-        &self,
-        secure_mode: bool,
-        credential: bool,
-        config: &mut NetworkConfig,
-    ) -> Result<()> {
-        let urls = self.active_urls(secure_mode)?;
+    pub(super) fn apply(&self, credential: bool, config: &mut NetworkConfig) -> Result<()> {
+        let urls = self.active_urls()?;
         if !credential {
             for uri in urls {
                 // ET prefers structured peers whenever a public key was
@@ -265,53 +257,48 @@ mod tests {
     }
 
     #[test]
-    fn validates_inactive_entries_and_keeps_legacy_options_empty() {
-        let legacy: NetworkOptions = serde_json::from_str("{}").unwrap();
-        assert!(legacy.is_empty());
-        assert_eq!(serde_json::to_string(&legacy).unwrap(), "{}");
-        let validate = |derp: &Derp, secure_mode: bool| {
+    fn validates_inactive_entries_and_limits() {
+        let validate = |derp: &Derp| {
             NetworkOptions {
                 derp: Some(derp.clone()),
-                secure_mode: Some(secure_mode),
                 ..Default::default()
             }
             .validate(&[], &Default::default())
         };
         let mut derp = Derp::default();
-        assert!(validate(&derp, false).is_ok());
+        assert!(validate(&derp).is_ok());
         derp.enabled = true;
-        assert!(validate(&derp, true).is_err());
+        assert!(validate(&derp).is_err());
         derp.endpoints.push(DerpEndpoint {
             url: "derp://edge.test".into(),
             ..Default::default()
         });
-        assert!(validate(&derp, true).is_err());
+        assert!(validate(&derp).is_err());
         derp.endpoints[0].enabled = true;
-        assert!(validate(&derp, false).is_err());
-        assert!(validate(&derp, true).is_ok());
+        assert!(validate(&derp).is_ok());
         derp.endpoints.push(DerpEndpoint {
             url: "derp://EDGE.test:443/".into(),
             ..Default::default()
         });
-        assert!(validate(&derp, true).is_err());
+        assert!(validate(&derp).is_err());
         derp.enabled = false;
-        assert!(validate(&derp, true).is_err());
+        assert!(validate(&derp).is_err());
         derp.endpoints[1].url = "derp://other.test".into();
         for invalid in ["".into(), " ".into(), "a\nb".into(), "中".repeat(81)] {
             derp.endpoints[1].region = Some(invalid);
-            assert!(validate(&derp, true).is_err());
+            assert!(validate(&derp).is_err());
         }
         derp.endpoints[1].region = Some("中".repeat(80));
         derp.endpoints.extend((2..256).map(|i| DerpEndpoint {
             url: format!("derp://node-{i}.test"),
             ..Default::default()
         }));
-        assert!(validate(&derp, true).is_ok());
+        assert!(validate(&derp).is_ok());
         derp.endpoints.push(DerpEndpoint {
             url: "derp://last.test".into(),
             ..Default::default()
         });
-        assert!(validate(&derp, true).is_err());
+        assert!(validate(&derp).is_err());
     }
 
     #[test]

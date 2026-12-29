@@ -27,8 +27,7 @@ async fn storage_benchmark() {
         );
         c.prepare().await.unwrap();
         println!("backend={}", if pg { "PostgreSQL" } else { "SQLite" });
-        let mut policy = layernet_easytier::policy::Policy::default();
-        crate::plan::secure_defaults(&mut policy);
+        let policy = layernet_easytier::policy::Policy::default();
         for net in ["burst", "history"] {
             sqlx::query("INSERT INTO networks(id,name,cidr,mtu,network_secret,policy) VALUES($1,$1,'10.42.0.0/16',1380,$2,$3)")
                 .bind(net).bind(random_key()).bind(crate::plan::encode(&policy).unwrap()).execute(c.db.test_pool()).await.unwrap();

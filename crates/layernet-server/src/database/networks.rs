@@ -1,6 +1,6 @@
 //! Network configuration, persisted revisions and audit log.
 use super::{Database, DbResult, Dialect, Transaction};
-use crate::plan::{Blueprint, Member, parse_policy};
+use crate::plan::{Blueprint, Member};
 use layernet_easytier::policy::Policy;
 use sqlx::{Any, AnyConnection, Executor, Row};
 
@@ -45,7 +45,7 @@ pub(super) async fn blueprint(conn: &mut AnyConnection, net: &str) -> DbResult<(
             cidr,
             mtu,
             nodes,
-            policy: parse_policy(&policy)?,
+            policy: serde_json::from_str(&policy)?,
         },
     ))
 }
@@ -188,16 +188,6 @@ impl Transaction {
                 .fetch_one(&mut *self.inner)
                 .await?,
         )
-    }
-    pub async fn has_version(&mut self, net: &str, rev: i64) -> DbResult<bool> {
-        Ok(sqlx::query_scalar::<_, i64>(
-            "SELECT COUNT(*) FROM revisions WHERE network_id=$1 AND revision=$2",
-        )
-        .bind(net)
-        .bind(rev)
-        .fetch_one(&mut *self.inner)
-        .await?
-            != 0)
     }
     pub async fn event(
         &mut self,

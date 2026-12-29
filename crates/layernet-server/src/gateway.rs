@@ -4,7 +4,7 @@ use crate::{
     error::{ApiError, ApiResult},
     plan::STALE,
 };
-use layernet_easytier::coordinator::{Gateway, valid_authority};
+use layernet_easytier::gateway::{Gateway, valid_authority};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{net::SocketAddr, sync::Arc};

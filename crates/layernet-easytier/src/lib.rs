@@ -1,9 +1,9 @@
 //! EasyTier 2.7.2 reverse management RPC, encrypted management sessions with opt-in remote TCP.
 mod advanced;
 mod compile;
-pub mod coordinator;
 mod derp;
 mod firewall;
+pub mod gateway;
 mod gateway_connector;
 mod managed;
 mod management_rpc;
@@ -81,7 +81,7 @@ pub trait Handler: Send + Sync {
     }
     fn heartbeat_seen(&self) {}
     fn reconcile_observed(&self, _elapsed: Duration, _rebuild: bool, _failed: bool) {}
-    fn gateway(&self) -> Option<Arc<coordinator::Gateway>> {
+    fn gateway(&self) -> Option<Arc<gateway::Gateway>> {
         None
     }
 

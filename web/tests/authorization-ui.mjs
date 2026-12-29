@@ -13,7 +13,7 @@ export async function authorizationChecks(context,origin,network,step) {
   const base='/api/v1/networks/'+net.id
   const member=base+'/nodes/'+node.id
   const policy={defaults:{latency_first:false,magic_dns:false,udp_punch:true,tcp_punch:true,relay:false},
-    overrides:{},network_options:{secure_mode:true},peers:[],services:[],routes:[],vpn:[],
+    overrides:{},network_options:{},peers:[],services:[],routes:[],vpn:[],
     firewall:{default_action:'allow',rules:[]}}
   const button=(name,scope=page)=>scope.getByRole('button',{name,exact:true})
   const item=name=>page.getByRole('menuitem',{name:name+' '+node.name,exact:true})
@@ -26,7 +26,7 @@ export async function authorizationChecks(context,origin,network,step) {
     const req=route.request(),path=new URL(req.url()).pathname
     const json=data=>route.fulfill({json:data})
     if (req.method()==='GET') {
-      if (path==='/api/v1/networks') return json({mode:'managed',networks:[net],management_addr:'127.0.0.1:22020'})
+      if (path==='/api/v1/networks') return json({networks:[net],management_addr:'127.0.0.1:22020'})
       if (path===base+'/policy') return json(policy)
       if (path===base+'/telemetry') return json({nodes:[]})
       if (path==='/api/v1/status') return json({et:'2.7.2'})

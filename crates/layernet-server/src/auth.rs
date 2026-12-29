@@ -267,7 +267,7 @@ pub async fn guard(State(c): State<Control>, request: Request, next: Next) -> Re
 }
 
 pub async fn session(State(c): State<Control>, h: HeaderMap) -> Json<Value> {
-    Json(json!({"authenticated":c.auth.valid(&h).await,"required":true,"mode":"managed"}))
+    Json(json!({"authenticated":c.auth.valid(&h).await}))
 }
 
 #[derive(Deserialize)]

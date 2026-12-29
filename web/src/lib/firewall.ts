@@ -266,10 +266,8 @@ export function sortProtocols(values: Protocol[]): Protocol[] {
   return uniq.sort((a, b) => PROTOCOL_ORDER.indexOf(a) - PROTOCOL_ORDER.indexOf(b))
 }
 
-export function ruleProtocols(rule: { protocols?: Protocol[]; protocol?: Protocol }): Protocol[] {
-  if (Array.isArray(rule.protocols)) return sortProtocols(rule.protocols)
-  if (rule.protocol) return [rule.protocol]
-  return []
+export function ruleProtocols(rule: { protocols: Protocol[] }): Protocol[] {
+  return sortProtocols(rule.protocols)
 }
 
 export function protocolsError(values: Protocol[]) {
@@ -295,7 +293,7 @@ export function protocolLabel(values: Protocol[]) {
   return sorted.map(p => PROTOCOL_LABELS[p]).join(' / ')
 }
 
-export function transport(rule: { protocols?: Protocol[]; protocol?: Protocol; source_ports?: string; ports?: string }) {
+export function transport(rule: { protocols: Protocol[]; source_ports?: string; ports?: string }) {
   const protos = ruleProtocols(rule)
   if (protos.length === 1 && protos[0] === 'any') return '任意协议'
   const label = protocolLabel(protos)
@@ -392,8 +390,7 @@ export function addressLookup(network: Network, policy: Policy) {
     const ip = addressNumber(client.ip)
     if (ip === undefined) continue
     const status = activeBinding(binding) ? '' : '（已停用）'
-    if (pool) devices.set(ip, pool.name + ' · ' + client.name + ' · 经 ' + names.get(portal.node_id) + status)
-    else hosts.set(ip, 'VPN · ' + client.name + status)
+    devices.set(ip, pool.name + ' · ' + client.name + ' · 经 ' + names.get(portal.node_id) + status)
   }
   const pools = (policy.vpn_networks ?? []).map(pool => ({
     range: block(pool.cidr), label: 'VPN 网络 · ' + pool.name + (!pool.enabled ? '（已停用）' : ''),
@@ -452,7 +449,7 @@ export function quickFillChoices(network: Network, policy: Policy) {
     items.push({
       key: 'vpn-client-' + client.id,
       value: client.ip,
-      label: (pool ? pool.name + ' · ' : 'VPN · ') + client.name + ' · ' + client.ip,
+      label: pool.name + ' · ' + client.name + ' · ' + client.ip,
       group: 'VPN 终端',
     })
   }

@@ -114,7 +114,7 @@ class LiveControl:
         if host.is_unspecified or host.is_multicast or host.is_loopback or host.is_reserved:
             raise ValueError("对端地址应为临时节点的单播 IPv4")
         inventory = self.api("/networks")
-        if inventory["mode"] != "managed" or inventory["networks"]:
+        if "mode" in inventory or inventory["networks"]:
             raise RuntimeError("仅允许在本轮空白托管控制面创建网络")
         nodes = [dict(id=str(uuid.uuid4()), name=name, ip=f"10.247.92.{i}",
                       mtu_override=1300 if name == "Nova" else None)
@@ -132,7 +132,7 @@ class LiveControl:
     def network(self):
         inventory = self.api("/networks")
         nets = inventory["networks"]
-        if (inventory["mode"] != "managed" or len(nets) != 1 or nets[0]["name"] != "LiveLab"
+        if ("mode" in inventory or len(nets) != 1 or nets[0]["name"] != "LiveLab"
                 or nets[0]["cidr"] != "10.247.92.0/24"):
             raise RuntimeError("未找到唯一的本轮 LiveLab 网络")
         return nets[0]

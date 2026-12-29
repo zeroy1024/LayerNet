@@ -184,7 +184,7 @@ async function login(context, origin, touch, colorScheme) {
     page.on('pageerror',()=>issues.add(step+' · 登录脚本异常'))
     await page.emulateMedia({colorScheme})
     await page.route(origin+'/api/v1/session',route=>route.request().method() === 'GET'
-      ? route.fulfill({json:{authenticated:false,required:true,mode:'managed'}})
+      ? route.fulfill({json:{authenticated:false}})
       : route.fallback())
     await page.goto(origin+'/#/?view=networks',{waitUntil:'domcontentloaded'})
     await page.getByRole('heading',{name:/登录控制面/}).waitFor()

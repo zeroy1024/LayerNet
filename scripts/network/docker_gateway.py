@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""LayerNet coordination with ET 2.7.2. Reuse only the isolated Docker NAT lab."""
+"""LayerNet Gateway with ET 2.7.2. Reuse only the isolated Docker NAT lab."""
 import argparse
 import ipaddress
 import json
@@ -20,7 +20,7 @@ LOCAL_VIP = "10.42.78.4"
 OTHER_VIP = "10.42.79.2"
 
 
-class CoordinationLab(NatLab):
+class GatewayLab(NatLab):
     def __init__(self, docker):
         super().__init__(docker)
         self.names = {name: uid() for name in EDGES}
@@ -50,7 +50,7 @@ class CoordinationLab(NatLab):
         return {row["ipv4"] for row in self.client_peers(name)
                 if row.get("ipv4") and not ipaddress.IPv4Address(row["ipv4"]).is_unspecified}
 
-    def coordination(self, connected, members):
+    def verify_gateway_connections(self, connected, members):
         def ready():
             stats = self.readings()
             for name in members:
@@ -79,10 +79,10 @@ class CoordinationLab(NatLab):
         self.launch_edges(self.wan, double=double)
         self.start_controller()
         status = wait("启动 Gateway 控制面", lambda: self.api("/networks", starting=True), 15)
-        check(status["mode"] == "managed" and not status["networks"], "必须使用新的隔离托管库")
+        check(not status["networks"], "必须使用新的隔离托管库")
         self.configure_gateway(SERVICE, relay_data=relay)
-        coord = self.api("/networks").get("coordinator") or {}
-        check(coord.get("address") == "tcp://"+SERVICE and coord.get("relay_data") is relay,
+        gateway = self.api("/networks").get("gateway") or {}
+        check(gateway.get("address") == "tcp://"+SERVICE and gateway.get("relay_data") is relay,
               "Gateway 或业务中继开关与系统设置不符")
         if not relay:
             self.configure_gateway(SERVICE, enabled=False)
@@ -90,7 +90,7 @@ class CoordinationLab(NatLab):
                                          latency_first=False, magic_dns=False),
                            overrides={}, peers=[], routes=[], services=[], vpn=[],
                            firewall=dict(default_action="allow", rules=[]))
-        draft = dict(name="CoordLab", cidr="10.42.78.0/24", mtu=1380, policy=self.policy,
+        draft = dict(name="GatewayLab", cidr="10.42.78.0/24", mtu=1380, policy=self.policy,
                      nodes=[dict(id=self.names[n], name=n, ip=VIP[n], mtu_override=None) for n in EDGES])
         created = self.api("/import", "POST", draft)
         self.base = "/networks/" + created["network"]["id"]
@@ -101,13 +101,13 @@ class CoordinationLab(NatLab):
             d.start(name, FIX, "node")
         self.verify()
         if not relay:
-            self.coordination(False, EDGES)
+            self.verify_gateway_connections(False, EDGES)
             before = self.edge_interfaces()
             for name in EDGES:
                 check(self.peer_ips(name) == {VIP[name]}, name + " 在 Gateway 不可达时发现了其他业务节点")
             passed("两个业务节点均在独立 NAT 后，管理和 STUN 保持可达，Gateway 停用时客户端未发现对端")
             self.configure_gateway(SERVICE)
-        self.coordination(True, EDGES)
+        self.verify_gateway_connections(True, EDGES)
         # Check the RPC-learned peer on the official client, even though business
         # telemetry must not present the RPC-only route as a working relay.
         wait("官方客户端通过 Gateway 互相发现", lambda: all(
@@ -118,12 +118,12 @@ class CoordinationLab(NatLab):
             self.configure_gateway(SERVICE, relay_data=False)
             wait("关闭业务中继后撤回业务路由", lambda: all(not n["routes"] and not n["peers"]
                  for n in self.readings().values()), 45)
-            self.coordination(True, EDGES)
+            self.verify_gateway_connections(True, EDGES)
             for src, dst in (("A", "B"), ("B", "A")):
                 for proto in ("tcp", "udp"):
                     d.deny(src, VIP[dst], dst, proto)
             self.configure_gateway(SERVICE, relay_data=True)
-            self.coordination(True, EDGES)
+            self.verify_gateway_connections(True, EDGES)
             self.relay_data()
             check(before == self.edge_interfaces(), "切换业务中继导致节点重建")
             passed("在线切换中继，信令连接恢复，业务按设置停止转发和恢复")
@@ -167,7 +167,7 @@ class CoordinationLab(NatLab):
         self.policy["defaults"].update(udp_punch=kind != "tcp", tcp_punch=kind != "udp")
         self.publish()
         versions = self.versions()
-        self.coordination(True, EDGES)
+        self.verify_gateway_connections(True, EDGES)
         allowed = ("tcp","udp") if kind == "both" else (kind,)
         links = self.observe(allowed, "port-restricted", timeout=90)
         elapsed = round(time.monotonic()-start, 1)
@@ -180,14 +180,14 @@ class CoordinationLab(NatLab):
         versions = self.versions()
         before = self.edge_interfaces()
         self.configure_gateway(SERVICE, enabled=False)
-        self.coordination(False, EDGES)
+        self.verify_gateway_connections(False, EDGES)
         self.observe(("tcp","udp"), "port-restricted")
         counters = self.direct_counts()
         self.flow(require_first=True)
         delta = [end-start for start, end in zip(counters, self.direct_counts())]
         check(min(delta)>0, "隔离 Gateway 后两个网关直连计数未增长")
         self.configure_gateway(SERVICE)
-        self.coordination(True, EDGES)
+        self.verify_gateway_connections(True, EDGES)
         self.flow(require_first=True)
         self.check_bootstrap(versions)
         check(before == self.edge_interfaces(), "Gateway 连接变化导致 ET 实例重建")
@@ -195,14 +195,14 @@ class CoordinationLab(NatLab):
 
     def local_mesh(self):
         self.verify()
-        self.coordination(True, self.names)
+        self.verify_gateway_connections(True, self.names)
         for name in EDGES:
             for proto in ("tcp","udp"):
                 self.d.allow(name, LOCAL_VIP, CONTROL, proto)
                 self.d.allow(CONTROL, VIP[name], name, proto)
 
     def recovery(self):
-        # Reload the same managed database without coordination, then with it.
+        # Reload the same managed database with Gateway disabled, then enabled.
         # Neither change may be mistaken for a business configuration publish.
         versions = self.versions()
         before = self.edge_interfaces()
@@ -212,10 +212,10 @@ class CoordinationLab(NatLab):
             self.flow(require_first=True)
             self.start_controller()
             status = wait("控制面重启", lambda: self.api("/networks", starting=True), 15)
-            check(("coordinator" in status) == enable, "控制面未应用 Gateway 模式")
+            check(("gateway" in status) == enable, "控制面未应用 Gateway 模式")
             self.verify()
             if enable:
-                self.coordination(True, EDGES)
+                self.verify_gateway_connections(True, EDGES)
             else:
                 wait("停用后清除 Gateway 连接器", lambda: all(not self.connectors(n) for n in EDGES))
                 check(all("gateway" not in v for v in self.readings().values()),
@@ -244,7 +244,7 @@ class CoordinationLab(NatLab):
         wait("同机业务节点离线", lambda: not next(
             n["online"] for n in self.current()["nodes"] if n["name"] == CONTROL))
         check(not self.cmd(CONTROL, "ip", "tuntap", "show"), "同机节点停止后仍有 TUN")
-        self.coordination(True, EDGES)
+        self.verify_gateway_connections(True, EDGES)
         self.flow(require_first=True)
         check(before == self.edge_interfaces(), "停同机普通节点影响了其他实例")
         # Eliminate any pre-existing direct links. Prove the service still
@@ -254,7 +254,7 @@ class CoordinationLab(NatLab):
         wait("排除旧直连", lambda: not any(n["online"] for n in self.current()["nodes"]))
         for name in EDGES:
             d.start(name, FIX, "node")
-        self.coordination(True, EDGES)
+        self.verify_gateway_connections(True, EDGES)
         self.observe(("udp","tcp"), "port-restricted", timeout=90)
         self.flow(require_first=True)
         passed("停止同机业务节点，两个 NAT 端全部退出再冷启动，仍通过 Gateway 重新打洞，双向 TCP/UDP 通过")
@@ -280,7 +280,7 @@ class CoordinationLab(NatLab):
             return info.get("gateway") == "connected"
         wait("第二个网络使用同一 Gateway", joined)
         self.verify()
-        self.coordination(True, self.names)
+        self.verify_gateway_connections(True, self.names)
         d.deny("Other", VIP["A"], "A")
         d.deny("A", OTHER_VIP, "Other")
         self.flow(require_first=True)
@@ -293,17 +293,17 @@ class CoordinationLab(NatLab):
 
 def run():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--case", choices=("coord", "relay", "recovery"))
+    parser.add_argument("--case", choices=("gateway", "relay", "recovery"))
     args = parser.parse_args()
     start = datetime.now(timezone.utc)
     results = []
-    for case in ([args.case] if args.case else ["coord", "relay", "recovery"]):
+    for case in ([args.case] if args.case else ["gateway", "relay", "recovery"]):
         for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
             signal.signal(sig, signal.default_int_handler)
         with environment() as d:
-            lab = CoordinationLab(d)
+            lab = GatewayLab(d)
             lab.setup(case == "relay", double=case == "recovery")
-            if case == "coord":
+            if case == "gateway":
                 results.extend(lab.establish(mode) for mode in ("udp","tcp","both"))
                 lab.detached()
                 lab.cohost()
@@ -313,11 +313,11 @@ def run():
                 lab.recovery()
                 results.append(dict(result, double_nat=True, restart=True))
             else:
-                results.append(dict(mode="relay", via="coordinator"))
+                results.append(dict(mode="relay", via="gateway"))
             for name in d.containers:
                 d.isolated(name)
             passed("本次所有容器无外部默认路由")
-    report = WORK / f"{RUN}-coord.json"
+    report = WORK / f"{RUN}-gateway.json"
     with report.open("x") as f:
         json.dump(dict(started=start.isoformat(), image=d.image, results=results, checks=CHECKS),
                   f, indent=2, ensure_ascii=False)

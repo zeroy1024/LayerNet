@@ -42,8 +42,7 @@ macro_rules! advanced_fields {
                     $($field: overrides.$field.as_ref().or(self.$field.as_ref()).cloned(),)*
                 };
                 // IDs and literal CIDRs are two halves of a single selection.
-                // A legacy override containing only routes (even []) must not
-                // suddenly acquire new network-default IDs, and vice versa.
+                // Overriding either list replaces both inherited lists.
                 if overrides.route_ids.is_some() && overrides.routes.is_none() {
                     effective.routes = None;
                 }
@@ -66,7 +65,6 @@ macro_rules! advanced_fields {
 
 advanced_fields! {
     switches {
-        disable_encryption: false,
         disable_ipv6: false,
         enable_exit_node: false,
         no_tun: false,
@@ -238,8 +236,10 @@ impl Advanced {
             let algo = value
                 .parse::<EncryptionAlgorithm>()
                 .map_err(|_| "不支持的加密算法")?;
-            if algo.as_ref() != value {
-                return Err("加密算法仅支持 aes-gcm、aes-256-gcm、chacha20 和 xor");
+            if algo.as_ref() != value
+                || !matches!(value.as_str(), "aes-gcm" | "aes-256-gcm" | "chacha20")
+            {
+                return Err("加密算法仅支持 aes-gcm、aes-256-gcm 和 chacha20");
             }
             c.encryption_algorithm = Some(value.clone());
         }
@@ -354,7 +354,8 @@ fn whitelist(c: &NetworkConfig) -> Option<&[String]> {
 }
 
 pub(super) fn needs_rebuild(c: &NetworkConfig, t: &NetworkConfig) -> bool {
-    switches_changed(c, t)
+    c.disable_encryption == Some(true)
+        || switches_changed(c, t)
         || c.dev_name.as_deref().unwrap_or_default() != t.dev_name.as_deref().unwrap_or_default()
         || c.socket_mark != t.socket_mark
         || c.instance_recv_bps_limit.unwrap_or(u64::MAX)

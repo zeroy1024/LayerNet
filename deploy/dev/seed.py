@@ -59,8 +59,6 @@ def main(action):
         if action != "init":
             sys.exit("请先运行 make preview")
         inventory = request("/networks")
-        if inventory["mode"] != "managed":
-            sys.exit("必须使用开发环境的托管控制面")
         state = create(inventory["networks"])
     else:
         state = json.loads(MANIFEST.read_text())

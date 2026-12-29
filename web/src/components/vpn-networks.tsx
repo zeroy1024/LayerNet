@@ -29,7 +29,7 @@ function GatewaySelection({scope,group,change,openGateways}:{
   const loads=portalLoads(vpnBindings(policy))
   const assigned=new Map<string,number>()
   for (const c of group.clients) {
-    if (c.portal_id) assigned.set(c.portal_id,(assigned.get(c.portal_id)??0)+1)
+    assigned.set(c.portal_id,(assigned.get(c.portal_id)??0)+1)
   }
   const options=policy.vpn.map(p=>{
     const label=portalLabel(network,p)
@@ -53,7 +53,7 @@ function GatewaySelection({scope,group,change,openGateways}:{
 
   return <Field>
     <HelpLabel htmlFor={id} label="关联接入网关" descriptionId={id+'-help'}
-      help="可多选，也可先留空。每台设备只使用一个网关。容量统计该网关在主网和所有 VPN 网络中的已启用设备，含离线设备。"/>
+      help="可多选，也可先留空。每台设备只使用一个网关。容量统计该网关在所有 VPN 网络中的已启用设备，含离线设备。"/>
     {!options.length ? <div className="split-line wrap">
       <span className="hint">暂无网关，可先保存网络。</span>
       <Button type="button" id={id} variant="link" aria-label="前往接入网关创建" aria-describedby={id+'-help'}
@@ -122,7 +122,7 @@ function NetworkEditor({scope,initial,close,openGateways}:{
   const value={...edit,name:edit.name.trim(),allowed_ips:splitRoutes(routes),portal_ids}
   const labels=(ids:string[])=>policy.vpn.filter(p=>ids.includes(p.id)).map(p=>portalLabel(network,p)).join('、')
   const detaching=removed.length>0
-  const inUse=initial.clients.some(c=>c.portal_id && removed.includes(c.portal_id))
+  const inUse=initial.clients.some(c=>removed.includes(c.portal_id))
   const draft={...policy,vpn_networks:upsert(policy.vpn_networks??[],value)}
   const conflict=value.cidr && vpnCidrError(network.cidr,policy,value)
   const error=!value.cidr || conflict ? '' : vpnRoutesError(network.cidr,draft,value.allowed_ips)
@@ -203,7 +203,7 @@ export function VpnNetworks({scope,open,openGateways}:{scope:Scope;open:OpenVpnN
     ...g.clients.flatMap(c=>[c.name,c.ip])].some(v=>v?.toLowerCase().includes(query)))
   return <section className="block-section vpn-section">
     <Header title="VPN 网络" count={groups.length}
-      help="各 VPN 网络使用独立地址池。主网直连设备使用主网地址池，在「接入网关」中管理。"
+      help="每个 VPN 网络使用独立地址池，可关联多个接入网关。"
       note={groups.length>0 && query?'匹配 '+rows.length+' / '+groups.length:''}>
       {!!groups.length && <InputGroup className="resource-search">
         <InputGroupAddon align="inline-start"><Search aria-hidden/></InputGroupAddon>

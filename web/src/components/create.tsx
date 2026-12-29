@@ -64,7 +64,7 @@ export function CreateNetwork({onClose, onSuccess}: CreationProps) {
             </FieldLabel><FieldError id={id+'-name'}>{errors.name?.message}</FieldError></Field>
             <Field data-invalid={!!errors.cidr}>
               <HelpLabel htmlFor={id+'-cidr-input'} label="IPv4 地址范围" descriptionId={id+'-range'}
-                help="使用前缀为 /16 至 /30 的私有网段，节点和直属 VPN 设备共用地址池。"/>
+                help="使用前缀为 /16 至 /30 的私有网段，VPN 设备使用独立的 VPN 地址池。"/>
               <Input id={id+'-cidr-input'} placeholder={networkHints.cidr} required spellCheck={false} disabled={isSubmitting} aria-invalid={!!errors.cidr}
                 aria-describedby={id+'-range'+(pool?' '+id+'-capacity':'')+(errors.cidr ? ' '+id+'-cidr' : '')}
                 {...register('cidr',{validate:value=>cidrError(value)||true})}/>
@@ -199,7 +199,7 @@ export function CreateNode({network, rotate, onClose, onSuccess, unavailable, re
   })
   const ready = !!policy.data && !policy.error && policy.fetchStatus==='idle' && !stale && !unavailable
   const pool = policy.data?.ipv4_pool ?? networkPool(base.network)
-  const usage = ready && policy.data ? addressUsage(pool,occupiedAddresses(base.network,policy.data)) : undefined
+  const usage = ready && policy.data ? addressUsage(pool,occupiedAddresses(base.network)) : undefined
   const automatic = ready && pool.automatic && !!usage?.remaining
   const blocked = pending || !rootProps.open || stale || !!unavailable || (base.rotate ? !!rotate?.online : !ready)
 
@@ -276,7 +276,7 @@ export function CreateNode({network, rotate, onClose, onSuccess, unavailable, re
                 placeholder={!ready ? undefined : automatic ? '留空自动分配' : networkHints.address(base.network.cidr)}
                 aria-invalid={!!errors.ip} aria-describedby={id+'-range'+(errors.ip ? ' '+id+'-ip' : '')}
                 {...register('ip',{validate:value=>!ready || (automatic && !value.trim()) ||
-                  addressError(value,base.network,policy.data) || true})}/>
+                  addressError(value,base.network) || true})}/>
             </FieldLabel>
               <FieldDescription id={id+'-range'} role="status">
                 {ready

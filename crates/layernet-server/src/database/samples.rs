@@ -10,7 +10,7 @@ pub(crate) struct StoredSample {
     pub minute: i64,
     pub rx: i64,
     pub tx: i64,
-    pub epoch: Option<String>,
+    pub epoch: String,
 }
 #[derive(sqlx::FromRow, serde::Serialize)]
 pub(crate) struct Sample {
@@ -18,7 +18,7 @@ pub(crate) struct Sample {
     minute: i64,
     rx: i64,
     tx: i64,
-    counter_epoch: Option<String>,
+    counter_epoch: String,
 }
 
 impl Database {
@@ -32,7 +32,7 @@ impl Database {
         .bind(sample.minute)
         .bind(sample.rx)
         .bind(sample.tx)
-        .bind(sample.epoch.as_deref())
+        .bind(&sample.epoch)
         .bind(node)
         .bind(sample.revision)
         .execute(&self.writer)
@@ -47,10 +47,10 @@ impl Database {
     ) -> DbResult<Vec<Sample>> {
         let mut query = sqlx::query_as::<_, Sample>(if node_id.is_some() {
             "SELECT node_id,minute,rx,tx,counter_epoch FROM samples s JOIN nodes n ON n.id=s.node_id
-         WHERE n.network_id=$1 AND minute BETWEEN $2 AND $3 AND node_id=$4 ORDER BY minute"
+         WHERE n.network_id=$1 AND counter_epoch IS NOT NULL AND minute BETWEEN $2 AND $3 AND node_id=$4 ORDER BY minute"
         } else {
             "SELECT node_id,minute,rx,tx,counter_epoch FROM samples s JOIN nodes n ON n.id=s.node_id
-         WHERE n.network_id=$1 AND minute BETWEEN $2 AND $3 ORDER BY minute"
+         WHERE n.network_id=$1 AND counter_epoch IS NOT NULL AND minute BETWEEN $2 AND $3 ORDER BY minute"
         })
         .bind(net)
         .bind(end - 1440)
@@ -111,7 +111,7 @@ async fn sqlite_range(
             CASE WHEN s.tx>=prev.tx THEN s.tx-prev.tx END))
          FROM nodes n JOIN samples s ON s.node_id=n.id
          JOIN samples prev ON prev.node_id=n.id AND prev.minute=s.minute-1
-              AND prev.counter_epoch IS s.counter_epoch
+              AND prev.counter_epoch = s.counter_epoch
          WHERE n.network_id=$1 AND s.minute BETWEEN $2 AND $3
          GROUP BY n.id",
     )

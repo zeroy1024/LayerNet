@@ -2,7 +2,6 @@ import {request, pathOf, type Configuration, type Network} from './api'
 export {effectiveSettings, setAdvanced} from './lib/advanced'
 
 export type Advanced = {
-  disable_encryption?:false
   disable_ipv6?:boolean
   enable_exit_node?:boolean
   no_tun?:boolean
@@ -65,8 +64,8 @@ export type Service = GatewayResource & {
   target_ip: string
   target_port: number
 }
-export type VpnClient = {allowed_ips?: string[]; id: string; name: string; ip: string; enabled: boolean; portal_id?: string}
-export type Portal = GatewayResource & {endpoint?:string; listen_port: number; clients: VpnClient[]}
+export type VpnClient = {allowed_ips?: string[]; id: string; name: string; ip: string; enabled: boolean; portal_id: string}
+export type Portal = GatewayResource & {endpoint?:string; listen_port: number}
 export type VpnNetwork = {
   id:string
   name:string

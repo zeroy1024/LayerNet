@@ -2,7 +2,7 @@
 
 请求前缀为 `/api/v1`。可查阅仓库中的 [OpenAPI 3.1 文档](openapi.json)，运行时从 `GET /api/v1/openapi.json` 获取同一份文档。契约在仓库中维护，`python3 -B -m scripts.tests.test_contract` 校验路由、方法、请求结构、主要 DTO 和引用。
 
-仅支持本机的 HTTP 请求，要求 `Host` 为 `127.0.0.1` 或 `localhost`，且请求头带 `X-LayerNet: 1`。推荐通过 SSH 本地端口转发访问，若经本机反代则勿透传外部域名 `Host`。用 `GET /session` 检查登录状态。管理员认证始终启用，`required` 固定为 `true`。为兼容现有调用方，`/session`、`/networks` 和 `/status` 保留 `mode` 字段，值恒为 `managed`。向 `POST /login` 提交管理员凭据后使用 HttpOnly、SameSite=Strict 的 `ln_sid` 会话 Cookie。会话有效期八小时，退出和进程重启都会使原会话失效。不要在 URL 中传递登录信息。管理员凭据不接受 Bearer 方式。
+仅支持本机的 HTTP 请求，要求 `Host` 为 `127.0.0.1` 或 `localhost`，且请求头带 `X-LayerNet: 1`。推荐通过 SSH 本地端口转发访问，若经本机反代则勿透传外部域名 `Host`。管理员认证始终启用。`GET /session` 仅返回布尔字段 `authenticated`，表示当前会话是否已登录。向 `POST /login` 提交管理员凭据后使用 HttpOnly、SameSite=Strict 的 `ln_sid` 会话 Cookie。会话有效期八小时，退出和进程重启都会使原会话失效。不要在 URL 中传递登录信息。管理员凭据不接受 Bearer 方式。
 
 ET 管理与 Gateway 共用一个 TCP 入口。`GET /networks` 和 `GET /status` 的 `management_addr` 是客户端使用的通告地址，`GET /status` 的 `management_listen` 是实际监听地址。两者均为 `主机:端口`，不含凭据。未配置接入地址时，回环监听沿用本机地址，其他监听返回 `null`，涉及签发的操作返回 409。创建节点、轮换和导入返回的 `management_url` 使用 `tcp://<management_addr>/<节点凭据>`。详见[ET 管理直连](../deploy/README.md#et-管理直连)。
 
@@ -43,7 +43,7 @@ ET 管理与 Gateway 共用一个 TCP 入口。`GET /networks` 和 `GET /status`
 - `PUT /maintenance/backup-policy` 提交当前 `revision`、`enabled`、`interval_hours`（6、12、24、168）和 `keep_count`（7、14、30、60）。返回带新版本的策略。版本过期或维护任务冲突返回 409，参数无效返回 422。默认开启，每 24 小时备份，保留 30 份。
 - `GET /backups/{backup}/download` 按 ID 校验并下载手动或自动备份，返回 `application/octet-stream`。需要管理员会话和 `X-LayerNet: 1`。
 - `POST /backups` 在数据库文件名附加 `.snapshots` 的私有目录中创建独立 SQLite 快照。服务端校验 SQLite 完整性、外键、模式和网络密钥格式，成功后返回文件 ID。快照含网络密钥与私钥，备份位于同一主机，需妥善保护并另行保留异地副本。
-- `POST /backups/{backup}/restore` 只接受本机备份 ID，创建经过校验的独立 `.restored` 副本。停服后使用 [restore 命令](backup.md#离线恢复)切换。校验旧版托管策略时，服务端只在内存中模拟升级。原备份保持不变，首次启动恢复副本时才写入升级版本。恢复操作不替换运行库，不会向节点下发配置。
+- `POST /backups/{backup}/restore` 只接受本机备份 ID，创建经过校验的独立 `.restored` 副本。停服后使用 [restore 命令](backup.md#离线恢复)切换。备份需要包含当前版本所需的表、字段和策略。校验失败不会改写原备份。恢复操作不替换运行库，不会向节点下发配置。
 - `files[].automatic` 标识自动备份。自动备份按策略轮换，手动备份和恢复副本各保留 30 份。只在同类新文件成功发布后清理。
 
 ## 版本和下发
@@ -69,11 +69,9 @@ ET 管理与 Gateway 共用一个 TCP 入口。`GET /networks` 和 `GET /status`
 `policy.firewall.rules` 按数组顺序匹配新连接，首条命中的启用规则决定动作，未命中时使用 `default_action`。规则作用于 EasyTier 入站和转发链。
 
 - `sources` 和 `destinations` 各包含 1 至 128 项，可混用 IPv4 地址、IPv4 范围、规范 CIDR 和地址对象引用（`object:<uuid>`），展开后最多 256 个 CIDR。任意地址写作 `["*"]`，不能与其他地址或对象混用。网段的主机位必须为零。即使规则停用，也不接受节点、VPN 网络或设备 ID。
-- `protocols` 为非空无重复协议数组，支持多选 `tcp`、`udp`、`icmp` 或单独使用 `["any"]`；反序列化兼容旧快照中的单数 `protocol` 字段。编译时按固定顺序展开为对应的 ET 规则并汇总命中统计。
+- `protocols` 为非空无重复协议数组，支持多选 `tcp`、`udp`、`icmp` 或单独使用 `["any"]`。规则不接受单数 `protocol` 字段。编译时按固定顺序展开为对应的 ET 规则并汇总命中统计。
 - `source_ports` 为可选源端口，`ports` 为必填目标端口。仅当 `protocols` 全部属于 `tcp`、`udp` 时可指定单个端口或闭区间，例如 `"22,443,8000-8100"`，范围为 1 至 65535。空串代表不限，省略 `source_ports` 也代表不限源端口。包含 `icmp` 或 `any` 时端口字段只能为空串，源端口也可省略。
 - 同一字段内多项任选其一，来源、目标、协议和两端端口须同时匹配。控制台显示的节点、设备和路由名称仅作提示。**规则和地址对象中的地址固定不变**，节点改址或设备移除后，规则仍匹配原地址。重新分配 IP 前请核对相关对象和规则。
-
-服务启动时将旧规则中的节点、主网直属设备和独立池设备 ID 转为对应的固定 IPv4，独立 VPN 网络 ID 转为该池的 CIDR。仅此项升级会增加网络版本，节点的运行配置版本不变。读取历史或校验备份时按各自快照内的地址转换，保留原始历史和备份。若快照缺少被引用的节点、VPN 网络或设备，转换会报错。
 
 `POST N/check` 按已发布规则推演新连接，不向目标发包。`source` 和 `destination` 必须是单个 IPv4 地址，不能使用 ID、`*` 或 CIDR（包括 `/32`）。`protocol` 为 `tcp` 或 `udp` 时，`source_port` 和 `port` 都必须是 1 至 65535 的整数。`icmp` 的两个端口可省略或填 0。
 
@@ -93,27 +91,27 @@ ET 管理与 Gateway 共用一个 TCP 入口。`GET /networks` 和 `GET /status`
 
 ## VPN 网络和入口
 
-`policy.vpn` 保存 WireGuard 入口。一个正式节点最多配置一个入口，多个 VPN 网络可共用该入口的 UDP 端口、外部地址和服务端密钥。原有的 `vpn[].clients` 继续使用 ET 主网的可用地址，无需迁移，设备不指定 `portal_id`。
+`policy.vpn` 保存 WireGuard 入口。一个正式节点最多配置一个入口，多个 VPN 网络可共用该入口的 UDP 端口、外部地址和服务端密钥。设备只保存在 `policy.vpn_networks[].clients` 中，地址从所属 VPN 网络分配，必须指定 `portal_id`。入口不接受 `clients` 字段。
 
 `policy.vpn_networks` 可省略。每个 VPN 网络有独立的 `id`、`name`、`enabled`、`cidr`、`portal_ids`、`clients` 及可选的 `allowed_ips`。
 
 - `cidr` 使用私有 IPv4 网段，前缀 /16 至 /30。地址池不能与 ET 主网、其他 VPN 池或已启用代理的实际及映射网段重叠。控制台预填第一个空闲地址，提交的设备 `ip` 必须是池内可用的固定地址。停用设备保留地址，停用网络保留地址池。
-- `portal_ids` 列出关联的入口 ID。没有设备时列表可为空。每台设备只选择其中一个 `portal_id`。修改关联前，先转移或移除仍引用该入口的设备。每个 ET 网络最多 128 个入口、128 个 VPN 网络，每个 VPN 网络最多 512 条设备记录。每个入口合计最多 64 台启用设备，含直属设备和各 VPN 网络分配的设备。该上限来自 [EasyTier 2.7.2 的 `MAX_VPN_PORTAL_CLIENTS`](https://github.com/EasyTier/EasyTier/blob/2d5d1c9ee8538dbed4e3111f4f19e73a279a7d3c/easytier-core/src/gateway/vpn_portal/runtime.rs#L35)，创建实例和热更新均调用 [`validate_clients`](https://github.com/EasyTier/EasyTier/blob/2d5d1c9ee8538dbed4e3111f4f19e73a279a7d3c/easytier-core/src/gateway/vpn_portal/runtime.rs#L810-L816) 校验。停用网络或入口不会释放其启用设备的名额。
+- `portal_ids` 列出关联的入口 ID。没有设备时列表可为空。每台设备只选择其中一个 `portal_id`。修改关联前，先转移或移除仍引用该入口的设备。每个 ET 网络最多 128 个入口、128 个 VPN 网络，每个 VPN 网络最多 512 条设备记录。每个入口合计最多 64 台启用设备，跨所有关联 VPN 网络统计。该上限来自 [EasyTier 2.7.2 的 `MAX_VPN_PORTAL_CLIENTS`](https://github.com/EasyTier/EasyTier/blob/2d5d1c9ee8538dbed4e3111f4f19e73a279a7d3c/easytier-core/src/gateway/vpn_portal/runtime.rs#L35)，创建实例和热更新均调用 [`validate_clients`](https://github.com/EasyTier/EasyTier/blob/2d5d1c9ee8538dbed4e3111f4f19e73a279a7d3c/easytier-core/src/gateway/vpn_portal/runtime.rs#L810-L816) 校验。停用网络或入口不会释放其启用设备的名额。
 - 切换时修改设备的 `portal_id`，保留设备 ID 和 IP，按该 IP 匹配的防火墙规则继续生效。控制面同时通知新旧入口，各自异步同步。等待两端回读后，停用旧隧道并导入新配置。离线网关重连前仍保留旧配置。不同入口使用独立密钥，单改 `Endpoint` 无法切换。切回原入口后，若入口和设备身份均未变，原密钥仍可用。
-- `AllowedIPs` 按设备、VPN 网络的顺序取第一个非空列表。均为空时，独立池设备使用 ET 主网、自己的 VPN 网段和启用代理的通告网段，直属设备沿用 ET 生成的值，仅接受主网与已启用代理的通告网段。自定义列表只能包含 ET、VPN 或启用代理通告范围内的网段及子段。路由更新后需重新导入配置。防火墙可填写 VPN 网络的 CIDR 匹配整个地址池，或填写设备 IP 匹配单台设备。分池本身不提供访问隔离。
+- `AllowedIPs` 按设备、VPN 网络的顺序取第一个非空列表。均为空时，使用 ET 主网、设备所属 VPN 网段和启用代理的通告网段。自定义列表只能包含 ET、VPN 或启用代理通告范围内的网段及子段。路由更新后需重新导入配置。防火墙可填写 VPN 网络的 CIDR 匹配整个地址池，或填写设备 IP 匹配单台设备。分池本身不提供访问隔离。
 - 控制面只接受 ET 2.7.2 的标准 WireGuard 客户端字段，校验密钥格式、设备地址、监听端口和路由后重新生成文件，外部接入地址取自当前策略。字段缺失、重复、额外配置段或脚本指令均阻止导出并返回 HTTP 409。
 
-ET 2.7.2 将 VPN 设备加入组网时只注册单个虚拟节点。为让宿主系统能向其他网段的设备回包，控制面会给各节点追加所有启用 VPN 网段的 TUN 路由。有手动路由的节点保留用户列表，其余节点按本控制面管理的其他节点已启用代理通告生成列表，使用映射后的地址。此时未纳管节点的动态通告不会自动加入。最后一个独立池停用或删除后恢复原有接收模式。以上派生路由不写回用户设置，`lab` 不安装系统路由。
+ET 2.7.2 将 VPN 设备加入组网时只注册单个虚拟节点。为让宿主系统能向其他网段的设备回包，控制面会给各节点追加所有启用 VPN 网段的 TUN 路由。有手动路由的节点保留用户列表，其余节点按本控制面管理的其他节点已启用代理通告生成列表，使用映射后的地址。此时未纳管节点的动态通告不会自动加入。最后一个独立池停用或删除后恢复原有接收模式。以上派生路由不写回用户设置。
 
 ## 子网路由接收
 
-在网络默认或节点覆盖的 `advanced` 中，`enable_manual_routes` 是接收模式，`route_ids` 和 `routes` 共同表示接收列表。只覆盖其中一个列表时，另一个视为空，避免合并两套来源。旧配置仍可单独继承模式或列表。按节点编辑时界面保存完整策略。`excluded_route_ids` 单独继承，只在自动接收时生效。选择「继承网络默认」会清除该节点的接收模式、两个接收列表和排除列表。
+在网络默认或节点覆盖的 `advanced` 中，`enable_manual_routes` 是接收模式，`route_ids` 和 `routes` 共同表示接收列表。只覆盖其中一个列表时，另一个视为空，避免合并两套来源。接收模式和列表支持分别继承。按节点编辑时界面保存完整策略。`excluded_route_ids` 单独继承，只在自动接收时生效。选择「继承网络默认」会清除该节点的接收模式、两个接收列表和排除列表。
 
 | 接收策略 | 字段和行为 |
 |---|---|
 | 全部接收 | `enable_manual_routes=false`，包括后续新增的子网。启用独立 VPN 地址池时，自动接收范围限于本控制面管理的通告。 |
 | 全部接收，排除指定路由 | `enable_manual_routes=false` 或缺省，`excluded_route_ids` 按路由 ID 排除，最多 128 项。存在生效的排除项时，控制面按其余已启用的托管通告生成 ET 手动列表，自动跟随后续新增、映射和停启。未纳管节点的动态通告不在此列表中，VPN 回程路由仍会追加。最后一个有效排除项消失且没有独立 VPN 回程路由时，恢复 ET 自动接收。 |
-| 指定接收 | `enable_manual_routes=true`。`route_ids` 按路由 ID 跟随启停、目标网段及映射，`routes` 保存旧配置和额外的固定 CIDR。两者合计最多 128 项。 |
+| 指定接收 | `enable_manual_routes=true`。`route_ids` 按路由 ID 跟随启停、目标网段及映射，`routes` 保存额外的固定 CIDR。两者合计最多 128 项。 |
 | 不接收 | `enable_manual_routes=true` 且两列表均为空，不自动安装子网路由。独立 VPN 地址池需要的系统回程路由仍由控制面维护。 |
 
 下发时按有效通告网段编译为官方 ET 2.7.2 支持的配置。默认选择自动排除本机发布的路由，禁止显式选择自身和不存在的路由。停用时保留选择，重新启用后继续跟随。删除路由必须在同一个草稿中清除所有接收和排除 ID 引用，修改网关必须清除新网关对该路由的显式选择和排除项。界面自动处理这两种变更并保留空列表。独立填写的 CIDR、服务目标和防火墙地址不自动改写。
@@ -124,7 +122,7 @@ ET 2.7.2 将 VPN 设备加入组网时只注册单个虚拟节点。为让宿主
 
 ## 高级配置
 
-`policy.defaults.advanced` 与 `policy.overrides[节点 ID].advanced` 使用同一份 [Advanced 字段定义](openapi.json)。旧策略可不包含这两个对象。按键覆盖，列表整体替换。删除节点配置中的某个键会恢复继承，显式传入 `false`、`0` 或空列表会保留该选择。原有的 MTU 和五个开关保持原格式。
+`policy.defaults.advanced` 与 `policy.overrides[节点 ID].advanced` 使用同一份 [Advanced 字段定义](openapi.json)。两个对象均为可选。按键覆盖，列表整体替换。删除节点配置中的某个键会恢复继承，显式传入 `false`、`0` 或空列表会保留该选择。
 
 | 入口 | 行为 |
 |---|---|
@@ -138,9 +136,9 @@ ET 2.7.2 将 VPN 设备加入组网时只注册单个虚拟节点。为让宿主
 | 服务 → 端口转发 | `services[].bind_ip` 默认仅本机。还可选择本节点虚拟 IP、全部接口或指定 IPv4。详见[端口转发监听地址](#端口转发监听地址)。 |
 | 服务 → SOCKS5 代理 | `socks5_port` 为 0 时关闭，启用后官方客户端绑定所有 IPv4 接口。请在主机限制访问来源。 |
 | 网络 → DNS 管理 | `network_options.dns` 设置域名、区域、记录及 TTL。发布前通过 ET 官方 DNS 编译器校验。变更需要重建网络实例，以重新加载权威记录。 |
-| 网络 → 接入安全 | 托管网络固定使用 `network_options.secure_mode=true`。正式节点持有网络密钥，凭证节点使用独立密钥。控制面按成员 ID 保存期限、中继许可和复用选择，按发布的子网生成代理授权。手动对端（Peers）可绑定对端公钥。 |
+| 网络 → 接入安全 | 所有网络强制开启安全模式和传输加密。正式节点持有网络密钥，凭证节点使用独立密钥。控制面按成员 ID 保存期限、中继许可和复用选择，按发布的子网生成代理授权。手动对端（Peers）可绑定对端公钥。 |
 
-控制面统一分配固定虚拟 IPv4。创建节点时省略 `ip` 或留空，默认从 `policy.ipv4_pool` 的起止地址范围内依次选择空闲地址。未设置地址池时使用整个网络的可用主机地址。关闭 `automatic` 后必须手动指定地址。手动指定的地址可以在池外，但必须属于当前网段，且不能与节点或主网直连 VPN 设备冲突。调整地址池不会改变已分配的地址。
+控制面统一分配固定虚拟 IPv4。创建节点时省略 `ip` 或留空，默认从 `policy.ipv4_pool` 的起止地址范围内依次选择空闲地址。未设置地址池时使用整个网络的可用主机地址。关闭 `automatic` 后必须手动指定地址。手动指定的地址可以在池外，但必须属于当前网段，且不能与其他节点冲突。调整地址池不会改变已分配的地址。
 
 `node.ip` 是下发目标，`observed_ip` 是上次核验通过的地址。节点的运行地址和前缀必须与控制面配置一致，才能标记为已同步。
 
@@ -167,7 +165,6 @@ ET 2.7.2 将 VPN 设备加入组网时只注册单个虚拟节点。为让宿主
 
 ```json
 {
-  "secure_mode": true,
   "derp": {
     "enabled": true,
     "endpoints": [
@@ -193,7 +190,7 @@ ET 2.7.2 将 VPN 设备加入组网时只注册单个虚拟节点。为让宿主
 
 ## 节点授权与撤销
 
-- 托管网络创建、导入、暂存和策略发布自动补齐 `secure_mode=true`。显式传入 `false`、关闭加密或选择 XOR 均会被拒绝。已有托管库启动时自动升级旧策略，网络及节点版本递增。读取旧历史版本用于预览和恢复时应用同样的安全约束，不改写原始快照。
+- 控制面统一启用安全模式和传输加密。策略不接受 `secure_mode`、`disable_encryption` 或 XOR 算法。启动、导入、暂存、发布、读取历史和校验备份时均使用当前策略格式，不自动转换旧字段。
 - `POST N/nodes/{id}/revoke` 提交当前网络 `revision`，允许节点在线。服务端撤回本网络的公钥许可，关闭管理连接、Gateway 连接和已识别身份的在途握手。成功返回 204 后节点显示 `revoked=true`、`online=false`。旧管理凭据失效。节点配置、静态地址和资源引用保留。其他网络与其他正式节点的许可不受影响。
 - `POST N/nodes/{id}/rotate` 同样提交网络 `revision`。适用于离线轮换与重新授权。新接入凭据只返回一次，重新核对设备并分配新身份，禁止复用旧节点密钥。轮换或撤销凭证节点会触发正式节点同步凭证列表，可能重建网络实例。
 - 管理连接临时断开不撤销许可。控制面重启后从空许可表开始，由节点重新完成管理认证。已撤销身份不会因心跳、策略历史恢复或重启重新获得许可。数据库全量恢复会把授权状态回滚到备份时点，恢复后须在开放入口前复核撤销记录。
@@ -203,19 +200,19 @@ ET 2.7.2 将 VPN 设备加入组网时只注册单个虚拟节点。为让宿主
 
 管理员通过 `GET /gateway` 读取 `listen`、`effective_address` 和 `settings`。将完整的 `settings` 对象（`revision`、`address`、`enabled`、`relay_data`）提交给 `PUT /gateway`，返回与读取相同的结构。过期版本返回 409，非法地址、缺少 Gateway 地址或未开启 Gateway 就启用中继返回 422。初始版本 0，默认关闭两项功能。保存后在线客户端按心跳同步，已有管理地址需在客户端更新。
 
-启用后，`GET /networks` 在顶层返回 `coordinator.address`（客户端使用的完整 TCP 地址）和 `coordinator.relay_data`（是否允许转发业务流量）。停用时省略此对象。此字段名为兼容现有读取端保留。
+启用后，`GET /networks` 在顶层返回 `gateway.address`（客户端使用的完整 TCP 地址）和 `gateway.relay_data`（是否允许转发业务流量）。停用时省略此对象。
 
 控制面首次核对通过正式托管节点时，为其网络启动独立的 ET 入站实例。多个实例共用一个 TCP 入口。只接受带静态公钥的 Noise 握手。首帧的网络名和声明公钥用于匹配已授权节点，官方 ET 2.7.2 继续验证完整握手、持钥证明与网络身份。仅观察和临时凭证节点均无 Gateway 准入资格。Gateway 没有虚拟 IP，不占用地址池和节点名额，不分配 TUN。删除网络内最后一台托管节点后回收该网络的实例，暂时离线不回收。
 
 正式节点回读通过后，控制面只通过 `ListConnector` 和 `PatchConfig` 同步一个 Gateway 入口。相同目标已由手动对端提供时不重复添加。未接管的观察节点不写入，临时凭证节点不下发 Gateway。同步不修改 `peers`、历史快照和业务节点版本。
 
-升级后，托管节点在下次有效同步时清理带本节点专属标记的过期 TCP、UDP 连接器，即使 Gateway 已停用。保留手动对端及不属于该节点的连接器。撤回连接器不强制断开已建立的业务通道。
+修改或停用 Gateway 后，托管节点在下次有效同步时撤回带本节点专属标记的过期 Gateway TCP 连接器。保留手动对端及不属于该节点的连接器。撤回连接器不强制断开已建立的业务通道。
 
 `GET N/telemetry` 中的 `stats.gateway` 可能为 `connected`（与该网络的 Gateway 实例已有实际通道）、`connecting`（等待建立通道）或 `error`（实例或同步异常）。未启用或未获得数据时省略。Gateway 连接不计入业务直连列表或节点拓扑。默认仅转发信令，此时经过 Gateway 的学习路由和流量均不计入业务统计；显式允许业务中继时，保留经 Gateway 的路由并将其转发字节计入节点收发汇总。
 
 ## 遥测与流量采样
 
-`GET /networks` 同时提供各网络的资源摘要 `resources` 和丢包超限的节点对数 `degraded`。摘要包含资源计数、启用的网关、通告网段、主网直属 VPN 设备数和覆盖字段名。完整策略仍由对应网络的策略接口读取。
+`GET /networks` 同时提供各网络的资源摘要 `resources` 和丢包超限的节点对数 `degraded`。摘要包含资源计数、启用的网关、通告网段和覆盖字段名。完整策略仍由对应网络的策略接口读取。
 
 `GET N/telemetry` 的 `online` 表示管理连接状态。`stats` 仅返回与节点当前版本一致且采集未满 30 秒的数据，缺少有效报告时返回 `stats=null`、`updated_at=0`。有遥测数据不代表配置已通过回读核对。缺失的计数或延迟不能当作零。ET 2.7.2 直连通道尚未测得往返延迟时，`latency_ms` 为 `null`。
 
@@ -233,7 +230,7 @@ ET 2.7.2 将 VPN 设备加入组网时只注册单个虚拟节点。为让宿主
 | `GET N/samples?node_id={id}` | 仅返回指定节点的样本，适合节点详情页。 |
 | `GET N/samples?overview=true` | `points` 为全网每分钟收发增量，`nodes` 按节点返回 24 小时合计 `day` 和最近 15 分钟增量 `recent`。`peaks` 返回 15、60、360、1440 分钟窗口内已完成分钟的最高平均速率（bit/s）。与 `node_id` 同时提交返回 HTTP 422。 |
 
-`minute` 为 Unix 时间戳按分钟取整，`rx` 和 `tx` 的单位为字节。每个节点每分钟保留最后一条读数。只有同一节点相邻两分钟的 `counter_epoch` 相同才按方向求差。旧版样本的标记均为 `null`，可相互比较。缺测、跨计数周期或计数回退的部分不参与汇总。
+`minute` 为 Unix 时间戳按分钟取整，`rx` 和 `tx` 的单位为字节。每个节点每分钟保留最后一条读数。只有同一节点相邻两分钟的 `counter_epoch` 相同才按方向求差。缺少计数周期的读数不返回，也不参与计算。缺测、跨计数周期或计数回退的部分不参与汇总。
 
 ## NAT 与直连通道
 

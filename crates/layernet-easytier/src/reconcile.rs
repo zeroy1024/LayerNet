@@ -115,7 +115,6 @@ pub(super) async fn worker(
                     Some(service)
                         if !desired.observing
                             && can_sync
-                            && desired.policy.network_options.secure()
                             && !desired
                                 .policy
                                 .network_options
@@ -127,17 +126,17 @@ pub(super) async fn worker(
                     _ => None,
                 };
                 // Even when publication or verification failed, an existing
-                // coordinator may still be present in the running snapshot.
+                // gateway may still be present in the running snapshot.
                 let existing = match &gateway {
                     Some(service) if endpoint.as_ref().is_none_or(|e| e.peer_id.is_none()) => {
                         service.existing_endpoint(&desired).await
                     }
                     _ => None,
                 };
-                let coord = existing
+                let gateway_status = existing
                     .as_ref()
                     .or(endpoint.as_ref())
-                    .map(|e| telemetry::exclude_coordinator(&mut info, e, latency_first))
+                    .map(|e| telemetry::exclude_gateway(&mut info, e, latency_first))
                     .unwrap_or_default();
                 let mut snap = telemetry::collect(
                     rpc,
@@ -145,7 +144,7 @@ pub(super) async fn worker(
                     &desired,
                     sampled_at,
                     &mut channels,
-                    (latency_first, coord.relay_peer),
+                    (latency_first, gateway_status.relay_peer),
                     can_sync,
                 )
                 .await;
@@ -174,7 +173,7 @@ pub(super) async fn worker(
                         snap.stats["gateway"] =
                             serde_json::Value::from(if e.peer_id.is_none() || !synced {
                                 "error"
-                            } else if coord.connected {
+                            } else if gateway_status.connected {
                                 "connected"
                             } else {
                                 "connecting"
@@ -518,10 +517,18 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     fn fixture() -> Desired {
+        let node_id = Uuid::new_v4();
+        let mode = easytier_core::config::normalize_secure_mode_config(
+            easytier_proto::common::SecureModeConfig {
+                enabled: true,
+                ..Default::default()
+            },
+        )
+        .unwrap();
         Desired {
             network_id: "test".into(),
             instance_id: Uuid::new_v4(),
-            node_id: Uuid::new_v4(),
+            node_id,
             observing: false,
             network_name: "test-only".into(),
             network_secret: Uuid::new_v4().to_string(),
@@ -534,7 +541,7 @@ mod tests {
             policy: Default::default(),
             addresses: Default::default(),
             vpn_key: None,
-            identity_keys: Default::default(),
+            identity_keys: [(format!("node/{node_id}"), mode.local_private_key.unwrap())].into(),
         }
     }
 
@@ -587,8 +594,11 @@ mod tests {
         assert!(compile::policy_matches(&stored, &target));
         stored.disable_tcp_hole_punching = Some(true);
         assert!(compile::patch(&stored, &target).unwrap().is_none());
-        d.node_id = Uuid::new_v4();
-        assert_eq!(compile::generate(&d).unwrap().peer_urls, before.peers);
+        let other = Desired {
+            policy: d.policy,
+            ..fixture()
+        };
+        assert_eq!(compile::generate(&other).unwrap().peer_urls, before.peers);
     }
 
     #[test]
@@ -804,7 +814,6 @@ mod tests {
         d.identity_keys
             .insert(format!("node/{node}"), mode.local_private_key.unwrap());
         let policy = std::sync::Arc::make_mut(&mut d.policy);
-        policy.network_options.secure_mode = Some(true);
         policy.peers = vec![
             "tcp://self.test:11010".into(),
             "udp://seed.test:11010".into(),
@@ -1017,6 +1026,7 @@ mod tests {
         config.network_secret = None;
         assert!(check_ownership(&d, web, &config).is_err());
         config.network_secret = Some(d.network_secret.clone());
+        config.secure_mode = None;
         config.listener_urls.clear();
         config.no_tun = Some(true);
         config.disable_p2p = Some(true);

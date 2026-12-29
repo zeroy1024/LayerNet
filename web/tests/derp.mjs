@@ -41,19 +41,19 @@ test('导入按规范化地址去重，保留已停用地址，由用户筛选�
   assert.equal(matchEndpoint(second,'上海'),false)
 })
 
-test('DERP 操作始终保留托管安全模式和其他网络配置',()=>{
+test('DERP 操作保留其他配置，不生成安全开关',()=>{
   const policy={network_options:{dns:{domain:'lan.test'}}}
   const enabled=derpDraft(policy,active)
-  assert.deepEqual(enabled.network_options,{...policy.network_options,secure_mode:true,derp:active})
+  assert.deepEqual(enabled.network_options,{...policy.network_options,derp:active})
   const stopped=derpDraft(enabled,{...active,enabled:false})
-  assert.equal(stopped.network_options.secure_mode,true)
+  assert.ok(!('secure_mode' in stopped.network_options))
   const removed=derpDraft(stopped,{enabled:false,endpoints:[]})
-  assert.deepEqual(removed.network_options,{...policy.network_options,secure_mode:true})
+  assert.deepEqual(removed.network_options,{...policy.network_options})
   assert.equal(policy.network_options.derp,undefined)
 })
 
 test('配置下发排除凭证、仅观察和已撤销节点，运行报告仅取在线且已回读当前版本的节点',()=>{
-  const policy={network_options:{credentials:{grant:{}},secure_mode:true,derp:active}}
+  const policy={network_options:{credentials:{grant:{}},derp:active}}
   const members=[{id:'ok'},{id:'old',applied_revision:1},{id:'offline',online:false},{id:'grant'},{id:'watch',observing:true},{id:'revoked',revoked:true}]
     .map(item=>({online:true,state:'applied',revision:2,applied_revision:2,...item}))
   const stats={nodes:members.map(n=>({id:n.id,online:true,stats:{derp_overlay:true,routes:[{via_derp:true},{}]}}))}

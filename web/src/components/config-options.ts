@@ -89,7 +89,6 @@ export const advancedOptions=groups.flatMap(group=>group.items)
 const byKey=new Map<string,AdvancedOption>(advancedOptions.map(item=>[item.id,item]))
 
 export function advancedName(key:string) {
-  if (key==='disable_encryption') return '传输加密'
   return byKey.get(key)?.name ?? central[key as keyof typeof central] ?? key
 }
 

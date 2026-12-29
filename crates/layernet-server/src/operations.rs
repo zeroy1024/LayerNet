@@ -48,9 +48,8 @@ pub fn router() -> Router<Control> {
 }
 
 async fn import_preview(State(c): State<Control>, b: Body<Blueprint>) -> ApiResult<Json<Preview>> {
-    let Json(mut plan) = b?;
-    crate::plan::secure_defaults(&mut plan.policy);
-    let mut warnings = plan.validate_change()?;
+    let Json(plan) = b?;
+    let mut warnings = plan.validate()?;
     if !plan.nodes.is_empty() {
         c.enrollment_address()?;
     }
@@ -101,11 +100,12 @@ async fn history(State(c): State<Control>, Path(net): Path<String>) -> ApiResult
     Ok(Json(json!({"versions":c.db.versions(&net).await?})))
 }
 async fn saved(c: &Control, net: &str, rev: i64) -> ApiResult<Blueprint> {
-    let mut draft = c.db.saved_version(net, rev).await?;
-    crate::plan::upgrade_managed(&mut draft.policy);
-    draft.upgrade_firewall()?;
-    Ok(draft)
+    c.db.saved_version(net, rev).await.map_err(|err| match err {
+        crate::database::DbError::InvalidData => ApiError::Invalid("历史版本的配置格式不受支持"),
+        _ => ApiError::from(err),
+    })
 }
+
 async fn snapshot(
     State(c): State<Control>,
     Path((net, rev)): Path<(String, i64)>,
@@ -199,17 +199,12 @@ async fn samples(
 // ET generates AllowedIPs from the attached peer's subnet and the routes
 // currently known to the gateway. A separate pool needs the mesh as well.
 // Resolve from the saved policy so an offline proxy cannot change a download.
-fn profile_routes(
-    draft: &Blueprint,
-    network: Option<&VpnNetwork>,
-    client: &VpnClient,
-) -> Option<String> {
+fn profile_routes(draft: &Blueprint, network: &VpnNetwork, client: &VpnClient) -> String {
     if !client.allowed_ips.is_empty() {
-        return Some(client.allowed_ips.join(", "));
+        return client.allowed_ips.join(", ");
     }
-    let network = network?;
     if !network.allowed_ips.is_empty() {
-        return Some(network.allowed_ips.join(", "));
+        return network.allowed_ips.join(", ");
     }
     let mut routes = vec![draft.cidr.as_str(), network.cidr.as_str()];
     routes.extend(
@@ -220,7 +215,7 @@ fn profile_routes(
             .filter(|r| r.enabled)
             .map(|r| r.advertised()),
     );
-    Some(routes.join(", "))
+    routes.join(", ")
 }
 
 async fn profile(
@@ -285,7 +280,7 @@ async fn control_events(State(c): State<Control>) -> ApiResult<Json<Value>> {
 async fn status(State(c): State<Control>) -> ApiResult<Json<Value>> {
     let count = c.db.revision_count().await?;
     Ok(Json(
-        json!({"version":env!("CARGO_PKG_VERSION"),"mode":"managed","management_addr":c.entry.borrow().address(c.management_listen),"management_listen":c.management_listen.to_string(),
+        json!({"version":env!("CARGO_PKG_VERSION"),"management_addr":c.entry.borrow().address(c.management_listen),"management_listen":c.management_listen.to_string(),
         "online":c.sessions.lock().await.len(),"revisions":count,"et":"2.7.2","sqlite":c.db.is_sqlite(),"runtime":c.monitor.snapshot()}),
     ))
 }
@@ -405,119 +400,55 @@ async fn openapi() -> impl axum::response::IntoResponse {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::{control::tests::fixture, plan::encode};
-    use layernet_easytier::policy::{Portal, Rule};
-    use uuid::Uuid;
+    use crate::control::tests::fixture;
 
     #[tokio::test]
-    async fn firewall_upgrade_and_restore_resolve_ids_within_each_snapshot() {
-        let (c, _, id) = fixture().await;
-        let (_, mut old) = c.blueprint("a").await.unwrap();
-        let client = Uuid::new_v4().to_string();
-        let portal = Uuid::new_v4().to_string();
-        old.policy.vpn.push(Portal {
-            id: portal.clone(),
-            name: "Portal".into(),
-            node_id: id.clone(),
-            listen_port: 51820,
-            enabled: true,
-            clients: vec![VpnClient {
-                id: client.clone(),
-                name: "Phone".into(),
-                ip: "10.42.0.2".into(),
-                enabled: true,
-                ..Default::default()
-            }],
-            ..Default::default()
-        });
-        let pool = Uuid::new_v4().to_string();
-        let device = Uuid::new_v4().to_string();
-        old.policy.vpn_networks.push(VpnNetwork {
-            id: pool.clone(),
-            name: "Remote".into(),
-            cidr: "10.80.0.0/24".into(),
-            enabled: true,
-            portal_ids: vec![portal.clone()],
-            clients: vec![VpnClient {
-                id: device.clone(),
-                name: "Tablet".into(),
-                ip: "10.80.0.20".into(),
-                portal_id: Some(portal),
-                enabled: false,
-                ..Default::default()
-            }],
-            ..Default::default()
-        });
-        old.policy.firewall.rules.push(Rule {
-            id: Uuid::new_v4().to_string(),
-            name: "Web".into(),
-            enabled: true,
-            sources: vec![
-                client,
-                "10.42.0.2".into(),
-                "192.168.0.0/024".into(),
-                "192.168.1.0/+24".into(),
-                pool.clone(),
-            ],
-            destinations: vec![id.clone(), device.clone()],
-            protocols: vec!["tcp".into()],
-            ports: "+22, +80 - +88 ,443".into(),
-            action: "allow".into(),
-            ..Default::default()
-        });
-        assert!(old.validate_change().is_err());
-        sqlx::query("UPDATE networks SET policy=$1")
-            .bind(encode(&old.policy).unwrap())
-            .execute(c.db.test_pool())
-            .await
-            .unwrap();
-        c.prepare().await.unwrap();
-        c.prepare().await.unwrap();
-        let (rev, upgraded) = c.blueprint("a").await.unwrap();
-        assert_eq!(rev, 2);
-        assert_eq!(c.node("a", &id).await.unwrap().revision, 1);
-        let rule = &upgraded.policy.firewall.rules[0];
-        assert_eq!(
-            rule.sources,
-            [
-                "10.42.0.2",
-                "10.42.0.2",
-                "192.168.0.0/24",
-                "192.168.1.0/24",
-                "10.80.0.0/24"
-            ]
-        );
-        assert_eq!(rule.destinations, ["10.42.0.1", "10.80.0.20"]);
-        assert!(rule.source_ports.is_empty());
-        assert_eq!(rule.ports, "22, 80 - 88 ,443");
-        for endpoint in [pool, device] {
-            let mut request = upgraded.clone();
-            request.policy.firewall.rules[0].destinations = vec![endpoint];
-            assert!(request.validate_change().is_err());
-        }
-
-        let mut edited = upgraded.clone();
-        edited.nodes[0].ip = "10.42.0.3".into();
-        edited.policy.vpn[0].clients[0].ip = "10.42.0.4".into();
-        edited.policy.vpn_networks[0].cidr = "10.81.0.0/24".into();
-        edited.policy.vpn_networks[0].clients[0].ip = "10.81.0.20".into();
-        c.apply("a", rev, &edited, "换地址", true).await.unwrap();
-        assert_eq!(c.blueprint("a").await.unwrap().1, edited);
-        assert_eq!(saved(&c, "a", 1).await.unwrap(), upgraded);
-        let _ = restore(
-            State(c.clone()),
-            Path(("a".into(), 1)),
-            Ok(Json(Revision { revision: rev + 1 })),
+    async fn saved_version_rejects_obsolete_fields_without_conversion() {
+        let (c, _, _) = fixture().await;
+        let (rev, snapshot) = c.blueprint("a").await.unwrap();
+        let mut data = serde_json::to_value(&snapshot).unwrap();
+        data["policy"]["network_options"] = serde_json::json!({"secure_mode": true});
+        sqlx::query(
+            "INSERT INTO revisions(network_id,revision,summary,snapshot) VALUES('a',$1,'test',$2)",
         )
+        .bind(rev)
+        .bind(data.to_string())
+        .execute(c.db.test_pool())
         .await
         .unwrap();
-        assert_eq!(c.blueprint("a").await.unwrap(), (rev + 2, upgraded));
-        let text: String = sqlx::query_scalar("SELECT snapshot FROM revisions WHERE revision=1")
-            .fetch_one(c.db.test_pool())
-            .await
-            .unwrap();
-        assert_eq!(text, encode(&old).unwrap());
+        assert!(matches!(
+            super::saved(&c, "a", rev).await,
+            Err(super::ApiError::Invalid(_))
+        ));
+        assert_eq!(c.blueprint("a").await.unwrap(), (rev, snapshot));
+    }
+
+    #[tokio::test]
+    async fn firewall_snapshot_rejects_node_ids_and_keeps_literal_addresses() {
+        let (c, _, id) = fixture().await;
+        let (_, mut draft) = c.blueprint("a").await.unwrap();
+        draft
+            .policy
+            .firewall
+            .rules
+            .push(layernet_easytier::policy::Rule {
+                id: uuid::Uuid::new_v4().to_string(),
+                name: "SSH".into(),
+                enabled: true,
+                sources: vec!["*".into()],
+                destinations: vec![id],
+                protocols: vec!["tcp".into()],
+                ports: "22".into(),
+                action: "allow".into(),
+                ..Default::default()
+            });
+        assert!(draft.validate().is_err());
+        draft.policy.firewall.rules[0].destinations = vec![draft.nodes[0].ip.clone()];
+        draft.validate().unwrap();
+        let mut changed = draft.clone();
+        changed.nodes[0].ip = "10.42.0.3".into();
+        changed.validate().unwrap();
+        assert_eq!(changed.policy.firewall, draft.policy.firewall);
     }
 }
 

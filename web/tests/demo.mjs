@@ -53,7 +53,7 @@ async function capture(context, lab) {
   const initial = page.waitForResponse(origin+'/api/v1/networks')
   await page.goto(origin)
   const data = await (await initial).json()
-  assert.equal(data.mode, 'managed')
+  assert.ok(!('mode' in data))
   assert.equal(data.networks.length, 1)
   const [network] = data.networks
   assert.equal(network.nodes.length, 8)

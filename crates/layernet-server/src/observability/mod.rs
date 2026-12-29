@@ -296,8 +296,8 @@ struct Nodes {
     failed: usize,
     pending: usize,
     fresh: usize,
-    coord: usize,
-    coord_errors: usize,
+    gateway_connected: usize,
+    gateway_errors: usize,
     relay_bps: Option<f64>,
     overdue: bool,
     burst: bool,
@@ -324,12 +324,12 @@ async fn nodes(
             connected.insert(id.clone());
             if let Some(stats) = s.fresh_stats(*rev, at) {
                 result.fresh += 1;
-                if let Some(rate) = stats["coord_tx_bytes_per_sec"].as_f64() {
+                if let Some(rate) = stats["gateway_tx_bytes_per_sec"].as_f64() {
                     *result.relay_bps.get_or_insert(0.) += 8. * rate;
                 }
                 match stats["gateway"].as_str() {
-                    Some("connected") => result.coord += 1,
-                    Some("error") => result.coord_errors += 1,
+                    Some("connected") => result.gateway_connected += 1,
+                    Some("error") => result.gateway_errors += 1,
                     _ => (),
                 }
             }
@@ -400,8 +400,8 @@ pub async fn run(c: Control, backup_limit: Option<i64>) {
             .and_then(Result::ok);
         let probe_ms = t.elapsed().as_micros().div_ceil(1000) as u64;
         let gateway = c.gateway_service();
-        let coord = if let Some(coordinator) = &gateway {
-            timeout(Duration::from_millis(500), coordinator.instance_count())
+        let gateway_instances = if let Some(service) = &gateway {
+            timeout(Duration::from_millis(500), service.instance_count())
                 .await
                 .ok()
         } else {
@@ -520,12 +520,12 @@ pub async fn run(c: Control, backup_limit: Option<i64>) {
                 at,
             );
             rules.check(
-                "coordinator",
+                "gateway",
                 "Gateway 实例或连接持续异常",
                 false,
-                observation
-                    .as_ref()
-                    .map(|n| n.coord_errors > 0 || gateway.is_some() && coord.is_none()),
+                observation.as_ref().map(|n| {
+                    n.gateway_errors > 0 || gateway.is_some() && gateway_instances.is_none()
+                }),
                 60,
                 at,
             );
@@ -606,16 +606,16 @@ pub async fn run(c: Control, backup_limit: Option<i64>) {
         let mut values = json!({
             "cleanup_ok":c.monitor.lock().cleanup_failed.map(|v|!v),
             "rpc_calls_total":calls,"rpc_seconds_total":micros as f64/1e6,"rpc_timeouts_total":timeouts,
-            "coord_start_errors_total":gateway.as_ref().map(|s|s.start_errors.load(std::sync::atomic::Ordering::Relaxed)),
-            "coord_admission_errors_total":gateway.as_ref().map(|s|s.admission_errors.load(std::sync::atomic::Ordering::Relaxed)),
+            "gateway_start_errors_total":gateway.as_ref().map(|s|s.start_errors.load(std::sync::atomic::Ordering::Relaxed)),
+            "gateway_admission_errors_total":gateway.as_ref().map(|s|s.admission_errors.load(std::sync::atomic::Ordering::Relaxed)),
             "health":health,"at":at,"uptime_seconds":start.elapsed().as_secs(),"cpu_percent":cpu,"rss_bytes":rss,"fds":fds,
-            "http_p95_ms":p95,"streams":64-c.streams.available_permits(),"probe_ms":probe_ms,"coord_instances":coord,
+            "http_p95_ms":p95,"streams":64-c.streams.available_permits(),"probe_ms":probe_ms,"gateway_instances":gateway_instances,
             "db_bytes":disk.bytes,"wal_bytes":disk.wal,"disk_available_bytes":disk.available,"disk_free_percent":disk.free_percent,
             "backup_at":disk.backup,"backup_limit":backup_limit,"totals":totals,"alerts":active,
         });
         if let Some(n) = observation {
             let fields = json!({"online":n.online,"synced":n.synced,"failed":n.failed,"pending":n.pending,"fresh":n.fresh,
-                "coord_connected":n.coord,"coord_errors":n.coord_errors,"relay_bps":n.relay_bps});
+                "gateway_connected":n.gateway_connected,"gateway_errors":n.gateway_errors,"relay_bps":n.relay_bps});
             values
                 .as_object_mut()
                 .unwrap()

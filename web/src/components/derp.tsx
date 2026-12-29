@@ -140,7 +140,7 @@ function DerpEditor({scope,edit,close,published}:{scope:Scope;edit:Edit;close:()
   const reviewItems=edit.kind==='import' ? imported : edit.kind==='master' && enabled ? next.filter(item=>item.enabled) : []
   const description=detail+(enabled?
     '将向正式节点下发 '+count+' 个地址，凭证节点不接收 DERP 配置。':
-    stopping?(edit.kind==='master'?'':'已无启用地址，将同时关闭 DERP。')+'停止下发中继地址，保留网络安全模式。':
+    stopping?(edit.kind==='master'?'':'已无启用地址，将同时关闭 DERP。')+'停止下发中继地址。':
     'DERP 中继未启用，本次只保存地址。')
   return <Publish scope={scope} title={title} description={description}
     facts={manual || original ? [

@@ -15,7 +15,7 @@ export type PeerRow = {url:string;owner:string;publicKey?:string}
 // address-keyed mapping only after checking for collisions and missing owners.
 export function peerRows(policy:Policy):PeerRow[] {
   const owners = new Map(Object.entries(policy.peer_owners ?? {}))
-  return policy.peers.map(url=>({url,owner:owners.get(url) ?? '',...(policy.network_options?.secure_mode?{publicKey:policy.network_options.peer_keys?.[url]??''}:{})}))
+  return policy.peers.map(url=>({url,owner:owners.get(url) ?? '',publicKey:policy.network_options?.peer_keys?.[url]??''}))
 }
 
 function validAddress(url:string) {
@@ -55,9 +55,12 @@ export function peerPlan(policy:Policy, rows:PeerRow[], nodes:Members) {
   const bindings:[string,string][] = []
   rows.forEach(({owner},i)=>{if(owner)bindings.push([peers[i],owner])})
   const result={...policy}
-  if(policy.network_options?.secure_mode) {
-    const keys=Object.fromEntries(rows.filter(r=>r.publicKey?.trim()).map(r=>[r.url.trim(),r.publicKey!.trim()]))
-    result.network_options={...policy.network_options,peer_keys:Object.keys(keys).length?keys:undefined}
+  const keys=Object.fromEntries(rows.filter(r=>r.publicKey?.trim()).map(r=>[r.url.trim(),r.publicKey!.trim()]))
+  if (Object.keys(keys).length || policy.network_options?.peer_keys) {
+    const options={...policy.network_options}
+    if (Object.keys(keys).length) options.peer_keys=keys
+    else delete options.peer_keys
+    result.network_options=Object.keys(options).length ? options : undefined
   }
   return {policy:{...result,peers,peer_owners:bindings.length ? Object.fromEntries(bindings) : undefined},error:''}
 }
@@ -84,7 +87,7 @@ export function peerChanges(before:Policy,after:Policy,nodes:Members) {
 
 type PeerProps = {
   focus?:string
-  nodes:Members; rows:PeerRow[]; change:(rows:PeerRow[])=>void; error:string; busy?:boolean; secure?:boolean
+  nodes:Members; rows:PeerRow[]; change:(rows:PeerRow[])=>void; error:string; busy?:boolean
 }
 
 // The draft stays in the enclosing form when the optional fields are collapsed.
@@ -105,7 +108,7 @@ export function PeerSettings(props:PeerProps) {
   </div>
 }
 
-function PeerEditor({nodes,rows,change,error,busy=false,secure,focus}:PeerProps) {
+function PeerEditor({nodes,rows,change,error,busy=false,focus}:PeerProps) {
   const id = useId()
   const problem = error ? rowProblem(rows,nodes) : undefined
   const invalid = problem?.message===error ? problem : undefined
@@ -117,7 +120,7 @@ function PeerEditor({nodes,rows,change,error,busy=false,secure,focus}:PeerProps)
       <div className="help-caption"><h3 id={id+'-title'}>手动对端（Peers） <small>{rows.length} / 32</small></h3>
         <HelpTip label="手动对端（Peers）" descriptionId={id+'-help'}>指定节点主动连接的 EasyTier 对端。使用 Gateway 时通常可留空。关联节点不会收到自己的地址，外部节点地址会下发给全部节点。</HelpTip>
       </div>
-      <Button type="button" variant="link" disabled={busy || rows.length>=32} onClick={()=>change([...rows,{url:'',owner:'',publicKey:secure?'':undefined}])}>
+      <Button type="button" variant="link" disabled={busy || rows.length>=32} onClick={()=>change([...rows,{url:'',owner:'',publicKey:''}])}>
         <Plus/>添加对端
       </Button>
     </div>
@@ -148,10 +151,10 @@ function PeerEditor({nodes,rows,change,error,busy=false,secure,focus}:PeerProps)
               </ComboboxList>
             </ComboboxContent>
           </Combobox>
-          {(secure || row.publicKey!==undefined) && <Input className="col-span-full" maxLength={44} autoComplete="off"
+          <Input className="col-span-full" maxLength={44} autoComplete="off"
             aria-label={'对端公钥 '+(i+1)} placeholder="对端公钥（可选，仅填写公钥）" spellCheck={false}
             aria-invalid={invalid?.index===i && invalid.field==='key'} value={row.publicKey??''}
-            onChange={e=>update(i,{...row,publicKey:e.target.value})}/>}
+            onChange={e=>update(i,{...row,publicKey:e.target.value})}/>
         </div>
         <Tooltip disabled={busy}>
           <TooltipTrigger render={<Button type="button" variant="destructive" size="icon" disabled={busy}

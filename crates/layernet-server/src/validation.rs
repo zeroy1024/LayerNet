@@ -1,7 +1,7 @@
 use crate::error::ApiResult;
 use layernet_core::{Subnet, network_name};
 use layernet_easytier::policy::{
-    Advanced, MAX_VPN_PORTAL_CLIENTS, Policy, VpnClient, protocol_default_port, validate_firewall,
+    Advanced, MAX_VPN_PORTAL_CLIENTS, Policy, protocol_default_port, validate_firewall,
 };
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
@@ -48,7 +48,6 @@ fn vpn_routes(values: &[String], ranges: &[(u32, u32)]) -> ApiResult<()> {
 
 fn vpn_devices(
     policy: &Policy,
-    mesh: Subnet,
     ips: &mut HashSet<Ipv4Addr>,
     routes: &[(u32, u32)],
     originals: &[(&str, u32, u32)],
@@ -82,48 +81,31 @@ fn vpn_devices(
         }
     }
 
-    let mut validate_client = |client: &VpnClient,
-                               pool: Subnet,
-                               portal: &str,
-                               names: &mut HashSet<String>|
-     -> ApiResult<()> {
-        register(&client.id, &client.name)?;
-        if !names.insert(client.name.to_lowercase()) {
-            return Err("VPN 设备名称重复".into());
-        }
-        if client.enabled {
-            let available = capacity.get_mut(portal).ok_or("VPN 入口不存在")?;
-            *available = available
-                .checked_sub(1)
-                .ok_or("同一入口合计最多启用 64 台 VPN 设备")?;
-        }
-        vpn_routes(&client.allowed_ips, &ranges)?;
-        if client.ip.parse::<Ipv4Addr>().is_err() {
-            return Err("VPN 设备需要明确填写虚拟 IP".into());
-        }
-        ips.insert(pool.allocate(Some(&client.ip), ips)?);
-        Ok(())
-    };
-    for portal in &policy.vpn {
-        let mut names = HashSet::new();
-        for client in &portal.clients {
-            if client.portal_id.is_some() {
-                return Err("直属设备不能另选入口".into());
-            }
-            validate_client(client, mesh, &portal.id, &mut names)?;
-        }
-    }
     for network in &policy.vpn_networks {
         let pool = Subnet::parse(&network.cidr)?;
         vpn_routes(&network.allowed_ips, &ranges)?;
         let mut names = HashSet::new();
         for client in &network.clients {
-            let portal = client
-                .portal_id
-                .as_ref()
-                .filter(|id| network.portal_ids.contains(id))
-                .ok_or("VPN 设备必须选择所属网络关联的一个入口")?;
-            validate_client(client, pool, portal, &mut names)?;
+            register(&client.id, &client.name)?;
+            if !network.portal_ids.contains(&client.portal_id) {
+                return Err("VPN 设备必须选择所属网络关联的一个入口".into());
+            }
+            if !names.insert(client.name.to_lowercase()) {
+                return Err("VPN 设备名称重复".into());
+            }
+            if client.enabled {
+                let available = capacity
+                    .get_mut(client.portal_id.as_str())
+                    .ok_or("VPN 入口不存在")?;
+                *available = available
+                    .checked_sub(1)
+                    .ok_or("同一入口合计最多启用 64 台 VPN 设备")?;
+            }
+            vpn_routes(&client.allowed_ips, &ranges)?;
+            if client.ip.parse::<Ipv4Addr>().is_err() {
+                return Err("VPN 设备需要明确填写虚拟 IP".into());
+            }
+            ips.insert(pool.allocate(Some(&client.ip), ips)?);
         }
     }
     Ok(())
@@ -197,15 +179,11 @@ pub(crate) fn validate_against(
         return Err("单次发布超过资源上限".into());
     }
     let mut warnings = vec![];
-    if !p.network_options.secure() {
-        return Err("托管网络必须开启安全模式".into());
-    }
     p.network_options.validate(&p.peers, addresses)?;
     let mesh = p.listen_port.unwrap_or(11010);
     let mut ports = HashSet::new();
     let mut direct_only = false;
     let mut inactive_exit = false;
-    let mut insecure = false;
     let mut socks = false;
     let mut proxy_input = false;
     let mut encryption = HashSet::new();
@@ -238,18 +216,12 @@ pub(crate) fn validate_against(
                 );
             }
             socks |= a.socks5_port.unwrap_or(0) > 0;
-            insecure |= a.disable_encryption == Some(true)
-                || a.encryption_algorithm.as_deref() == Some("xor");
-            encryption.insert((
-                a.disable_encryption.unwrap_or(false),
+            encryption.insert(
                 a.encryption_algorithm
                     .clone()
                     .unwrap_or_else(|| "aes-gcm".into()),
-            ));
+            );
         }
-    }
-    if insecure {
-        return Err("托管网络不能关闭传输加密或使用 XOR".into());
     }
     if previous.is_none_or(|old| old.defaults != p.defaults || old.overrides != p.overrides) {
         if direct_only {
@@ -385,16 +357,10 @@ pub(crate) fn validate_against(
     }
     for v in &p.vpn {
         register(&v.id, &v.name)?;
-        if !gateways.insert(v.node_id.as_str())
-            || v.listen_port == 0
-            || v.clients.len() > MAX_VPN_PORTAL_CLIENTS
-        {
-            return Err("每节点最多一个 VPN 入口，端口 1–65535，设备上限 64".into());
+        if !gateways.insert(v.node_id.as_str()) || v.listen_port == 0 {
+            return Err("每节点最多一个 VPN 入口，端口 1–65535".into());
         }
-        if v.enabled
-            && p.network_options.secure()
-            && p.network_options.credentials.contains_key(&v.node_id)
-        {
+        if v.enabled && p.network_options.credentials.contains_key(&v.node_id) {
             return Err("使用节点凭证的节点不能启用 WireGuard VPN 入口，请改用正式节点".into());
         }
         if v.enabled && !ports.insert((v.node_id.as_str(), "udp", v.listen_port)) {
@@ -414,7 +380,7 @@ pub(crate) fn validate_against(
             }
         }
     }
-    vpn_devices(p, subnet, &mut ips, &routes, &originals, &mut register)?;
+    vpn_devices(p, &mut ips, &routes, &originals, &mut register)?;
     let mut wildcard = false;
     let mut custom = false;
     let targets_changed = previous.is_none_or(|old| {
@@ -506,7 +472,6 @@ mod tests {
             (Uuid::new_v4().to_string(), "10.42.0.3".into()),
         ]);
         let mut p = Policy::default();
-        p.network_options.secure_mode = Some(true);
         p.services.push(Service {
             id: Uuid::new_v4().to_string(),
             name: "HTTP".into(),

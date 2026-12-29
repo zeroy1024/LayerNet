@@ -3,7 +3,7 @@ export DEV_LAB := $(PROJECT)-test:et272
 TEST := docker compose -p $(PROJECT)-test --progress quiet -f deploy/dev/test.yaml run --rm --no-deps -T
 TOOLS := $(TEST) tools
 BROWSER := $(TEST) browser
-NETWORK_CASES := test-direct test-routes test-vpn test-advanced test-secure test-nat test-coord test-derp
+NETWORK_CASES := test-direct test-routes test-vpn test-advanced test-secure test-nat test-gateway test-derp
 .PHONY: check unit-web unit-server test-web test-server test-api test-client test-browser test-all test-lint \
   test-deps test-dist test-debug test-release test-lab-image test-network test-forwarding test-firewall $(NETWORK_CASES)
 

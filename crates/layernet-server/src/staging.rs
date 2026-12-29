@@ -10,7 +10,7 @@ use std::{collections::BTreeMap, env, io::Read, path::PathBuf};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Legacy {
+struct StagedNetwork {
     draft: Blueprint,
     network_name: String,
     network_secret: String,
@@ -28,11 +28,10 @@ pub async fn stage() -> Result<()> {
         .take(plan::MAX_POLICY_BYTES as u64 + 1)
         .read_to_end(&mut buf)?;
     ensure!(buf.len() <= plan::MAX_POLICY_BYTES, "暂存输入过大");
-    let mut input: Legacy =
+    let input: StagedNetwork =
         serde_json::from_slice(&buf).map_err(|_| anyhow::anyhow!("暂存输入格式不符合约定"))?;
-    plan::secure_defaults(&mut input.draft.policy);
     let draft = &input.draft;
-    draft.validate_change()?;
+    draft.validate()?;
     ensure!(
         !input.network_name.is_empty()
             && !input.network_secret.is_empty()

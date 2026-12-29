@@ -103,11 +103,9 @@ impl Transaction {
                 .collect(),
         )
     }
-    pub async fn network_secrets(
-        &mut self,
-    ) -> DbResult<Vec<(String, String, i64, Option<String>)>> {
+    pub async fn network_secrets(&mut self) -> DbResult<Vec<(String, String, Option<String>)>> {
         Ok(
-            sqlx::query_as("SELECT id,network_secret,revision,et_name FROM networks")
+            sqlx::query_as("SELECT id,network_secret,et_name FROM networks")
                 .fetch_all(&mut *self.inner)
                 .await?,
         )

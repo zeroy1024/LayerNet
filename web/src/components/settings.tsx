@@ -1,6 +1,6 @@
 import {TableAction} from '@/components/table-action'
 import { addressNumber, addressUsage, mtuError, mtuLimits, nameError, networkHints, networkPool, occupiedAddresses, portLimits } from '@/lib/network-fields'
-import { api, message, type Configuration, type Coordinator, type Network, type NetworkNode } from '../api'
+import { api, message, type Configuration, type Gateway, type Network, type NetworkNode } from '../api'
 import { gatewaySummary } from '@/lib/gateway'
 import { nodeInfo } from '@/lib/node-info'
 import { vpnUsage } from '@/lib/vpn'
@@ -38,14 +38,11 @@ function AllocationSection({scope}:{scope:Scope}){
   const [followRange,setFollowRange]=useState(false)
   const change=(next:typeof pool,follow=false)=>{setEdit(next);setFollowRange(follow)}
   const [search,setSearch]=useState('')
-  const assignments=[
-    ...scope.network.nodes.map(n=>({name:n.name,ip:n.ip,kind:'网络节点'})),
-    ...scope.policy.vpn.flatMap(v=>v.clients.map(c=>({name:c.name,ip:c.ip,kind:'VPN · '+v.name}))),
-  ].sort((a,b)=>ipNumber(a.ip)-ipNumber(b.ip))
-  const occupied=occupiedAddresses(scope.network,scope.policy)
+  const assignments=scope.network.nodes.map(n=>({name:n.name,ip:n.ip})).sort((a,b)=>ipNumber(a.ip)-ipNumber(b.ip))
+  const occupied=occupiedAddresses(scope.network)
   const usage=addressUsage(pool,occupied)
   const needle=search.trim().toLowerCase()
-  const filtered=needle?assignments.filter(a=>[a.name,a.ip,a.kind].some(v=>v.toLowerCase().includes(needle))):assignments
+  const filtered=needle?assignments.filter(a=>[a.name,a.ip].some(v=>v.toLowerCase().includes(needle))):assignments
   const poolError=(value:string)=>{
     const ip=ipNumber(value)
     if (!Number.isFinite(ip)) return '请输入完整的 IPv4 地址。'
@@ -59,7 +56,7 @@ function AllocationSection({scope}:{scope:Scope}){
     edit.start!==pool.start || edit.end!==pool.end || edit.automatic!==pool.automatic)
   return <>
     <SettingsGroup title="地址分配"
-      help="控制面为节点分配固定 IPv4。节点和主网直连 VPN 设备共用此池，离线或停用仍占用地址。"
+      help="控制面为节点分配固定 IPv4。节点离线后仍保留地址。VPN 设备使用独立地址池。"
       actions={<Button variant="secondary" onClick={()=>change(pool,!scope.policy.ipv4_pool)}><Pencil/>编辑地址池</Button>}>
       <div className="settings-row">
         <span>分配方式</span>
@@ -98,13 +95,12 @@ function AllocationSection({scope}:{scope:Scope}){
       actions={!!assignments.length && <SettingsSearch label="搜索地址占用" placeholder="名称或虚拟 IP" value={search} onChange={setSearch}/>}>
       {filtered.length ? <div className="table-wrap">
         <Table aria-label="地址占用">
-          <TableHeader><TableRow><TableHead>虚拟 IP</TableHead><TableHead>使用者</TableHead><TableHead>类型 / 网关</TableHead><TableHead>地址位置</TableHead></TableRow></TableHeader>
+          <TableHeader><TableRow><TableHead>虚拟 IP</TableHead><TableHead>节点</TableHead><TableHead>地址位置</TableHead></TableRow></TableHeader>
           <TableBody>{filtered.map(a=>{
             const inPool = ipNumber(a.ip)>=ipNumber(pool.start)&&ipNumber(a.ip)<=ipNumber(pool.end)
             return <TableRow key={a.ip}>
               <TableCell data-kind="title" data-label="虚拟 IP"><strong className="mono">{a.ip}</strong></TableCell>
-              <TableCell data-label="使用者">{a.name}</TableCell>
-              <TableCell data-label="类型 / 网关" className="whitespace-normal wrap-anywhere">{a.kind}</TableCell>
+              <TableCell data-label="节点">{a.name}</TableCell>
               <TableCell data-label="地址位置"><span className={'pill '+(inPool?'green':'orange')}>{inPool?'池内':'池外'}</span></TableCell>
             </TableRow>
           })}</TableBody>
@@ -226,16 +222,16 @@ function NetworkReviewSheet({network,config,draft,changes,newRange,mtuChanged,un
   </Sheet>
 }
 
-export function SettingsPage({scope, coordinator, configure, showDetail, section, openSection}: {
+export function SettingsPage({scope, gateway, configure, showDetail, section, openSection}: {
   showDetail:(id:string)=>void
   scope:Scope
-  coordinator?:Coordinator
+  gateway?:Gateway
   configure:(id?:string)=>void
   section:string
   openSection?:(section:string)=>void
 }) {
-  if (section==='mesh' || section==='derp')
-    return <NetworkMesh scope={scope} coordinator={coordinator} configure={configure} openSection={openSection}/>
+  if (section==='mesh')
+    return <NetworkMesh scope={scope} gateway={gateway} configure={configure} openSection={openSection}/>
   if (section==='dns') return <NetworkDns scope={scope} configure={configure}/>
   if (section==='security')
     return <NetworkSecurity scope={scope} showDetail={showDetail} openMesh={openSection ? ()=>openSection('mesh') : undefined}/>
@@ -369,9 +365,9 @@ function NetworkGeneral({scope, configure}: {scope:Scope; configure:(id?:string)
   </>
 }
 
-function NetworkMesh({scope, coordinator, configure, openSection}: {
+function NetworkMesh({scope, gateway, configure, openSection}: {
   scope:Scope
-  coordinator?:Coordinator
+  gateway?:Gateway
   configure:(id?:string)=>void
   openSection?:(section:string)=>void
 }) {
@@ -409,7 +405,7 @@ function NetworkMesh({scope, coordinator, configure, openSection}: {
   const dirty = changes.length > 0
   const canReview = !locked && dirty && !plan?.error && !listenError
 
-  const coordination = coordinator && gatewaySummary(network.nodes, policy, scope.stats)
+  const gatewayStatus = gateway && gatewaySummary(network.nodes, policy, scope.stats)
 
   const coreOverrides = useMemo(()=>{
     const map: Partial<Record<Exclude<keyof typeof policy.defaults,'advanced'>, NetworkNode[]>> = {}
@@ -439,17 +435,17 @@ function NetworkMesh({scope, coordinator, configure, openSection}: {
       <SettingsGroup title="默认连接策略" help="仅影响继承默认值的节点。Magic DNS 在「DNS 管理」中设置。">
         <ConfigFlags defaults={policy.defaults} values={inputs} member={false} items={meshOptions}
           disabled={locked} change={next=>patch({flags:next})} overrides={coreOverrides} onConfigureNode={configure}/>
-        {coordinator && coordination && <div className="settings-row">
+        {gateway && gatewayStatus && <div className="settings-row">
           <span>Gateway</span>
           <div>
             <div className="split-line">
-              <span>{coordinator.relay_data?'允许中继业务流量':'仅转发信令'}</span>
-              <span className={coordination.failed?'notice':'subtle'}>{scope.statsPending?'正在读取…':coordination.label}</span>
+              <span>{gateway.relay_data?'允许中继业务流量':'仅转发信令'}</span>
+              <span className={gatewayStatus.failed?'notice':'subtle'}>{scope.statsPending?'正在读取…':gatewayStatus.label}</span>
             </div>
-            <p className="hint">仅限正式节点{!!coordination.disabled && <> · {coordination.disabled} 台未开启打洞</>}</p>
+            <p className="hint">仅限正式节点{!!gatewayStatus.disabled && <> · {gatewayStatus.disabled} 台未开启打洞</>}</p>
           </div>
         </div>}
-        {!coordinator && !rows.length && !policy.network_options?.derp?.enabled && <p className="notice mt-3" role="status">
+        {!gateway && !rows.length && !policy.network_options?.derp?.enabled && <p className="notice mt-3" role="status">
           尚未配置组网入口。请在「系统 → Gateway」启用 Gateway，或在高级设置中添加手动对端。
         </p>}
       </SettingsGroup>
@@ -466,7 +462,7 @@ function NetworkMesh({scope, coordinator, configure, openSection}: {
           </FieldDescription>}
           <FieldError id={id+'-listen-error'}>{listenError && '端口须为 1 至 65535 的整数。'}</FieldError>
         </Field>
-        <PeerSettings focus={scope.focus} secure={policy.network_options?.secure_mode} nodes={network.nodes} rows={rows}
+        <PeerSettings focus={scope.focus} nodes={network.nodes} rows={rows}
           error={plan.error} busy={locked} change={next=>patch({peers:next})}/>
       </SettingsGroup>}
     </form>

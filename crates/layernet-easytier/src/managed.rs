@@ -22,14 +22,6 @@ pub struct NetworkOptions {
     pub derp: Option<Derp>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dns: Option<Dns>,
-    // Omitted in old snapshots. Explicit false is a
-    // downgrade request, distinct from a managed network's omitted default.
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "secure_flag"
-    )]
-    pub secure_mode: Option<bool>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub peer_keys: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -108,28 +100,17 @@ impl Dns {
     }
 }
 
-fn secure_flag<'de, D: serde::Deserializer<'de>>(
-    input: D,
-) -> std::result::Result<Option<bool>, D::Error> {
-    bool::deserialize(input).map(Some)
-}
-
 impl NetworkOptions {
-    pub fn secure(&self) -> bool {
-        self.secure_mode == Some(true)
-    }
-
     pub fn is_empty(&self) -> bool {
         self.derp.is_none()
             && self.dns.is_none()
-            && !self.secure()
             && self.peer_keys.is_empty()
             && self.credentials.is_empty()
     }
 
     pub fn validate(&self, peers: &[String], addresses: &BTreeMap<String, String>) -> Result<()> {
         if let Some(derp) = &self.derp {
-            derp.active_urls(self.secure())?;
+            derp.active_urls()?;
         }
         if let Some(dns) = &self.dns {
             let raw = dns.raw()?;
@@ -138,9 +119,6 @@ impl NetworkOptions {
             }
             compile_dns(&raw)
                 .map_err(|_| "DNS 域名或记录无效，请检查区域、记录值、重复记录和同组 TTL")?;
-        }
-        if !self.secure() && (!self.peer_keys.is_empty() || !self.credentials.is_empty()) {
-            return Err("绑定对端公钥和节点凭证需要先启用网络安全模式");
         }
         for (url, key) in &self.peer_keys {
             if !peers.contains(url) {
@@ -196,58 +174,55 @@ pub(super) fn apply(d: &InstancePlan<'_>, c: &mut NetworkConfig) -> Result<()> {
         return Err("DERP 地址请在网络 DERP 配置中管理，不能添加为手动对端");
     }
     c.dns = opts.dns.as_ref().map(Dns::raw).transpose()?;
-    if opts.secure() {
-        c.secure_mode = Some(SecureModeConfig {
-            enabled: true,
-            ..Default::default()
-        });
-        if !opts.credentials.contains_key(d.node_id) {
-            c.managed_credentials = grants(d.policy);
-        }
-        if !opts.peer_keys.is_empty() {
-            c.peers = d
-                .policy
-                .peers_for(d.node_id)
-                .zip(&c.peer_urls)
-                .map(|(src, uri)| NetworkPeerConfig {
-                    uri: uri.clone(),
-                    peer_public_key: opts.peer_keys.get(src).cloned(),
-                })
-                .collect();
-        }
+    if !opts.credentials.contains_key(d.node_id) {
+        c.managed_credentials = grants(d.policy);
+    }
+    if !opts.peer_keys.is_empty() {
+        c.peers = d
+            .policy
+            .peers_for(d.node_id)
+            .zip(&c.peer_urls)
+            .map(|(src, uri)| NetworkPeerConfig {
+                uri: uri.clone(),
+                peer_public_key: opts.peer_keys.get(src).cloned(),
+            })
+            .collect();
     }
     if let Some(derp) = &opts.derp {
-        derp.apply(opts.secure(), opts.credentials.contains_key(d.node_id), c)?;
+        derp.apply(opts.credentials.contains_key(d.node_id), c)?;
     }
     Ok(())
 }
 
 pub(super) fn attach_identity(d: &Desired, c: &mut NetworkConfig) -> Result<()> {
-    if let Some(mode) = &mut c.secure_mode {
-        let id = d.node_id.to_string();
-        let label = if d.policy.network_options.credentials.contains_key(&id) {
-            if c.vpn_portal_config.is_some() {
-                return Err("使用节点凭证的节点不能启用 WireGuard VPN 入口，请改用正式节点");
-            }
-            c.network_secret = None;
-            format!("grant/{id}")
-        } else {
-            format!("node/{id}")
-        };
-        mode.local_private_key = Some(
-            d.identity_keys
-                .get(&label)
-                .ok_or("缺少安全模式的节点密钥")?
-                .clone(),
-        );
-        *mode = normalize_secure_mode_config(mode.clone()).map_err(|_| "节点身份密钥无效")?;
-        for grant in &mut c.managed_credentials {
-            grant.credential_secret = d
-                .identity_keys
-                .get(&format!("grant/{}", grant.credential_id))
-                .ok_or("缺少托管凭证")?
-                .clone();
+    let id = d.node_id.to_string();
+    let label = if d.policy.network_options.credentials.contains_key(&id) {
+        if c.vpn_portal_config.is_some() {
+            return Err("使用节点凭证的节点不能启用 WireGuard VPN 入口，请改用正式节点");
         }
+        c.network_secret = None;
+        format!("grant/{id}")
+    } else {
+        format!("node/{id}")
+    };
+    let private_key = d
+        .identity_keys
+        .get(&label)
+        .ok_or("缺少安全模式的节点密钥")?;
+    c.secure_mode = Some(
+        normalize_secure_mode_config(SecureModeConfig {
+            enabled: true,
+            local_private_key: Some(private_key.clone()),
+            ..Default::default()
+        })
+        .map_err(|_| "节点身份密钥无效")?,
+    );
+    for grant in &mut c.managed_credentials {
+        grant.credential_secret = d
+            .identity_keys
+            .get(&format!("grant/{}", grant.credential_id))
+            .ok_or("缺少托管凭证")?
+            .clone();
     }
     Ok(())
 }
@@ -295,7 +270,6 @@ mod tests {
         .unwrap();
         let url = String::from("tcp://10.2.4.2:11010");
         let mut options = NetworkOptions {
-            secure_mode: Some(true),
             peer_keys: BTreeMap::from([(url.clone(), key.clone())]),
             dns: Some(dns.clone()),
             ..Default::default()

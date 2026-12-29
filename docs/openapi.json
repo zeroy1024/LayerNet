@@ -702,7 +702,7 @@
         ],
         "operationId": "activateNode",
         "summary": "确认接管并解除观察锁",
-        "description": "仅支持 managed 模式中已预置原始 ET 实例、正在观察且已在线完成归属检查的节点。须核对实例 UUID、节点名及网络版本。确认后允许同步，观察状态与节点在线状态相互独立。",
+        "description": "仅支持已预置原始 ET 实例、正在观察且已在线完成归属检查的节点。须核对实例 UUID、节点名及网络版本。确认后允许同步，观察状态与节点在线状态相互独立。",
         "requestBody": {
           "required": true,
           "content": {
@@ -910,7 +910,7 @@
         ],
         "operationId": "importDerpMap",
         "summary": "解析 DERP Map",
-        "description": "仅 managed 模式。返回去重后的候选地址和跳过数量，不改变策略或版本。仅支持一次性解析 JSON 或通过公网 HTTPS 下载，不持久化来源。",
+        "description": "返回去重后的候选地址和跳过数量，不改变策略或版本。仅支持一次性解析 JSON 或通过公网 HTTPS 下载，不持久化来源。",
         "requestBody": {
           "required": true,
           "content": {
@@ -2307,21 +2307,10 @@
         "properties": {
           "authenticated": {
             "type": "boolean"
-          },
-          "required": {
-            "type": "boolean",
-            "const": true,
-            "description": "始终要求管理员会话。"
-          },
-          "mode": {
-            "type": "string",
-            "const": "managed"
           }
         },
         "required": [
-          "authenticated",
-          "required",
-          "mode"
+          "authenticated"
         ]
       },
       "Login": {
@@ -2369,15 +2358,11 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "mode": {
-            "type": "string",
-            "const": "managed"
-          },
           "management_addr": {
             "type": ["string", "null"],
             "description": "客户端接入地址，不含凭据。未设置时回环监听返回本机地址，其余返回 null。"
           },
-          "coordinator": {
+          "gateway": {
             "type": "object",
             "additionalProperties": false,
             "description": "已启用的内置 ET Gateway。仅向托管节点下发。",
@@ -2403,7 +2388,6 @@
           }
         },
         "required": [
-          "mode",
           "management_addr",
           "networks"
         ]
@@ -2918,17 +2902,6 @@
         "additionalProperties": false,
         "description": "网络默认与节点覆盖共用的可选字段。省略或 null 表示未设置，节点按字段继承默认值。false、0 和空列表均为显式值，列表整项替换。",
         "properties": {
-          "disable_encryption": {
-            "type": [
-              "boolean",
-              "null"
-            ],
-            "description": "为兼容旧配置保留，托管网络不允许关闭传输加密。",
-            "enum": [
-              false,
-              null
-            ]
-          },
           "disable_ipv6": {
             "type": [
               "boolean",
@@ -3011,7 +2984,7 @@
               "boolean",
               "null"
             ],
-            "description": "启用 ET 私有模式。managed 模式下默认开启。"
+            "description": "启用 ET 私有模式。默认开启。"
           },
           "enable_quic_proxy": {
             "type": [
@@ -3337,7 +3310,7 @@
             "maxItems": 256
           }
         },
-        "description": "仅对正式网络身份节点下发。启用时需要安全模式和至少一个启用的中继。停用保留地址，规范化后地址必须唯一。"
+        "description": "仅对正式网络身份节点下发。开启后至少需要一个启用的中继。停用保留地址，规范化后地址必须唯一。"
       },
       "DerpMapRequest": {
         "type": "object",
@@ -3380,7 +3353,7 @@
       "NetworkOptions": {
         "type": "object",
         "additionalProperties": false,
-        "description": "仅 managed 模式支持的网络级配置，不能通过节点覆盖。私钥和凭证密文由控制面管理，不属于策略 DTO。",
+        "description": "网络级配置，不能通过节点覆盖。安全模式和传输加密始终开启，身份密钥由控制面管理。",
         "properties": {
           "dns": {
             "anyOf": [
@@ -3391,12 +3364,6 @@
                 "type": "null"
               }
             ]
-          },
-          "secure_mode": {
-            "type": "boolean",
-            "default": true,
-            "description": "托管网络缺省开启且不能关闭，隔离演练不启用该字段。",
-            "const": true
           },
           "peer_keys": {
             "type": "object",
@@ -3647,7 +3614,7 @@
                 "type": "null"
               }
             ],
-            "description": "managed 模式下的组网监听端口，省略时使用 11010。显式配置 advanced.listener_urls 的节点使用自己的监听列表。"
+            "description": "组网监听端口，省略时使用 11010。显式配置 advanced.listener_urls 的节点使用自己的监听列表。"
           },
           "routes": {
             "type": "array",
@@ -3672,7 +3639,7 @@
               "$ref": "#/components/schemas/Portal"
             },
             "maxItems": 128,
-            "description": "WireGuard 接入网关及主网直连设备。"
+            "description": "WireGuard 接入网关。设备仅在 VPN 网络中管理。"
           },
           "ipv4_pool": {
             "anyOf": [
@@ -3772,7 +3739,7 @@
                 "type": "null"
               }
             ],
-            "description": "仅 managed 可选。映射网段必须为与实际网段不同且前缀等长的私有 IPv4 网段。"
+            "description": "映射网段必须为与实际网段不同且前缀等长的私有 IPv4 网段。"
           }
         },
         "required": [
@@ -4033,7 +4000,7 @@
                 "icmp"
               ]
             },
-            "description": "匹配协议列表。any 必须单独使用；可多选 tcp、udp、icmp。反序列化兼容旧快照中的单数 protocol 字段。"
+            "description": "匹配协议列表。any 必须单独使用；可多选 tcp、udp、icmp。"
           },
           "source_ports": {
             "type": "string",
@@ -4264,20 +4231,7 @@
                 "type": "null"
               }
             ],
-            "description": "仅 managed 可填外部可达的主机与端口，不能含凭据或通配地址。导出配置时替换 Endpoint。"
-          },
-          "clients": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/VpnClient",
-              "properties": {
-                "portal_id": {
-                  "type": "null"
-                }
-              }
-            },
-            "maxItems": 64,
-            "description": "沿用 ET 主网段的直属设备，不能指定 portal_id。独立地址池下的设备保存在 vpn_networks 中。"
+            "description": "填写外部可达的主机与端口，不能含凭据或通配地址。导出配置时替换 Endpoint。"
           }
         },
         "required": [
@@ -4285,10 +4239,9 @@
           "name",
           "node_id",
           "enabled",
-          "listen_port",
-          "clients"
+          "listen_port"
         ],
-        "description": "每个正式节点至多一个 WireGuard 入口，可同时关联多个 VPN 网络。直属及分配到该入口的启用设备合计不超过 64 台。"
+        "description": "每个正式节点至多一个 WireGuard 接入网关，可关联多个 VPN 网络。各网络分配到该网关的启用设备合计不超过 64 台。"
       },
       "VpnNetwork": {
         "type": "object",
@@ -4331,16 +4284,7 @@
             "type": "array",
             "maxItems": 512,
             "items": {
-              "$ref": "#/components/schemas/VpnClient",
-              "required": [
-                "portal_id"
-              ],
-              "properties": {
-                "portal_id": {
-                  "type": "string",
-                  "format": "uuid"
-                }
-              }
+              "$ref": "#/components/schemas/VpnClient"
             }
           }
         },
@@ -4381,13 +4325,10 @@
               "pattern": "^[0-9]{1,3}(?:\\.[0-9]{1,3}){3}/(?:[1-9]|[12][0-9]|3[0-2])$"
             },
             "maxItems": 128,
-            "description": "导出的 WireGuard AllowedIPs，可指定 ET、VPN 或已启用代理的通告网段及其子段。非空时覆盖网络默认路由。省略或空数组继承网络配置，直属设备沿用 ET 生成值。访问授权由防火墙决定。"
+            "description": "导出的 WireGuard AllowedIPs，可指定 ET、VPN 或已启用代理的通告网段及其子段。非空时覆盖网络默认路由。省略或空数组继承网络配置。访问授权由防火墙决定。"
           },
           "portal_id": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": "string",
             "format": "uuid",
             "description": "独立地址池中的设备必须指定一个已关联的入口 ID。只向当前入口下发，切换后重新获取配置。"
           }
@@ -4396,7 +4337,8 @@
           "id",
           "name",
           "ip",
-          "enabled"
+          "enabled",
+          "portal_id"
         ]
       },
       "VpnProfile": {
@@ -4705,19 +4647,17 @@
                   "minimum": 0
                 },
                 "counter_epoch": {
-                  "type": [
-                    "string",
-                    "null"
-                  ],
+                  "type": "string",
                   "format": "uuid",
-                  "description": "计数周期，旧样本为空。仅相邻分钟且周期一致时可求差。"
+                  "description": "计数周期。只统计相邻分钟且周期一致的读数。"
                 }
               },
               "required": [
                 "node_id",
                 "minute",
                 "rx",
-                "tx"
+                "tx",
+                "counter_epoch"
               ]
             }
           }
@@ -4750,11 +4690,6 @@
         "properties": {
           "automatic": {
             "type": "boolean"
-          },
-          "devices": {
-            "type": "integer",
-            "minimum": 0,
-            "description": "使用主网地址的直属 VPN 设备数。"
           },
           "routes": {
             "$ref": "#/components/schemas/ResourceCount"
@@ -4795,7 +4730,6 @@
         },
         "required": [
           "automatic",
-          "devices",
           "routes",
           "services",
           "firewall",
@@ -5021,7 +4955,7 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "coord_tx_bytes_per_sec": {
+          "gateway_tx_bytes_per_sec": {
             "type": "number",
             "description": "业务中继启用时，节点至 Gateway 实例通道的发送速率，缺测省略。"
           },
@@ -5483,7 +5417,7 @@
               "null"
             ]
           },
-          "coord_instances": {
+          "gateway_instances": {
             "type": [
               "integer",
               "null"
@@ -5519,13 +5453,13 @@
               "null"
             ]
           },
-          "coord_start_errors_total": {
+          "gateway_start_errors_total": {
             "type": [
               "integer",
               "null"
             ]
           },
-          "coord_admission_errors_total": {
+          "gateway_admission_errors_total": {
             "type": [
               "integer",
               "null"
@@ -5575,11 +5509,11 @@
             "type": "integer",
             "minimum": 0
           },
-          "coord_connected": {
+          "gateway_connected": {
             "type": "integer",
             "minimum": 0
           },
-          "coord_errors": {
+          "gateway_errors": {
             "type": "integer",
             "minimum": 0
           },
@@ -5663,10 +5597,6 @@
           "version": {
             "type": "string"
           },
-          "mode": {
-            "type": "string",
-            "const": "managed"
-          },
           "management_addr": {
             "type": ["string", "null"],
             "description": "客户端接入地址，不含凭据。未设置时回环监听返回本机地址，其余返回 null。"
@@ -5702,7 +5632,6 @@
         },
         "required": [
           "version",
-          "mode",
           "management_addr",
           "management_listen",
           "online",

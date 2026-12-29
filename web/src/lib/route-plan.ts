@@ -53,10 +53,10 @@ export function references(policy:Policy,route:Route) {
   })
   const devices=vpnBindings(policy).flatMap(binding=>{
     const {client,network}=binding
-    const allowed=client.allowed_ips?.length ? client.allowed_ips : network?.allowed_ips
+    const allowed=client.allowed_ips?.length ? client.allowed_ips : network.allowed_ips
     if (allowed?.length ? !allowed.some(touches) : !route.enabled) return []
-    const source=client.allowed_ips?.length ? '设备指定' : network?.allowed_ips?.length ? 'VPN 网络指定' :
-      network ? '默认路由范围' : '跟随入口路由'
+    const source=client.allowed_ips?.length ? '设备指定' : network.allowed_ips?.length ? 'VPN 网络指定' :
+      '默认路由范围'
     return [{id:client.id,name:client.name,active:activeBinding(binding),source}]
   })
   const networks=(policy.vpn_networks??[]).filter(n=>n.allowed_ips?.some(touches))

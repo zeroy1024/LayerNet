@@ -4,7 +4,7 @@ import type {Telemetry} from '../policy'
 
 export const periods = {'15':'近 15 分钟','60':'近 1 小时','360':'近 6 小时','1440':'近 24 小时'}
 
-export type Sample = {node_id:string; minute:number; rx:number; tx:number; counter_epoch?:string|null}
+export type Sample = {node_id:string; minute:number; rx:number; tx:number; counter_epoch:string}
 export type Duplex = {rx:number|null; tx:number|null}
 export type Point = Duplex & {minute:number}
 
@@ -61,7 +61,7 @@ export function history(samples:Sample[], ids:string[], now:number) {
   const day=empty()
   for (const sample of samples) {
     const row = nodes.get(sample.node_id)
-    if (!row || sample.minute>now || sample.minute<now-1440) continue
+    if (!row || !sample.counter_epoch || sample.minute>now || sample.minute<now-1440) continue
     const prior = previous.get(sample.node_id)
     previous.set(sample.node_id,sample)
     if (!prior || prior.minute!==sample.minute-1 || prior.counter_epoch!==sample.counter_epoch) continue

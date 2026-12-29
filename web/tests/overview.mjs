@@ -100,7 +100,7 @@ export async function packetChecks(context,origin,lab,network,step) {
     await page.route(api+'/'+network.id+'/samples?node_id=*',r=>{
       const node_id=new URL(r.request().url()).searchParams.get('node_id')
       const now=Math.floor(Date.now()/60000)
-      const samples=Array.from({length:16},(_,i)=>({node_id,minute:now-15+i,tx:i*1024,rx:i*2048}))
+      const samples=Array.from({length:16},(_,i)=>({node_id,minute:now-15+i,tx:i*1024,rx:i*2048,counter_epoch:'current'}))
       return r.fulfill({json:{samples}})
     })
     await page.emulateMedia({reducedMotion:'no-preference'})

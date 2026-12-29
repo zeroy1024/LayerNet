@@ -36,7 +36,7 @@ help:
 	  'make test-postgres       隔离 PostgreSQL 后端、流量与客户端联调，SCALE=1 增加规模测试' \
 	  'make test-web / test-server / test-api / test-browser / test-client' \
 	  'make test-direct / test-network / test-routes / test-forwarding / test-firewall' \
-	  'make test-vpn / test-advanced / test-secure / test-nat / test-coord / test-derp' \
+	  'make test-vpn / test-advanced / test-secure / test-nat / test-gateway / test-derp' \
 	  'make test-all            完整本地验收，仅明确要求或推送前执行' \
 	  'make build               构建本地生产镜像，不推送'
 

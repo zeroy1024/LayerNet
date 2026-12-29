@@ -259,10 +259,10 @@ async fn inspect(path: &FilePath) -> ApiResult<()> {
         } else {
             format!("ln-{id}")
         };
-        let mut snap = db.blueprint(id).await?;
-        // Simulate startup without mutating the backup or its restored copy.
-        crate::plan::upgrade_managed(&mut snap.policy);
-        snap.upgrade_firewall()?;
+        let snap = db.blueprint(id).await.map_err(|err| match err {
+            crate::database::DbError::InvalidData => ApiError::Invalid("快照网络策略格式不受支持"),
+            _ => ApiError::from(err),
+        })?;
         snap.validate()?;
         snap.check_derp_identity(&name, secret)?;
     }

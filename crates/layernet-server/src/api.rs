@@ -161,9 +161,9 @@ async fn update_gateway(
 }
 
 async fn list(State(c): State<Control>) -> ApiResult<Json<Value>> {
-    let mut inventory = json!({"networks":c.overview().await?,"management_addr":c.entry.borrow().address(c.management_listen),"mode":"managed"});
+    let mut inventory = json!({"networks":c.overview().await?,"management_addr":c.entry.borrow().address(c.management_listen)});
     if let Some(service) = c.gateway_service() {
-        inventory["coordinator"] =
+        inventory["gateway"] =
             json!({"address":service.address(),"relay_data":service.relay_data()});
     }
     Ok(Json(inventory))
@@ -223,8 +223,7 @@ async fn edit_network(c: &Control, net: &str, d: NetworkPatch, save: bool) -> Ap
     if let Some(cidr) = d.cidr {
         draft.cidr = cidr;
     }
-    if let Some(mut policy) = d.policy {
-        plan::secure_defaults(&mut policy);
+    if let Some(policy) = d.policy {
         let current = &draft.policy;
         if current.overrides != policy.overrides
             || current.routes != policy.routes
@@ -348,7 +347,6 @@ async fn edit_node(
         return Err(STALE);
     }
     if let Some(mut policy) = d.policy {
-        plan::secure_defaults(&mut policy);
         let overrides = policy.overrides.remove(id);
         draft.policy.overrides.remove(id);
         if policy != draft.policy {
@@ -488,10 +486,10 @@ async fn lifecycle(
     {
         socket.close();
     }
-    if let Some(coordinator) = c.gateway_service() {
-        coordinator.revoke(net, id).await;
+    if let Some(gateway) = c.gateway_service() {
+        gateway.revoke(net, id).await;
         if retire {
-            coordinator.remove(net).await;
+            gateway.remove(net).await;
         }
     }
     tx.commit().await?;
@@ -548,8 +546,7 @@ async fn preview(
     Path(net): Path<String>,
     b: Body<PreviewChange>,
 ) -> ApiResult<Json<Preview>> {
-    let Json(mut d) = b?;
-    plan::secure_defaults(&mut d.policy);
+    let Json(d) = b?;
     if !d.reset_mtu.is_empty() && (d.network.is_some() || d.node.is_some()) {
         return Err("批量恢复 MTU 不能与网络或单节点编辑同时提交".into());
     }
@@ -604,8 +601,7 @@ async fn save(
     Path(net): Path<String>,
     b: Body<Change>,
 ) -> ApiResult<Json<Policy>> {
-    let Json(mut d) = b?;
-    plan::secure_defaults(&mut d.policy);
+    let Json(d) = b?;
     let (rev, mut draft) = c.blueprint(&net).await?;
     if rev != d.revision {
         return Err(STALE);

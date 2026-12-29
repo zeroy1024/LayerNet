@@ -1,6 +1,6 @@
 import {useState} from 'react'
 import type {Portal, VpnClient, VpnNetwork} from '../policy'
-import {addressError,networkHints} from '@/lib/network-fields'
+import {networkHints} from '@/lib/network-fields'
 import {deviceRoutes, portalLimit, portalLoads, splitRoutes, vpnAddressError, vpnBindings, vpnNetworkLabel, vpnRoutesError} from '@/lib/vpn'
 import {
   Checkbox, Field, FieldError, FieldLabel, HelpLabel, Input, Label, Textarea,
@@ -13,16 +13,15 @@ import {Actions, Publish, upsert, type Scope} from './publish'
 import {allowedIpsHelp, portalLabel} from './vpn-networks'
 import {Profile, profileUnavailable} from './vpn-profile'
 
-// A device belongs either to a VPN network or directly to a gateway.
 // Capture the owner alongside the device so an edit stays scoped to its original address pool.
 export type DeviceAction = {
   kind:'edit'|'toggle'|'delete'|'profile'|'switch'
-  entry:VpnNetwork|Portal
+  entry:VpnNetwork
   client:VpnClient
 }
 
 type DeviceControls = {
-  scope:Scope; entry:VpnNetwork|Portal; client:VpnClient; portal?:Portal
+  scope:Scope; entry:VpnNetwork; client:VpnClient; portal?:Portal
   open:(action:DeviceAction)=>void
 }
 
@@ -35,7 +34,7 @@ export function DeviceSwitch({scope,entry,client,atCapacity,open,name}:DeviceCon
 }
 
 export function DeviceActions({scope,entry,client,portal,open}:DeviceControls) {
-  const reason=profileUnavailable(scope,portal,client,'portal_ids' in entry ? entry : undefined)
+  const reason=profileUnavailable(scope,portal,client,entry)
   const run=(kind:DeviceAction['kind'])=>open({kind,entry,client})
   return <>
     <Actions name={client.name} disabled={!!scope.unavailable} edit={()=>run('edit')} remove={()=>run('delete')}>
@@ -56,7 +55,7 @@ export function PortalPicker({client,label,change,choices,loads,id}:{
   client:VpnClient; label:string; change:(id:string)=>void; choices:ReturnType<typeof gatewayChoices>
   loads:Map<string,number>; id?:string
 }) {
-  return <Select items={choices} value={client.portal_id??null} onValueChange={value=>{if (value) change(value)}}>
+  return <Select items={choices} value={client.portal_id} onValueChange={value=>{if (value) change(value)}}>
     <SelectTrigger className="vpn-choice" aria-label={label} id={id}
       aria-describedby={id && id+'-help'}><SelectValue placeholder="选择网关"/></SelectTrigger>
     <SelectContent>{choices.map(({value,label})=>{
@@ -73,33 +72,30 @@ export function DeviceDialog({scope,action,close}:{scope:Scope;action:DeviceActi
   const [routesText,setRoutesText]=useState(initial.allowed_ips?.join(', ') ?? '')
   if (kind==='profile') return <Profile scope={scope} client={initial} close={close}/>
 
-  const group='portal_ids' in entry ? entry : undefined
-  const available=group ? policy.vpn.filter(p=>group.portal_ids.includes(p.id)) : []
-  const current=(c:VpnClient)=>'node_id' in entry ? entry : available.find(p=>p.id===c.portal_id)
+  const available=policy.vpn.filter(p=>entry.portal_ids.includes(p.id))
+  const current=(c:VpnClient)=>available.find(p=>p.id===c.portal_id)
   const saved=entry.clients.find(c=>c.id===client.id)
   const destination=current(client)
   const oldPortal=saved && current(saved)
   const gatewayChanged=saved && saved.portal_id!==client.portal_id
-  const routes=group ? deviceRoutes(network.cidr,policy,group,client) : client.allowed_ips
+  const routes=deviceRoutes(network.cidr,policy,entry,client)
   const remove=kind==='delete'
   const clients=remove ? entry.clients.filter(c=>c.id!==client.id) :
     upsert(entry.clients,kind==='edit'?{...client,name:client.name.trim()}:client)
-  const draft='portal_ids' in entry
-    ? {...policy,vpn_networks:upsert(policy.vpn_networks??[],{...entry,clients})}
-    : {...policy,vpn:upsert(policy.vpn,{...entry,clients})}
+  const draft={...policy,vpn_networks:upsert(policy.vpn_networks??[],{...entry,clients})}
   const description=remove ? '删除后原配置将无法继续接入。' :
     (gatewayChanged?'切换会中断原连接。请等新旧网关都同步后，再重新下载并切换设备配置。':'')+
     (kind==='toggle' && !client.enabled ? '同步后此设备将无法接入，保留地址和配置。' :
-      group && !group.enabled ? '所属 VPN 网络已停用，启用网络后才能接入。' :
+      !entry.enabled ? '所属 VPN 网络已停用，启用网络后才能接入。' :
       destination && !destination.enabled ? '所选入口已停用，启用后才能接入。':'')
   const review={
     scope, draft, description, subject:client.name.trim(), onClose:close,
     facts:[
-      ['VPN 网络',group ? vpnNetworkLabel(group) : '主网直连'],
+      ['VPN 网络',vpnNetworkLabel(entry)],
       ['虚拟 IP',client.ip,saved?.ip],
       ['接入网关',destination && portalLabel(network,destination),oldPortal && portalLabel(network,oldPortal)],
       ['接入权限',client.enabled?'启用':'停用',saved && (saved.enabled?'启用':'停用')],
-      ['AllowedIPs',routes?.join('、') || '由 EasyTier 自动生成'],
+      ['AllowedIPs',routes.join('、')],
     ] satisfies ReviewFact[],
   }
   if (kind!=='edit') {
@@ -109,9 +105,8 @@ export function DeviceDialog({scope,action,close}:{scope:Scope;action:DeviceActi
 
   const editingLoads=portalLoads(vpnBindings(policy),client.id)
   const nameError=entry.clients.some(c=>c.id!==client.id && c.name.toLowerCase()===client.name.trim().toLowerCase())
-    ? (group?'同一 VPN 网络':'同一入口')+'内已有同名设备。' : ''
-  const ipError=group ? vpnAddressError(group,client) : client.ip && saved?.ip!==client.ip
-    ? addressError(client.ip,network,policy) : ''
+    ? '同一 VPN 网络内已有同名设备。' : ''
+  const ipError=vpnAddressError(entry,client)
   const routesError=vpnRoutesError(network.cidr,policy,client.allowed_ips??[])
   const profileChanged=saved && (saved.ip!==client.ip || (saved.allowed_ips??[]).join()!==(client.allowed_ips??[]).join())
   const limitError=!destination?'请选择已关联的接入网关。':
@@ -119,9 +114,7 @@ export function DeviceDialog({scope,action,close}:{scope:Scope;action:DeviceActi
   return <Publish {...review} title={saved ? '编辑设备' : '添加设备'}
     direct={!gatewayChanged && ((!client.enabled && !saved?.enabled) || !!saved && saved.enabled===client.enabled && !profileChanged)}
     stop={saved?.enabled && !client.enabled} disabled={!!(nameError || ipError || routesError || limitError)}>
-    {saved && <p className="hint">{'portal_ids' in entry
-      ? '所属 VPN 网络 · '+vpnNetworkLabel(entry)
-      : '主网直连 · '+portalLabel(network,entry)}</p>}
+    {saved && <p className="hint">所属 VPN 网络 · {vpnNetworkLabel(entry)}</p>}
     <Field data-invalid={!!nameError}>
       <FieldLabel htmlFor="vpn-name">设备名称</FieldLabel>
       <Input id="vpn-name" value={client.name} maxLength={48} pattern=".*\S.*" required
@@ -129,28 +122,28 @@ export function DeviceDialog({scope,action,close}:{scope:Scope;action:DeviceActi
         placeholder="例如 phone-01" onChange={e=>setClient({...client,name:e.target.value})}/>
       {nameError && <FieldError id="vpn-name-error">{nameError}</FieldError>}
     </Field>
-    {group && <Field>
+    <Field>
       <HelpLabel htmlFor="vpn-portal" label="接入网关" descriptionId="vpn-portal-help"
         help={'每个网关合计最多启用 '+portalLimit+' 台设备。'}/>
       <PortalPicker client={client} id="vpn-portal" label="接入网关" choices={gatewayChoices(network,available)}
         loads={editingLoads} change={portal_id=>setClient({...client,portal_id})}/>
       {gatewayChanged && <p className="notice" role="status">切换将中断原连接。新旧网关都同步后，请重新下载并导入配置。</p>}
-    </Field>}
+    </Field>
     {limitError && <p className="notice" role="alert">{limitError}</p>}
     {!client.enabled && destination && (editingLoads.get(destination.id)??0)>=portalLimit &&
       <p className="notice">此网关已满。设备可以保存为停用状态。</p>}
     {destination && !destination.enabled && <p className="notice">当前网关已停用，设备暂时无法接入。</p>}
     <Field data-invalid={!!ipError}>
       <HelpLabel htmlFor="vpn-ip" label="虚拟 IPv4" descriptionId="vpn-ip-help"
-        help={'选择 '+(group?.cidr??network.cidr)+' 中尚未分配的地址。'}/>
-      <Input id="vpn-ip" required value={client.ip} placeholder={networkHints.address(group?.cidr??network.cidr)}
+        help={'选择 '+entry.cidr+' 中尚未分配的地址。'}/>
+      <Input id="vpn-ip" required value={client.ip} placeholder={networkHints.address(entry.cidr)}
         aria-invalid={!!ipError} aria-describedby={ipError?'vpn-ip-help vpn-ip-error':'vpn-ip-help'}
         onChange={e=>setClient({...client,ip:e.target.value.trim()})}/>
       {ipError && <FieldError id="vpn-ip-error">{ipError}</FieldError>}</Field>
     <Field data-invalid={!!routesError}>
       <HelpLabel htmlFor="vpn-routes" label="设备路由（AllowedIPs）" descriptionId="vpn-routes-help"
-        help={allowedIpsHelp+(group?'留空继承 VPN 网络默认路由。':'留空由 EasyTier 自动生成。')}/>
-      <Textarea id="vpn-routes" placeholder={group?'留空继承 VPN 网络默认路由':'留空由 EasyTier 自动生成'} value={routesText}
+        help={allowedIpsHelp+'留空继承 VPN 网络默认路由。'}/>
+      <Textarea id="vpn-routes" placeholder="留空继承 VPN 网络默认路由" value={routesText}
         aria-invalid={!!routesError} aria-describedby={routesError?'vpn-routes-help vpn-routes-error':'vpn-routes-help'}
         onChange={e=>{
           setRoutesText(e.target.value)

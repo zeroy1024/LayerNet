@@ -18,12 +18,11 @@ type Destination = {
   visit:()=>void
 }
 
-export function WorkspaceSearch({network,networks,go,inspect,openPortal,openVpnNetwork}:{
+export function WorkspaceSearch({network,networks,go,inspect,openVpnNetwork}:{
   network?:Network
   networks:Network[]
   go:(view:View,networkId?:string,section?:string,focus?:string)=>void
   inspect:(id:string)=>void
-  openPortal:(id:string,device?:string)=>void
   openVpnNetwork:(id:string,device?:string)=>void
 }) {
   const [open,setOpen] = useState(false)
@@ -71,7 +70,6 @@ export function WorkspaceSearch({network,networks,go,inspect,openPortal,openVpnN
       }
       for (const v of vpn) {
         items.push({key:'vpn-'+v.id,label:v.name,hint:'VPN 接入网关 · '+owner(v.node_id)+' · UDP '+v.listen_port,icon:KeyRound,visit:()=>go('vpn',network.id,'gateways',v.node_id)})
-        for (const c of v.clients) items.push({key:'client-'+c.id,label:c.name,hint:'主网直连 · '+v.name+' · '+c.ip,icon:KeyRound,visit:()=>openPortal(v.id,c.id)})
       }
     }
     for (const group of destinations) for (const page of group.pages) {

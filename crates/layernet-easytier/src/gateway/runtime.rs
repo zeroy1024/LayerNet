@@ -1,5 +1,5 @@
 //! One in-process ET peer graph per network. Only tunnels already accepted by
-//! the coordinator enter this graph. It has no virtual address or OS devices.
+//! the gateway enter this graph. It has no virtual address or OS devices.
 use std::{
     io,
     net::{IpAddr, Ipv6Addr, SocketAddr},

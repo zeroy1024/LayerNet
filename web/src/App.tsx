@@ -37,9 +37,7 @@ const NetworkOverview = lazy(()=>import('./overview').then(m=>({default:m.Networ
 
 const route = createRootRoute({
   validateSearch: search => ({
-    view: search.view==='settings'
-      ? (search.section==='overrides'?'nodes':'network') as View
-      : pages.find(page => page.view === search.view)?.view ?? 'overview',
+    view: pages.find(page => page.view === search.view)?.view ?? 'overview',
     ...(search.view==='nodes' && search.detail!==undefined
       ? {detail:typeof search.detail==='string' && search.detail && search.network ? search.detail : 'invalid'}
       : {}),
@@ -48,11 +46,8 @@ const route = createRootRoute({
       ? {peer:search.peer} : {}),
     network: search.network === undefined ? '' : typeof search.network === 'string' ? search.network : 'invalid',
     ...(typeof search.section === 'string' ? {section:search.section} : {}),
-    ...(search.view==='vpn' && search.portal!==undefined
-      ? {portal:typeof search.portal==='string' && search.portal && search.network ? search.portal : 'invalid'}
-      : {}),
     ...(search.view==='vpn' && search.vpn_network!==undefined
-      ? {vpn_network:typeof search.vpn_network==='string' && search.vpn_network && search.network && search.portal===undefined ? search.vpn_network : 'invalid'}
+      ? {vpn_network:typeof search.vpn_network==='string' && search.vpn_network && search.network ? search.vpn_network : 'invalid'}
       : {}),
   }),
   component: Workspace,
@@ -71,15 +66,15 @@ function replaceTopologyFocus(network:string,focus?:string) {
   void router.navigate({to:'/',replace:true,search:{view:'connections',network,section:'topology',focus:focus||undefined}})
 }
 
-function PolicyPage({network, coordinator, view, configure, onSuccess, enroll, overviewError, overviewFetching, retryOverview,
-  section, openSection, openPath, focus, clearFocus, portal, openPortal, showDetail, vpnNetwork, openVpnNetwork, openGateways}:{
+function PolicyPage({network, gateway, view, configure, onSuccess, enroll, overviewError, overviewFetching, retryOverview,
+  section, openSection, openPath, focus, clearFocus, showDetail, vpnNetwork, openVpnNetwork, openGateways}:{
   openPath:(from:string,to:string)=>void
   section:string; openSection:(section:string)=>void; focus?:string; clearFocus:()=>void
-  portal?:string; openPortal:(id:string)=>void; showDetail:(id:string,section?:string)=>void; openGateways:(focus?:string)=>void
+  showDetail:(id:string,section?:string)=>void; openGateways:(focus?:string)=>void
   vpnNetwork?:string; openVpnNetwork:(id?:string,focus?:string)=>void
   overviewError?:string; overviewFetching:boolean; retryOverview:()=>void
   network:Network; view:PolicyView; configure:(id?:string)=>void
-  coordinator?:Overview['coordinator']
+  gateway?:Overview['gateway']
   onSuccess:(text:string)=>void; enroll:()=>void
 }) {
   const policy = useQuery({
@@ -90,7 +85,7 @@ function PolicyPage({network, coordinator, view, configure, onSuccess, enroll, o
     refetchOnWindowFocus: false,
     retry:false,
   })
-  const showStats = (view==='firewall' && !section) || (view==='vpn' && (section!=='gateways' || !!portal)) ||
+  const showStats = (view==='firewall' && !section) || (view==='vpn' && section!=='gateways') ||
     (view==='network' && section==='mesh' && network.nodes.some(n=>n.online && !n.observing))
   const telemetry = useTelemetry(network,showStats)
   // keepPreviousData stops providing a placeholder on error. Preserve the
@@ -134,12 +129,12 @@ function PolicyPage({network, coordinator, view, configure, onSuccess, enroll, o
         <Button variant="link" onClick={clearFocus}>{view==='firewall'?'取消标记':'查看全部'}</Button>
       </div>}
       {telemetry.error && showStats && <Alert variant="destructive"><CircleAlert/><AlertDescription>无法读取运行统计。{message(telemetry.error)}</AlertDescription></Alert>}
-      {view === 'network' && <SettingsPage showDetail={showDetail} scope={scope} coordinator={coordinator} configure={configure} section={section} openSection={openSection}/>}
+      {view === 'network' && <SettingsPage showDetail={showDetail} scope={scope} gateway={gateway} configure={configure} section={section} openSection={openSection}/>}
       {(view === 'routes' || view === 'services') && <Forwarding scope={scope} kind={view} section={section}
         openSection={openSection} openPath={openPath} openVpnNetwork={openVpnNetwork}/>}
       {view === 'firewall' && <Firewall scope={scope} section={section} openSection={openSection}/>}
-      {view === 'vpn' && <Vpn key={vpnNetwork ? 'network-'+vpnNetwork : portal ?? section} scope={scope}
-        selected={portal} section={section} openNode={id=>showDetail(id,'vpn')} openPortal={openPortal} openGateways={openGateways} networkId={vpnNetwork} openNetwork={openVpnNetwork}/>}
+      {view === 'vpn' && <Vpn key={vpnNetwork ? 'network-'+vpnNetwork : section} scope={scope}
+        section={section} openNode={id=>showDetail(id,'vpn')} openGateways={openGateways} networkId={vpnNetwork} openNetwork={openVpnNetwork}/>}
     </div>
   </>
 }
@@ -168,7 +163,7 @@ function Workspace() {
     // Keep Page Up/Down working on entry, without stealing focus from a control.
     if (document.activeElement===document.body) viewport?.focus({preventScroll:true})
     if (!search.focus || search.view==='connections') viewport?.scrollTo(0,0)
-  }, [search.view, search.network, search.section, search.portal, search.vpn_network, search.focus, search.detail])
+  }, [search.view, search.network, search.section, search.vpn_network, search.focus, search.detail])
 
   const overview = useQuery({
     queryKey: ['networks'],
@@ -194,16 +189,10 @@ function Workspace() {
     retryOverview,
   }
   const view = !network && !missing && !standalone(search.view) ? 'networks' : search.view
-  const {group,page} = locationFor(view,search.vpn_network ? undefined : search.portal ? 'gateways' : search.section)
-  const section = view==='routes' && (search.section==='receive'||search.section==='manual') ? 'receive'
-    : view==='routes' && search.section==='consumers' ? 'consumers' : page.section ?? ''
-  // Legacy traffic links without a focus used to show the first online node.
-  const legacyNetwork=view==='connections' && search.section==='traffic' ? network : undefined
-  const connectionFocus=search.focus ?? legacyNetwork?.nodes.find(n=>n.online)?.id ?? legacyNetwork?.nodes[0]?.id
-  useEffect(()=>{
-    if (legacyNetwork) replaceTopologyFocus(legacyNetwork.id,connectionFocus)
-  },[legacyNetwork,connectionFocus])
-  const coordinator = overview.data?.coordinator
+  const {group,page} = locationFor(view,search.vpn_network ? undefined : search.section)
+  const section = view==='routes' && (search.section==='receive'||search.section==='consumers')
+    ? search.section : page.section ?? ''
+  const gateway = overview.data?.gateway
   const go = (next:View, id = network?.id ?? '', panel?:string, focus?:string, peer?:string) =>
     void router.navigate({to:'/',search:{view:next,network:id,section:panel,focus,peer}})
   const visit = (target:Page) => go(target.view,network?.id,target.section)
@@ -219,8 +208,6 @@ function Workspace() {
   useEffect(()=>{
     document.title = page.title + (network && !standalone(view)?' · '+network.name:'') + ' · LayerNet'
   },[view,page,network?.name])
-  const openPortal = (portal?:string,focus?:string) =>
-    void router.navigate({to:'/',search:{view:'vpn',network:network?.id ?? '',portal,focus}})
   const openVpnNetwork = (vpn_network?:string,focus?:string) =>
     void router.navigate({to:'/',search:{view:'vpn',network:network?.id ?? '',vpn_network,focus}})
   const openGateways = (focus?:string) => go('vpn', network?.id ?? '', 'gateways', focus)
@@ -281,14 +268,14 @@ function Workspace() {
         <ScrollArea className="tab-scroll" viewport={<div tabIndex={-1}/>}>
           <TabsList variant="line" aria-label={group.label+'视图'}>
             {group.pages.map(p=><TabsTrigger key={pageKey(p)} value={pageKey(p)} aria-label={p.title}
-              onClick={p===page && (search.detail || search.portal || search.vpn_network || search.focus || (search.section ?? '') !== (p.section ?? '')) ? ()=>visit(p):undefined}
+              onClick={p===page && (search.detail || search.vpn_network || search.focus || (search.section ?? '') !== (p.section ?? '')) ? ()=>visit(p):undefined}
               disabled={!network && !standalone(p.view)}>
               {p.title}
             </TabsTrigger>)}
           </TabsList>
         </ScrollArea>
         <div className="utilities">
-          <WorkspaceSearch network={network} networks={networks} go={go} openPortal={openPortal} openVpnNetwork={openVpnNetwork}
+          <WorkspaceSearch network={network} networks={networks} go={go} openVpnNetwork={openVpnNetwork}
             inspect={showDetail}/>
           <Tooltip>
             <TooltipTrigger render={<Button variant="ghost" size="icon"/>} onClick={toggle} aria-label={title}>
@@ -374,8 +361,8 @@ function Workspace() {
               importNetwork={()=>go('import')} remove={n=>setModal({kind:'remove',network:n})} openResource={go}
               create={() => setModal({kind: 'create'})} configure={n => go('network',n.id,'general')} />}
             {network && view==='nodes' && <Nodes key={network.id+(search.section??'')+(search.focus??'')} focus={search.focus} network={network} allNetworks={()=>go('networks')}
-              detail={search.detail} showDetail={showDetail} coordinator={coordinator}
-              openPortal={openPortal} openVpnNetwork={openVpnNetwork} vpnFocus={search.section==='vpn'} overviewError={overviewError}
+              detail={search.detail} showDetail={showDetail} gateway={gateway}
+              openVpnNetwork={openVpnNetwork} vpnFocus={search.section==='vpn'} overviewError={overviewError}
               initialStatus={search.section==='pending'?'waiting':undefined}
               onSuccess={changed}
               openResource={(target,id,member,panel)=>target==='vpn'?go('vpn',id,'gateways',member):go(target,id,panel,member)}
@@ -391,12 +378,12 @@ function Workspace() {
                 <PolicyPage key={network.id+view+section+(search.focus??'')} overviewError={overviewError} overviewFetching={overview.isFetching} retryOverview={retryOverview} view={view} network={network} onSuccess={changed}
                   section={section} openSection={panel=>view==='routes'
                     ? void router.navigate({to:'/',replace:true,search:{view,network:network.id,section:panel||undefined}})
-                    : go(view,network.id,panel||undefined)} openPath={openPath} coordinator={coordinator} focus={search.focus} clearFocus={()=>go(view)} portal={search.portal} openPortal={openPortal} showDetail={showDetail}
+                    : go(view,network.id,panel||undefined)} openPath={openPath} gateway={gateway} focus={search.focus} clearFocus={()=>go(view)} showDetail={showDetail}
                   vpnNetwork={search.vpn_network} openVpnNetwork={openVpnNetwork} openGateways={openGateways}
                   configure={id=>configure(network.id,id)} enroll={()=>setModal({kind:'enroll',network})}/>}
               {network && view==='connections' && <Connections network={network} inspect={showDetail} configure={id=>configure(network.id,id)}
                 openResource={(kind,id)=>kind==='vpn'?openVpnNetwork(id):go('routes',network.id,undefined,id)}
-                initialNode={connectionFocus} initialPeer={search.peer} section={section} openPath={openPath}
+                initialNode={search.focus} initialPeer={search.peer} section={section} openPath={openPath}
                 selectNode={id=>replaceTopologyFocus(network.id,id)}/>}
               {((view==='activity' && network)||view==='import'||view==='system') &&
                 <Operations key={view==='activity' ? view + network?.id : view} view={view} network={network}
@@ -405,7 +392,7 @@ function Workspace() {
                   eventFilter={search.section==='alerts'?'alerts':search.section==='audit'?'audit':'events'}
                   onEventFilter={next=>go('activity',network?.id,next)}
                   showDetail={showDetail}
-                  coordinator={coordinator} refresh={refresh} importSession={importSession}/>}
+                  gateway={gateway} refresh={refresh} importSession={importSession}/>}
             </Suspense>
           </>
         )}

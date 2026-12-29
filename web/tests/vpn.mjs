@@ -7,14 +7,13 @@ import {occupiedAddresses} from '../src/lib/network-fields.ts'
 const mesh={cidr:'10.0.0.0/24',nodes:[
   {id:'A',ip:'10.0.0.1',mtu_override:null},{id:'B',ip:'10.0.0.2',mtu_override:null},
 ]}
-const legacy={id:'legacy',enabled:true,ip:'10.0.0.12'}
 const first={id:'x',portal_id:'a',ip:'10.10.0.1',enabled:true}
 const second={id:'y',portal_id:'b',ip:'10.10.0.2',enabled:false}
 const group={id:'g',cidr:'10.10.0.0/30',portal_ids:['a','b'],enabled:true,clients:[first,second]}
 const policy={
   vpn:[
-    {id:'a',node_id:'A',enabled:true,clients:[legacy]},
-    {id:'b',node_id:'B',enabled:true,clients:[]},
+    {id:'a',node_id:'A',enabled:true},
+    {id:'b',node_id:'B',enabled:true},
   ],
   vpn_networks:[group,{id:'h',cidr:'10.11.0.0/24',portal_ids:['a'],enabled:false,clients:[
     {id:'z',portal_id:'a',ip:'10.11.0.1',enabled:true},
@@ -30,11 +29,10 @@ const policy={
 test('网络列表与设备详情都只采信当前入口、设备 IP 和已回读版本一致的状态',()=>{
   const network={nodes:mesh.nodes.map(n=>({...n,online:true,state:'applied',revision:8,applied_revision:8}))}
   const stats={nodes:network.nodes.map(n=>({id:n.id,online:true,stats:{vpn:{
-    x:{state:n.id==='A'?'online':'connecting',ip:first.ip},legacy:{state:'offline',ip:legacy.ip},
+    x:{state:n.id==='A'?'online':'connecting',ip:first.ip},
   }}}))}
   const state=vpnStates({network,policy,stats})
   assert.equal(state(group,first),'online')
-  assert.equal(state(policy.vpn[0],legacy),'offline')
   assert.equal(state(group,{...first,portal_id:'b'}),'connecting')
   assert.equal(state(group,{...first,ip:second.ip}),undefined)
   assert.equal(state(group,{...first,enabled:false}),null)
@@ -50,7 +48,7 @@ test('网络列表与设备详情都只采信当前入口、设备 IP 和已回�
 })
 
 test('独立地址池保留停用设备地址，/30 用完后不回退到主网',()=>{
-  assert.deepEqual([...occupiedAddresses(mesh,policy)],['10.0.0.1','10.0.0.2','10.0.0.12'])
+  assert.deepEqual([...occupiedAddresses(mesh)],['10.0.0.1','10.0.0.2'])
   assert.deepEqual(vpnUsage(group),{total:2,remaining:0,used:2,next:undefined})
   assert.equal(vpnUsage({...group,clients:[second]}).next,first.ip)
   assert.equal(vpnAddressError(group,first),'')
@@ -71,7 +69,7 @@ test('地址池排除主网、停用的其他 VPN 网络、已启用路由的原
 test('入口与网络停用仍占用已启用设备名额，编辑时只释放当前设备的名额',()=>{
   const full=structuredClone(policy)
   full.vpn[0].enabled=false
-  for (let i=2;i<=62;i++) full.vpn_networks[1].clients.push({
+  for (let i=2;i<=63;i++) full.vpn_networks[1].clients.push({
     id:'client-'+i,portal_id:'a',enabled:true,ip:'10.11.0.'+i,
   })
   const bindings=vpnBindings(full)
@@ -94,10 +92,10 @@ test('默认设备路由只自动纳入通告地址，设备覆盖和网络默�
 
 test('入口限额按跨网络已启用设备累计，入口切换后仅新网关关联设备，网络规则关联全部入口',()=>{
   const before=vpnBindings(policy)
-  assert.equal(before.length,4)
-  assert.equal(portalLoads(before).get('a'),3)
-  assert.equal(portalLoads(before,'x').get('a'),2)
-  assert.deepEqual(before.filter(activeBinding).map(b=>b.client.id),['legacy','x'])
+  assert.equal(before.length,3)
+  assert.equal(portalLoads(before).get('a'),2)
+  assert.equal(portalLoads(before,'x').get('a'),1)
+  assert.deepEqual(before.filter(activeBinding).map(b=>b.client.id),['x'])
   const after=structuredClone(policy)
   after.vpn_networks[0].clients[0].portal_id='b'
   assert.equal(portalLoads(vpnBindings(after)).get('b'),1)

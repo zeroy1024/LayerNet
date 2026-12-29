@@ -855,17 +855,10 @@ mod tests {
     }
 
     #[test]
-    fn multi_protocol_validation_and_legacy_deserialization() {
-        let legacy: Rule = serde_json::from_str(
+    fn multi_protocol_validation_rejects_singular_field() {
+        assert!(serde_json::from_str::<Rule>(
             r#"{"id":"r1","name":"SSH","enabled":true,"sources":["*"],"destinations":["10.1.0.1"],"protocol":"tcp","ports":"22","action":"allow"}"#,
-        )
-        .unwrap();
-        assert_eq!(legacy.protocols, ["tcp"]);
-        assert!(
-            serde_json::to_string(&legacy)
-                .unwrap()
-                .contains(r#""protocols":["tcp"]"#)
-        );
+        ).is_err());
         assert!(
             serde_json::from_str::<Rule>(
                 r#"{"id":"r1","name":"SSH","enabled":true,"sources":["*"],"destinations":["10.1.0.1"],"protocol":"tcp","protocols":["tcp"],"ports":"22","action":"allow"}"#,

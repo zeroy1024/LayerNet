@@ -45,10 +45,10 @@ test('接收策略按路由 ID 跟随映射与启停，自己的发布除外，�
   assert.deepEqual(effectiveSettings(selected,'gw').advanced.route_ids,[])
   assert.equal(receives(selected,{id:'n'},{...origin,enabled:false}),false)
   assert.equal(receives(selected,{id:'n'},{...origin,id:'other'}),false)
-  const legacy = setAdvanced(selected,'n',{routes:[origin.cidr]})
-  assert.equal(receives(legacy,{id:'n'},origin),true)
-  assert.equal(receives(legacy,{id:'n'},mapped),false)
-  assert.equal(effectiveSettings(legacy,'n').advanced.route_ids,undefined)
+  const literal = setAdvanced(selected,'n',{routes:[origin.cidr]})
+  assert.equal(receives(literal,{id:'n'},origin),true)
+  assert.equal(receives(literal,{id:'n'},mapped),false)
+  assert.equal(effectiveSettings(literal,'n').advanced.route_ids,undefined)
   const except = setAdvanced(selected,'n',receivePatch('none',[],[]))
   assert.equal(receives(except,{id:'n'},origin),false)
   assert.equal(receiveMode(effectiveSettings(except,'n').advanced),'none')
@@ -182,7 +182,7 @@ test('关联项基于有效通告网段，排除任意地址、原网段和被�
   const input={
     services:[{target_ip:'10.90.1.5'},{target_ip:'192.168.1.5'}],
     firewall:{rules:[{sources:['*'],destinations:['nodeId']},{sources:['10.90.0.0/16'],destinations:['*']}]},
-    vpn:[{id:'p',enabled:true,clients:[]}],
+    vpn:[{id:'p',enabled:true}],
     vpn_networks:[{enabled:true,portal_ids:['p'],allowed_ips:['10.90.1.0/24'],clients:[
       {id:'inherits',portal_id:'p',enabled:true},
       {id:'override',portal_id:'p',enabled:true,allowed_ips:['192.168.1.1/32']},

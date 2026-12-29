@@ -1,7 +1,7 @@
 import {lazy, Suspense, useState} from 'react'
 import {useQuery} from '@tanstack/react-query'
 import {CheckCircle2, ChevronRight, CircleAlert, CircleHelp} from 'lucide-react'
-import {message, request, serverNowSec, type Coordinator} from '../api'
+import {message, request, serverNowSec, type Gateway} from '../api'
 import {bytes,rate} from '../lib/traffic'
 import {useOverlay} from '../lib/use-overlay'
 import {Header} from './publish'
@@ -18,7 +18,7 @@ type Runtime={
   streams:number;http_inflight:number;probe_ms:number;heartbeat_at:number|null;sample_at:number|null
   db_bytes:number|null;wal_bytes:number|null;disk_available_bytes:number|null;backup_at:number|null
   online?:number;synced?:number;failed?:number;pending?:number;fresh?:number
-  coord_instances:number|null;coord_connected?:number;coord_errors?:number;relay_bps?:number|null
+  gateway_instances:number|null;gateway_connected?:number;gateway_errors?:number;relay_bps?:number|null
   rpc_timeouts_total:number;rpc_seconds_total:number;rpc_calls_total:number;cleanup_ok:boolean|null
   convergence_ms:number|null;reconcile_ms:number|null;converging:number
   totals:Record<string,number>;alerts:Incident[]
@@ -44,7 +44,7 @@ const guidance:Record<string,string>={
   flapping:'检查活动中的上线与掉线记录，定位十分钟内反复接入的节点。',
   sync:'在节点列表核对待同步和失败的节点，再检查最近一次配置变更及回读错误。',
   telemetry:'核对节点的最近采集时间与版本。缺少有效上报时，流量和链路状态可能过期。',
-  coordinator:'检查 Gateway 接入地址、实例及客户端连接状态。',
+  gateway:'检查 Gateway 接入地址、实例及客户端连接状态。',
   api:'近一分钟的请求延迟 P95 连续五分钟超过 500 ms。核对 CPU、存储访问耗时和并发请求。',
   sample:'检查磁盘可用空间和数据库日志，确认下一次采样写入成功。',
   backup:'检查快照目录的权限和可用空间，在系统维护中重新创建并校验备份。',
@@ -120,7 +120,7 @@ function Group({name,items,help}:{name:string;items:Row[];help?:string}){
   </SettingsGroup>
 }
 
-export function ControllerStatus({coordinator,events}:{coordinator?:Coordinator;events?:()=>void}){
+export function ControllerStatus({gateway,events}:{gateway?:Gateway;events?:()=>void}){
   const status=useQuery({queryKey:['status'],refetchInterval:5000,retry:false,queryFn:async()=>{
     const value=await request<Status>('/status')
     if(value.management_addr===undefined||!value.version||!value.et||
@@ -141,8 +141,8 @@ export function ControllerStatus({coordinator,events}:{coordinator?:Coordinator;
     ['实时推送',r?r.streams+' 个订阅 · '+count('stream_drops')+' 次异常':'—'],
   ]
   services.push(['文件描述符',r?.fds])
-  if(coordinator) services.push(['Gateway',r?.coord_connected==null?'—':(r.coord_instances??'—')+' 个实例 · '+r.coord_connected+' 已连接 · '+r.coord_errors+' 异常'])
-  if(coordinator?.relay_data)services.push(['中继上行',rate(r?.relay_bps)])
+  if(gateway) services.push(['Gateway',r?.gateway_connected==null?'—':(r.gateway_instances??'—')+' 个实例 · '+r.gateway_connected+' 已连接 · '+r.gateway_errors+' 异常'])
+  if(gateway?.relay_data)services.push(['中继上行',rate(r?.relay_bps)])
   return <section className="block-section controller">
     <Header title="控制面" help="跨网络汇总，每 5 秒采集。启动后的累计值在进程重启时清零。">
       {info&&<small>v{info.version}{r?' · 已运行 '+duration(r.uptime_seconds):''}</small>}
@@ -182,7 +182,7 @@ export function ControllerStatus({coordinator,events}:{coordinator?:Coordinator;
         <Group name="版本与入口" help="HTTP 仅监听本机。ET 通告地址用于签发节点管理地址，可能与本机 TCP 监听地址不同。" items={[
           ['兼容客户端','EasyTier '+info.et],['ET 接入地址',info.management_addr??'未配置'],
           ...(info.management_listen&&info.management_listen!==info.management_addr?[['ET 本机监听',info.management_listen]] as Row[]:[]),
-          ...(coordinator?[['Gateway 模式',coordinator.relay_data?'允许中继业务流量':'仅转发信令']] as Row[]:[]),
+          ...(gateway?[['Gateway 模式',gateway.relay_data?'允许中继业务流量':'仅转发信令']] as Row[]:[]),
         ]}/>
         <Group name="接口与监控" help="本机请求需携带 X-LayerNet: 1。采集器可使用独立只读凭据读取指标。" items={[
           ['存活 / 就绪','/healthz · /readyz'],['Prometheus','/api/v1/metrics'],['接口说明','/api/v1/openapi.json'],['网络配置版本数',info.revisions],

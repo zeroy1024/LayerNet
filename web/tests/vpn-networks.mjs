@@ -24,10 +24,9 @@ export async function vpnNetworks(context,origin,shots) {
     state:'applied',observing:false,revoked:false,effective_mtu:1380}))
   const net={...sample,id:'vpn-test',revision:1,nodes}
   delete net.policy
-  const legacy={id:crypto.randomUUID(),name:'直属',ip:'10.42.0.60',enabled:true}
   const gateways=nodes.map((n,i)=>({id:crypto.randomUUID(),node_id:n.id,name:'入口'+(i+1),
-    listen_port:51820,endpoint:'gateway'+(i+1)+'.invalid:51820',enabled:true,clients:i?[]:[legacy]}))
-  let policy={...sample.policy,overrides:{},vpn:gateways,routes:[],network_options:{secure_mode:true}}
+    listen_port:51820,endpoint:'gateway'+(i+1)+'.invalid:51820',enabled:true}))
+  let policy={...sample.policy,overrides:{},vpn:gateways,routes:[],network_options:{}}
   let preview,imported
   let exports=0
   const base='/api/v1/networks/'+net.id
@@ -35,11 +34,11 @@ export async function vpnNetworks(context,origin,shots) {
     const req=route.request(),path=new URL(req.url()).pathname
     const json=data=>route.fulfill({json:data})
     if (req.method()==='GET') {
-      if(path==='/api/v1/networks') return json({mode:'managed',networks:[net],management_addr:'127.0.0.1:1'})
+      if(path==='/api/v1/networks') return json({networks:[net],management_addr:'127.0.0.1:1'})
       if(path===base+'/policy') return json(policy)
       if(path===base+'/telemetry') return json({nodes:policy.vpn.map((p,i)=>{
         const clients=(policy.vpn_networks??[]).flatMap(g=>g.clients).filter(c=>c.portal_id===p.id)
-        const vpn=Object.fromEntries([...p.clients,...clients].map(c=>[c.id,{ip:c.ip,state:'online'}]))
+        const vpn=Object.fromEntries(clients.map(c=>[c.id,{ip:c.ip,state:'online'}]))
         return {id:p.node_id,revision:nodes.find(n=>n.id===p.node_id).revision,online:true,updated_at:Math.floor(Date.now()/1000),
           stats:{peer_id:i+1,rx_bytes:0,tx_bytes:0,peers:[],routes:[],vpn}}
       })})
@@ -168,7 +167,7 @@ export async function vpnNetworks(context,origin,shots) {
   }
   const go=view=>page.goto(origin+'/#/?network='+net.id+'&view='+view)
   try {
-    await go('vpn&section=clients')
+    await go('vpn')
     await expect(tab('VPN 网络',true)).toBeVisible()
     await expect(tab('接入终端')).toHaveCount(0)
     await expect(page.getByRole('tab')).toHaveCount(2)
@@ -324,7 +323,7 @@ export async function vpnNetworks(context,origin,shots) {
     await page.mouse.move(0,0)
     await openGateways()
     await expect(association(0)).toBeDisabled()
-    await expect(association(0)).toContainText('2 / 64')
+    await expect(association(0)).toContainText('1 / 64')
     await expect(association(1)).toBeEnabled()
     await closeGateways()
     const warning=dialog.getByRole('status').filter({hasText:'重新下载并导入'})
@@ -447,17 +446,10 @@ export async function vpnNetworks(context,origin,shots) {
     await button('出差',table('VPN 网络')).click()
     await expect(choice(row,'切换入口 手机')).toContainText('入口2')
     await profile(2)
-    for (const path of ['missing&section=nodes',travel.id+'&portal='+gateways[0].id]) {
-      await go('vpn&vpn_network='+path)
-      await page.getByText(/找不到这个 VPN 网络/).waitFor()
-      await expect(button('关联接入网关')).toHaveCount(0)
-      await expect(table('VPN 设备')).toHaveCount(0)
-      await list()
-    }
-    await go('vpn&portal='+gateways[0].id)
-    await expect(table('VPN 设备')).toContainText('直属')
-    await expect(table('VPN 设备')).not.toContainText('手机')
-    await expect(choice(page,'切换入口 直属')).toHaveCount(0)
+    await go('vpn&vpn_network=missing')
+    await page.getByText(/找不到这个 VPN 网络/).waitFor()
+    await expect(table('VPN 设备')).toHaveCount(0)
+    await list()
     assert.equal(exports,3)
     // With no manual routes the enabled pools still produce one row each,
     // even with two gateways, no gateway, or no connected devices.
@@ -491,17 +483,17 @@ export async function vpnNetworks(context,origin,shots) {
     await expect(dialog.getByRole('button',{name:/编辑|删除|停用/})).toHaveCount(0)
     await button('查看 VPN 网络',dialog).click()
     await detail(travel)
-    await go('routes&section=manual')
+    await go('routes&section=receive')
     await expect(dialog.getByRole('heading',{name:'子网路由 · 策略设置'})).toBeVisible()
     await expect(dialog).not.toContainText('VPN 回程路由')
     await cancel()
     assert.equal(net.revision,beforeRoutes)
     assert.deepEqual(policy.routes,[])
-    await go('network&section=allocation')
+    await go('network&section=general')
     await page.getByRole('heading',{name:'独立 VPN 地址池',exact:true}).waitFor()
     await expect(button('使用客户端 DHCP')).toHaveCount(0)
     await expect(page.getByText('自动分配固定 IPv4',{exact:true})).toBeVisible()
-    await expect(table('地址占用')).toContainText('直属')
+    await expect(table('地址占用').locator('tbody tr')).toHaveCount(nodes.length)
     await expect(table('地址占用')).not.toContainText('手机')
     await go('firewall')
     await button('添加规则').click()
@@ -529,6 +521,13 @@ export async function vpnNetworks(context,origin,shots) {
     })
     const invalid=structuredClone(draft)
     delete invalid.policy.vpn_networks[0].clients[0].portal_id
+    const direct=structuredClone(draft)
+    direct.policy.vpn[0].clients=[]
+    await upload(direct)
+    await page.getByText(/草稿格式或字段无效/).waitFor()
+    await button('加载 8 节点示例').click()
+    await button('取消').click()
+    await page.getByText(/草稿格式或字段无效/).waitFor({state:'hidden'})
     await upload(invalid)
     await page.getByText(/草稿格式或字段无效/).waitFor()
     await upload(draft)
@@ -536,8 +535,8 @@ export async function vpnNetworks(context,origin,shots) {
     await button('校验导入').click()
     await dialog.getByText('确认导入网络').waitFor()
     const devicesSummary=dialog.locator('dl > div').filter({has:page.getByText('VPN 设备',{exact:true})})
-    await expect(devicesSummary.locator('dd')).toHaveText('2 / 2 启用')
-    await expect(dialog.locator('.ln-snapshot dt').filter({hasText:'VPN 设备 ·'})).toHaveCount(2)
+    await expect(devicesSummary.locator('dd')).toHaveText('1 / 1 启用')
+    await expect(dialog.locator('.ln-snapshot dt').filter({hasText:'VPN 设备 ·'})).toHaveCount(1)
     assert.deepEqual(imported.policy.vpn_networks,policy.vpn_networks)
     assert.deepEqual(imported.policy.firewall,policy.firewall)
     // Check both desktop table densities with long names and a visible delete action.
@@ -546,7 +545,6 @@ export async function vpnNetworks(context,origin,shots) {
     const longName='OfficeLaptop'.repeat(4)
     Object.assign(policy.vpn_networks[0].clients[0],{name:longName,enabled:false})
     policy.vpn_networks[0].name='MobileNetwork'.repeat(3)
-    policy.vpn[0].clients[0].name=longName
     policy.vpn[1].name='HongKong-Gateway-'.repeat(2)
     net.revision++
     await go('vpn&vpn_network='+travel.id)
@@ -580,7 +578,7 @@ export async function vpnNetworks(context,origin,shots) {
     await input('设备名称').fill('平板')
     await save()
     assert.equal(policy.vpn_networks[0].clients[0].name,'平板')
-    assert.equal(policy.vpn[0].clients[0].name,longName)
+    assert.ok(policy.vpn.every(p=>!('clients' in p)))
     const deviceSwitch=device.getByRole('switch',{name:'平板',exact:true})
     await expect(deviceSwitch).not.toBeChecked()
     await deviceSwitch.click()
@@ -591,22 +589,9 @@ export async function vpnNetworks(context,origin,shots) {
     await cancel()
     const savedGroups=structuredClone(policy.vpn_networks)
     await tab('接入网关').click()
-    await button('主网直连 1 台').click()
-    await expect(tab('接入网关',true)).toBeVisible()
-    const direct=table('VPN 设备').locator('tbody tr').filter({hasText:legacy.ip})
-    await button('编辑 '+longName,direct).click()
-    await expect(dialog).toContainText('主网直连')
-    await expect(input('虚拟 IPv4')).toHaveValue(legacy.ip)
-    await expect(choice(dialog,'接入网关')).toHaveCount(0)
-    await cancel()
-    await button('删除 '+longName,direct).click()
-    await expect(dialog).toContainText('主网直连')
-    await confirm('撤销并删除 VPN 设备')
-    assert.deepEqual(policy.vpn[0].clients,[])
-    assert.deepEqual(policy.vpn_networks,savedGroups)
-    await expect(direct).toHaveCount(0)
-    await button('返回接入网关').click()
     await expect(table('VPN 接入网关')).toBeVisible()
+    await expect(page.getByRole('button',{name:/主网直连/})).toHaveCount(0)
+    assert.deepEqual(policy.vpn_networks,savedGroups)
     const savedPortals=structuredClone(policy.vpn)
     await tab('VPN 网络').click()
     await button('删除 VPN 网络 '+savedGroups[0].name,travelRow).click()
@@ -645,6 +630,6 @@ export async function vpnNetworks(context,origin,shots) {
     await cancel()
     assert.equal(policy.vpn_networks[0].portal_ids.length,128)
     assert.deepEqual(errors,[])
-    console.log('✓ VPN 双标签导航、网络设置多选网关、占用保护和解除关联、同名设备隔离、多尺寸、分层导航、共享网关、设备切换与下载、地址池、规则与导入')
+    console.log('✓ VPN 双标签导航、网络设置多选网关、占用保护和解除关联、网关不再包含设备、多尺寸、分层导航、共享网关、设备切换与下载、地址池、规则与导入')
   } finally {await page.close()}
 }

@@ -206,6 +206,8 @@ class ContractTest(unittest.TestCase):
         sample = self.schemas["Samples"]["properties"]["samples"]["items"]
         records = (SERVER / "database/samples.rs").read_text(encoding="utf-8")
         self.assertEqual(fields(records, "Sample"), set(sample["properties"]))
+        self.assertIn("counter_epoch", sample["required"])
+        self.assertEqual(sample["properties"]["counter_epoch"]["type"], "string")
         self.assertIn("counter_epoch", self.schemas["Stats"]["properties"])
         query = self.operations[("/networks/{net}/samples", "get")]
         self.assertEqual(fields(source, "SampleFilter"), {p["name"] for p in query["parameters"]})
@@ -261,17 +263,17 @@ class ContractTest(unittest.TestCase):
         self.assertIs(self.resolve(policy["vpn_networks"]["items"]), schemas["VpnNetwork"])
         network = schemas["VpnNetwork"]["properties"]
         self.assertTrue(network["portal_ids"]["uniqueItems"])
-        self.assertEqual(network["clients"]["items"]["required"], ["portal_id"])
-        self.assertNotIn("portal_id", schemas["VpnClient"]["required"])
-        self.assertEqual(schemas["Portal"]["properties"]["clients"]["maxItems"], 64)
+        self.assertIs(self.resolve(network["clients"]["items"]), schemas["VpnClient"])
+        self.assertIn("portal_id", schemas["VpnClient"]["required"])
+        self.assertNotIn("clients", schemas["Portal"]["properties"])
         self.assertIs(self.resolve(policy["network_options"]), schemas["NetworkOptions"])
         opts = schemas["NetworkOptions"]["properties"]
         for name in ("Network", "NetworkOptions"):
             self.assertNotIn("client_dhcp", schemas[name]["properties"])
         self.assertNotIn("client_dhcp", schemas["Network"]["required"])
         self.assertTrue({"ip", "observed_ip"} <= set(schemas["Node"]["required"]))
-        self.assertIs(opts["secure_mode"]["default"], True)
-        self.assertIs(opts["secure_mode"]["const"], True)
+        self.assertNotIn("secure_mode", opts)
+        self.assertNotIn("disable_encryption", schemas["Advanced"]["properties"])
         self.assertIn("revoked", schemas["Node"]["required"])
         self.assertIn(("/networks/{net}/nodes/{id}/revoke", "post"), self.operations)
         self.assertIs(self.resolve(opts["credentials"]["additionalProperties"]), schemas["Grant"])

@@ -7,8 +7,7 @@ export type Link = {
 }
 export const lossLimit = .02
 
-// These transports belong to an internal overlay, even if an older telemetry
-// snapshot included one of them in its list of member connections.
+// Internal overlay transports do not represent direct member connections.
 export function directChannel(peer:Stats['peers'][number]) {
   const protocol = peer.protocol.toLowerCase()
   return protocol!=='ring' && protocol!=='derp'

@@ -18,7 +18,7 @@ PROTOCOLS = ("tcp", "udp")
 
 def portal(lab, name, port):
     return dict(id=uid(), name="VPN " + name, node_id=lab.nodes[name]["id"], enabled=True,
-                listen_port=port, endpoint=f"{lab.hosts[name]}:{port}", clients=[])
+                listen_port=port, endpoint=f"{lab.hosts[name]}:{port}")
 
 
 def verify_routes(lab, networks, proxy):

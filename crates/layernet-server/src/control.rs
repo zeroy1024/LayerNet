@@ -11,7 +11,7 @@ pub fn now() -> i64 {
 
 use crate::database::{Database, NetworkRow, NodeRow, StoredSample};
 use layernet_core::Subnet;
-use layernet_easytier::{Desired, Handler, Observed, coordinator::Gateway};
+use layernet_easytier::{Desired, Handler, Observed, gateway::Gateway};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
@@ -207,7 +207,7 @@ impl Control {
         let mut networks = self.networks().await?;
         for network in &mut networks {
             network.resources = Some(runtime::resources(
-                &plan::parse_policy(&network.policy).map_err(|_| ApiError::Database)?,
+                &serde_json::from_str(&network.policy).map_err(|_| ApiError::Database)?,
             ));
             network.policy.clear();
         }
@@ -392,8 +392,8 @@ impl Control {
         {
             return Ok(None);
         }
-        let mut policy =
-            plan::parse_policy(&t.policy).map_err(|_| anyhow::anyhow!("无效网络策略"))?;
+        let mut policy: layernet_easytier::policy::Policy =
+            serde_json::from_str(&t.policy).map_err(|_| anyhow::anyhow!("无效网络策略"))?;
         if !policy.network_options.credentials.is_empty() {
             let revoked = tx.revoked_nodes(&t.network_id).await?;
             for id in revoked {
@@ -423,7 +423,6 @@ impl Control {
         let own_grant = format!("grant/{}", t.id);
         let opts = &policy.network_options;
         let mut required = std::collections::BTreeSet::new();
-        anyhow::ensure!(opts.secure(), "托管网络未启用安全模式");
         if !opts.credentials.contains_key(&t.id) {
             required.insert(format!("node/{}", t.id));
         }
@@ -694,6 +693,7 @@ impl Handler for Control {
             let sessions = self.sessions.lock().await;
             let active = &sessions[&session];
             let continuous = active.stats_revision == Some(revision)
+                && stats["counter_epoch"].is_string()
                 && active
                     .stats
                     .as_ref()
@@ -728,20 +728,24 @@ impl Handler for Control {
                 peers,
             )
         };
-        if let (Some(rx), Some(tx)) = (stats["rx_bytes"].as_i64(), stats["tx_bytes"].as_i64()) {
+        if let (Some(rx), Some(tx), Some(epoch)) = (
+            stats["rx_bytes"].as_i64(),
+            stats["tx_bytes"].as_i64(),
+            stats["counter_epoch"].as_str(),
+        ) {
             let sample = StoredSample {
                 revision,
                 minute: stamp / 60,
                 rx,
                 tx,
-                epoch: stats["counter_epoch"].as_str().map(str::to_owned),
+                epoch: epoch.to_owned(),
             };
             if !self.persist_sample(&mut worker, &net, &node, sample).await {
                 return;
             }
         } else {
             self.monitor.count("sample_failures");
-            tracing::warn!("累计计数缺失或超出整数范围，未记录分钟采样");
+            tracing::warn!("计数周期或累计读数无效，未记录分钟采样");
             if !self.current(&node, revision).await {
                 return;
             }
@@ -933,8 +937,7 @@ pub(crate) mod tests {
         let storage = Database::memory().await;
         let db = storage.test_pool();
         let auth = Auth::test();
-        let mut policy = layernet_easytier::policy::Policy::default();
-        plan::secure_defaults(&mut policy);
+        let policy = layernet_easytier::policy::Policy::default();
         sqlx::query("INSERT INTO networks(id,name,cidr,mtu,network_secret) VALUES('a','Lab','10.42.0.0/24',1380,$1)")
             .bind(random_key()).execute(db).await.unwrap();
         sqlx::query("UPDATE networks SET policy=$1")
@@ -954,117 +957,36 @@ pub(crate) mod tests {
     }
 
     #[tokio::test]
-    async fn managed_upgrade_is_atomic_idempotent_and_keeps_history_and_observation() {
-        let (c, token, id) = fixture().await;
-        let (_, mut old) = c.blueprint("a").await.unwrap();
-        old.policy.network_options.secure_mode = None;
-        old.policy.defaults.advanced.disable_encryption = Some(true);
-        old.policy
-            .firewall
-            .rules
-            .push(layernet_easytier::policy::Rule {
-                id: Uuid::new_v4().to_string(),
-                name: "Disabled".into(),
-                enabled: false,
-                sources: vec!["*".into()],
-                destinations: vec![id.clone()],
-                protocols: vec!["any".into()],
-                ports: " \t".into(),
-                action: "deny".into(),
-                ..Default::default()
-            });
-        old.policy
-            .overrides
-            .entry(id.clone())
-            .or_default()
-            .advanced
-            .encryption_algorithm = Some("xor".into());
-        sqlx::query("UPDATE networks SET policy=$1")
-            .bind(plan::encode(&old.policy).unwrap())
-            .execute(c.db.test_pool())
-            .await
-            .unwrap();
-        sqlx::query("UPDATE nodes SET observing=1,applied_revision=1")
-            .execute(c.db.test_pool())
-            .await
-            .unwrap();
-        c.prepare().await.unwrap();
-        c.prepare().await.unwrap();
-        let (rev, current) = c.blueprint("a").await.unwrap();
-        assert_eq!(rev, 2);
-        assert!(current.policy.network_options.secure());
-        assert_eq!(current.policy.firewall.rules[0].destinations, ["10.42.0.1"]);
-        assert!(current.policy.firewall.rules[0].ports.is_empty());
-        assert!(
-            current
-                .policy
-                .defaults
-                .advanced
-                .disable_encryption
-                .is_none()
-        );
-        assert!(
-            current.policy.overrides[&id]
-                .advanced
-                .encryption_algorithm
-                .is_none()
-        );
-        let row = c.node("a", &id).await.unwrap();
-        assert!(row.observing && row.applied_revision.is_none());
-        assert_eq!(row.revision, 2);
-        let text: String = sqlx::query_scalar("SELECT snapshot FROM revisions WHERE revision=1")
-            .fetch_one(c.db.test_pool())
-            .await
-            .unwrap();
-        let mut baseline: plan::Blueprint = serde_json::from_str(&text).unwrap();
-        assert_eq!(baseline, old);
-        assert!(plan::upgrade_managed(&mut baseline.policy));
-        assert!(baseline.upgrade_firewall().unwrap());
-        assert_eq!(baseline, current);
-        let d = c
-            .desired(&token, Uuid::new_v4(), Uuid::new_v4(), "2.7.2", None)
-            .await
-            .unwrap();
-        assert!(d.observing && d.policy.network_options.secure());
-    }
-
-    #[tokio::test]
-    async fn invalid_legacy_selectors_abort_startup_upgrade() {
-        let (c, _, id) = fixture().await;
-        let (_, mut old) = c.blueprint("a").await.unwrap();
-        old.policy
-            .firewall
-            .rules
-            .push(layernet_easytier::policy::Rule {
-                id: Uuid::new_v4().to_string(),
-                name: "Unknown".into(),
-                enabled: true,
-                sources: vec![id],
-                protocols: vec!["tcp".into()],
-                action: "allow".into(),
-                ..Default::default()
-            });
-        let unknown = Uuid::new_v4().to_string();
-        for (destination, ports) in [
-            (unknown.as_str(), "+22"),
-            ("10.42.0.1/024", "+22"),
-            ("*", "+"),
-            ("*", "1+2"),
-            ("*", "+ 22"),
-            ("*", "+33-+22"),
+    async fn startup_rejects_obsolete_policy_without_rewriting_it() {
+        let (c, _, _) = fixture().await;
+        let (_, current) = c.blueprint("a").await.unwrap();
+        let mut obsolete_gateway = serde_json::to_value(&current.policy).unwrap();
+        obsolete_gateway["vpn"] = serde_json::json!([{
+            "id": Uuid::new_v4(), "name": "Gateway", "node_id": current.nodes[0].id,
+            "listen_port": 51820, "enabled": true, "clients": []
+        }]);
+        let with_switch = |enabled: bool| {
+            let mut policy = serde_json::to_value(&current.policy).unwrap();
+            policy["network_options"] = serde_json::json!({"secure_mode": enabled});
+            policy.to_string()
+        };
+        for stored in [
+            with_switch(true),
+            with_switch(false),
+            obsolete_gateway.to_string(),
+            String::new(),
         ] {
-            let rule = &mut old.policy.firewall.rules[0];
-            rule.destinations = vec![destination.into()];
-            rule.ports = ports.into();
-            sqlx::query("UPDATE networks SET policy=$1")
-                .bind(plan::encode(&old.policy).unwrap())
+            sqlx::query("UPDATE networks SET policy=$1 WHERE id='a'")
+                .bind(&stored)
                 .execute(c.db.test_pool())
                 .await
                 .unwrap();
-            assert!(c.prepare().await.is_err(), "{destination} {ports}");
-            let (revision, stored) = c.blueprint("a").await.unwrap();
-            assert_eq!(revision, 1);
-            assert_eq!(stored, old);
+            assert!(c.prepare().await.is_err());
+            let saved: String = sqlx::query_scalar("SELECT policy FROM networks WHERE id='a'")
+                .fetch_one(c.db.test_pool())
+                .await
+                .unwrap();
+            assert_eq!(saved, stored);
         }
     }
 
@@ -1128,7 +1050,6 @@ pub(crate) mod tests {
     async fn derp_checks_the_staged_identity_before_preview_or_commit() {
         let (c, _, _) = fixture().await;
         let (rev, mut next) = c.blueprint("a").await.unwrap();
-        next.policy.network_options.secure_mode = Some(true);
         next.policy.network_options.derp = Some(
             serde_json::from_value(serde_json::json!({
                 "enabled":true, "endpoints":[{"url":"derp://relay.example","enabled":true}]
@@ -1410,7 +1331,7 @@ pub(crate) mod tests {
             c.telemetry(
                 sid,
                 1,
-                serde_json::json!({"rx_bytes":1,"tx_bytes":2}),
+                serde_json::json!({"rx_bytes":1,"tx_bytes":2,"counter_epoch":sid}),
                 HashMap::new(),
             )
         };
@@ -1549,7 +1470,6 @@ pub(crate) mod tests {
             peers: vec!["tcp://10.0.0.1:11\n010".into()],
             ..Default::default()
         };
-        policy.network_options.secure_mode = Some(true);
         assert!(crate::validation::validate(&policy, "10.42.0.0/24", &addresses).is_err());
         // Normalized duplicate URLs rejected.
         policy.peers = vec!["wss://HOST.test:443".into(), "wss://host.test/".into()];

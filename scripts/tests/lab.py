@@ -27,7 +27,7 @@ def lab(directory, keep, release=False, review=False):
     with server(env, binary=binary) as api, ExitStack() as stack:
         api.login(test_session.admin(env))
         initial = api("/networks")
-        check(initial["mode"] == "managed" and not initial["networks"], "要求全新的空测试库")
+        check(not initial["networks"], "要求全新的空测试库")
         api("/import/preview", "POST", draft)
         created = api("/import", "POST", draft)
         nw = created["network"]

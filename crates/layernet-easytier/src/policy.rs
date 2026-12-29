@@ -143,7 +143,8 @@ impl Default for Firewall {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Rule {
     pub id: String,
     pub name: String,
@@ -157,48 +158,6 @@ pub struct Rule {
     pub action: String,
 }
 
-impl<'de> Deserialize<'de> for Rule {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        #[derive(Deserialize)]
-        #[serde(deny_unknown_fields)]
-        struct RawRule {
-            id: String,
-            name: String,
-            enabled: bool,
-            sources: Vec<String>,
-            destinations: Vec<String>,
-            protocol: Option<String>,
-            protocols: Option<Vec<String>>,
-            #[serde(default)]
-            source_ports: String,
-            ports: String,
-            action: String,
-        }
-        let raw = RawRule::deserialize(deserializer)?;
-        let protocols = match (raw.protocol, raw.protocols) {
-            (None, Some(list)) => list,
-            (Some(single), None) => vec![single],
-            (Some(_), Some(_)) => {
-                return Err(serde::de::Error::custom(
-                    "protocol 与 protocols 不能同时提供",
-                ));
-            }
-            (None, None) => return Err(serde::de::Error::missing_field("protocols")),
-        };
-        Ok(Self {
-            id: raw.id,
-            name: raw.name,
-            enabled: raw.enabled,
-            sources: raw.sources,
-            destinations: raw.destinations,
-            protocols,
-            source_ports: raw.source_ports,
-            ports: raw.ports,
-            action: raw.action,
-        })
-    }
-}
-
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Portal {
@@ -209,7 +168,6 @@ pub struct Portal {
     pub node_id: String,
     pub listen_port: u16,
     pub enabled: bool,
-    pub clients: Vec<VpnClient>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -230,8 +188,7 @@ pub struct VpnNetwork {
 pub struct VpnClient {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub allowed_ips: Vec<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub portal_id: Option<String>,
+    pub portal_id: String,
     pub id: String,
     pub name: String,
     pub ip: String,
@@ -351,46 +308,35 @@ impl Policy {
         Ok((bind, dst))
     }
 
-    /// The single ET listener on a gateway serves legacy and independent clients.
+    /// A gateway shares its ET listener across all associated VPN networks.
     pub fn portal_clients<'a>(
         &'a self,
         portal: &'a Portal,
-    ) -> impl Iterator<Item = (&'a VpnClient, Option<&'a VpnNetwork>)> {
-        let legacy = portal
-            .clients
-            .iter()
-            .filter(move |c| portal.enabled && c.enabled && c.portal_id.is_none())
-            .map(|c| (c, None));
-        let assigned = self
-            .vpn_networks
+    ) -> impl Iterator<Item = (&'a VpnClient, &'a VpnNetwork)> {
+        self.vpn_networks
             .iter()
             .filter(move |n| portal.enabled && n.enabled && n.portal_ids.contains(&portal.id))
             .flat_map(move |n| {
                 n.clients
                     .iter()
-                    .filter(move |c| c.enabled && c.portal_id.as_ref() == Some(&portal.id))
-                    .map(move |c| (c, Some(n)))
-            });
-        legacy.chain(assigned)
+                    .filter(move |c| c.enabled && c.portal_id == portal.id)
+                    .map(move |c| (c, n))
+            })
     }
 
-    /// Include disabled devices when reserving addresses.
     pub fn vpn_clients(&self) -> impl Iterator<Item = &VpnClient> {
-        self.vpn
-            .iter()
-            .flat_map(|p| &p.clients)
-            .chain(self.vpn_networks.iter().flat_map(|n| &n.clients))
+        self.vpn_networks.iter().flat_map(|n| &n.clients)
     }
 
     fn vpn_assignments<'a>(
         &'a self,
         node_id: &'a str,
-    ) -> impl Iterator<Item = (&'a str, &'a str, Option<&'a str>)> {
+    ) -> impl Iterator<Item = (&'a str, &'a str, &'a str)> {
         self.vpn
             .iter()
             .filter(move |p| p.node_id == node_id)
             .flat_map(|p| self.portal_clients(p))
-            .map(|(c, n)| (c.id.as_str(), c.ip.as_str(), n.map(|n| n.cidr.as_str())))
+            .map(|(c, n)| (c.id.as_str(), c.ip.as_str(), n.cidr.as_str()))
     }
 
     pub(super) fn vpn_routes(&self) -> impl Iterator<Item = &str> {

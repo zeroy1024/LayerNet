@@ -13,9 +13,9 @@ export async function nodeVpn(context,origin) {
   const nodes=sample.nodes.slice(0,2).map(n=>({...n,revision:1,applied_revision:1,online:true,
     state:'applied',observing:false,revoked:false,effective_mtu:1380}))
   const net={id:'node-vpn',name:sample.name,cidr:sample.cidr,mtu:sample.mtu,revision:1,nodes}
-  const other={id:crypto.randomUUID(),name:'独立节点',node_id:nodes[1].id,listen_port:51820,enabled:true,clients:[]}
+  const other={id:crypto.randomUUID(),name:'独立节点',node_id:nodes[1].id,listen_port:51820,enabled:true}
   const overrides={[nodes[0].id]:{advanced:{socks5_port:0,enable_exit_node:false,exit_nodes:[]}}}
-  let policy={...sample.policy,overrides,routes:[],network_options:{secure_mode:true},vpn:[other]}
+  let policy={...sample.policy,overrides,routes:[],network_options:{},vpn:[other]}
   let preview,hold
   let saves=0
   const base='/api/v1/networks/'+net.id
@@ -24,7 +24,7 @@ export async function nodeVpn(context,origin) {
     const json=data=>route.fulfill({json:data})
     if (req.method()==='GET') {
       if (path==='/api/v1/session' || path==='/api/v1/stream') return route.fallback()
-      if (path==='/api/v1/networks') return json({mode:'managed',networks:[net],management_addr:'127.0.0.1:1'})
+      if (path==='/api/v1/networks') return json({networks:[net],management_addr:'127.0.0.1:1'})
       if (path===base+'/telemetry') return json({nodes:[]})
       if (path===base+'/policy') {
         if (hold) await hold.promise
@@ -113,7 +113,7 @@ export async function nodeVpn(context,origin) {
     const portal=policy.vpn.find(p=>p.node_id===nodes[0].id)
     assert.ok(portal?.id)
     assert.deepEqual(policy.vpn,[other,{id:portal.id,node_id:nodes[0].id,name:nodes[0].name,
-      listen_port:51821,endpoint,enabled:true,clients:[]}])
+      listen_port:51821,endpoint,enabled:true}])
     await page.reload()
     await gatewayRow.getByRole('button',{name:new RegExp('^'+node)}).click()
     const gateway=button(node+' VPN 接入网关 1')
@@ -127,9 +127,7 @@ export async function nodeVpn(context,origin) {
     await field('网关名称').fill('本地草稿')
     const rename=button('保存修改',sheet)
     await expect(rename).toBeEnabled()
-    const shared={...portal,name:'共享入口',clients:[
-      {id:crypto.randomUUID(),name:'直属设备',ip:'10.42.0.30',enabled:true},
-    ]}
+    const shared={...portal,name:'共享入口'}
     const twins=[1,2].map(i=>({
       id:crypto.randomUUID(),name:'移动办公',cidr:'10.1.'+i+'.0/24',enabled:true,portal_ids:[shared.id],
       clients:[{id:crypto.randomUUID(),name:'手机',ip:'10.1.'+i+'.1',enabled:true,portal_id:shared.id}],
@@ -161,7 +159,7 @@ export async function nodeVpn(context,origin) {
       await expect(button(action,confirmation)).toBeEnabled()
       const body=confirmation.locator('.body-fields')
       for (const g of twins) await expect(body).toContainText(g.cidr)
-      await expect(body.locator('dl > div').filter({hasText:'主网直连设备'}).locator('dd')).toHaveText('1 台')
+      await expect(body).not.toContainText('主网直连设备')
       await expect(body).not.toContainText('无关网络')
       const expected={...policy,vpn:[other,{...shared,enabled}]}
       assert.deepEqual(preview.policy,expected)
@@ -174,10 +172,8 @@ export async function nodeVpn(context,origin) {
     }
     await gatewayRow.getByRole('button',{name:new RegExp('^'+node)}).click()
     await expect(gateway).toContainText('共享入口 · 已启用')
-    await expect(region.getByRole('button')).toHaveCount(3)
-    await button(node+' 主网直连设备 1').click()
-    await expect(page.getByRole('table',{name:'VPN 设备'})).toContainText('直属设备')
-    await page.goBack()
+    await expect(region.getByRole('button')).toHaveCount(2)
+    await expect(region.getByText(/主网直连设备/)).toHaveCount(0)
     for (const g of twins) {
       await button(node+' VPN 网络 2').click()
       await expect(page.getByRole('menuitem')).toHaveCount(2)

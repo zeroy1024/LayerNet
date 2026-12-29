@@ -44,7 +44,7 @@ async function exercise(width) {
   const [client,first,second]=nodes
   const net={...sample,id:'route-test',revision:1,nodes}
   delete net.policy
-  let policy={...sample.policy,network_options:{secure_mode:true},
+  let policy={...sample.policy,network_options:{},
     routes:sample.policy.routes.map((r,i)=>({...r,enabled:i<4}))}
   const [cloud,home,,,disabled]=policy.routes
   const gateway=nodes.find(n=>n.id===home.node_id)
@@ -59,12 +59,12 @@ async function exercise(width) {
     if (!path.startsWith('/api/')) return route.continue()
     const json=data=>route.fulfill({json:data})
     if (req.method()==='GET') {
-      if (path==='/api/v1/session') return json({authenticated:true,required:true,mode:'managed'})
+      if (path==='/api/v1/session') return json({authenticated:true})
       if (path==='/api/v1/stream') return route.fulfill({contentType:'text/event-stream',body:': keepalive\n\n'})
       if (path==='/api/v1/networks') {
         // A direct link can open before the network list reflects a successful publish.
         if (delayRevision) await new Promise(resolve=>setTimeout(resolve,600))
-        return json({mode:'managed',networks:[net],management_addr:'127.0.0.1:1'})
+        return json({networks:[net],management_addr:'127.0.0.1:1'})
       }
       if (path===base+'/policy') return json(policy)
       if (path===base+'/telemetry') return json({nodes:nodes.map((n,i)=>({
@@ -233,7 +233,7 @@ async function exercise(width) {
     await expect(tab('路由接收')).toHaveCount(0)
     await expect(tab('使用出口')).toHaveCount(0)
     await singleTable('路由')
-    await go({section:'manual'})
+    await go({section:'receive'})
     await expect(dialog.getByRole('heading',{name:'子网路由 · 策略设置'})).toBeVisible()
     await expect(choice(dialog,'接收策略')).toContainText('全部接收')
     await closeEditor()
@@ -491,7 +491,7 @@ async function exercise(width) {
     await closeEditor()
     await singleTable('出口网关')
     assert.deepEqual(errors,[])
-    console.log('✓ '+width+'px '+(mobile?'深色':'浅色')+' · 路径方向与返回筛选、旧链接、同一抽屉切换网络和节点、草稿保护、路由接收与继承、通告详情、映射、出口顺序与清理、无横向溢出')
+    console.log('✓ '+width+'px '+(mobile?'深色':'浅色')+' · 路径方向与返回筛选、策略链接、同一抽屉切换网络和节点、草稿保护、路由接收与继承、通告详情、映射、出口顺序与清理、无横向溢出')
   } finally {
     await context.close()
   }

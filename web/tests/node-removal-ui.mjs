@@ -13,7 +13,7 @@ export async function nodeRemoval(context,origin) {
   const base='/api/v1/networks/'+net.id
   const peer='tcp://relay.invalid:11010'
   const policy={...sample.policy,overrides:{},routes:[sample.policy.routes[0]],
-    peers:[peer],peer_owners:{[peer]:target.id},network_options:{secure_mode:true}}
+    peers:[peer],peer_owners:{[peer]:target.id},network_options:{}}
   const writes=[],errors=[]
   let hold,fail=false
   page.on('pageerror',e=>errors.push(e.message))
@@ -21,7 +21,7 @@ export async function nodeRemoval(context,origin) {
     const req=route.request(),path=new URL(req.url()).pathname
     if (req.method()==='GET') {
       if (path==='/api/v1/session' || path==='/api/v1/stream') return route.fallback()
-      if (path==='/api/v1/networks') return route.fulfill({json:{mode:'managed',networks:[net]}})
+      if (path==='/api/v1/networks') return route.fulfill({json:{networks:[net]}})
       if (path===base+'/telemetry') return route.fulfill({json:{nodes:[]}})
       if (path===base+'/policy') {
         if (hold) await hold.promise

@@ -258,19 +258,19 @@ pub(crate) mod tests {
         // The first two valid rx deltas expire in separate steps. The other
         // direction includes resets, gaps and a true zero.
         for (id, t, rx, tx, epoch) in [
-            ("x", -1440, 0i64, 9, None),
-            ("x", -1439, i64::MAX, 9, None),
-            ("x", -1438, 0, 5, None),
-            ("x", -1437, i64::MAX, 4, None),
-            ("x", -16, 0, 9, Some("a")),
-            ("x", -15, i64::MAX, 6, Some("a")),
-            ("x", -14, 0, 5, Some("b")),
-            ("x", -13, 2, 4, Some("b")),
-            ("x", -1, 1, 3, None),
-            ("x", 0, 3, 6, None),
-            ("x", 1, 8, 9, None),
-            ("y", -1440, 2, 5, None),
-            ("y", -1439, 2, 7, None),
+            ("x", -1440, 0i64, 9, "stable"),
+            ("x", -1439, i64::MAX, 9, "stable"),
+            ("x", -1438, 0, 5, "stable"),
+            ("x", -1437, i64::MAX, 4, "stable"),
+            ("x", -16, 0, 9, "a"),
+            ("x", -15, i64::MAX, 6, "a"),
+            ("x", -14, 0, 5, "b"),
+            ("x", -13, 2, 4, "b"),
+            ("x", -1, 1, 3, "stable"),
+            ("x", 0, 3, 6, "stable"),
+            ("x", 1, 8, 9, "stable"),
+            ("y", -1440, 2, 5, "stable"),
+            ("y", -1439, 2, 7, "stable"),
         ] {
             sqlx::query(
                 "INSERT INTO samples(node_id,minute,rx,tx,counter_epoch) VALUES($1,$2,$3,$4,$5)",

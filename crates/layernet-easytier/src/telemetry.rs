@@ -77,7 +77,7 @@ fn hole_punched(node: &MyNodeInfo, peer: &PeerInfo, conn: &PeerConnInfo, id: Uui
 }
 
 #[derive(Default)]
-pub(super) struct CoordinatorTelemetry {
+pub(super) struct GatewayTelemetry {
     pub connected: bool,
     pub relay_peer: Option<u32>,
 }
@@ -86,13 +86,13 @@ pub(super) struct CoordinatorTelemetry {
 // They cannot carry user traffic and must not be shown as working relays.
 // When relay_data is enabled, retain relayed byte totals while keeping the
 // business peer channel list scoped to member nodes.
-pub(super) fn exclude_coordinator(
+pub(super) fn exclude_gateway(
     info: &mut NetworkInstanceRunningInfo,
-    endpoint: &crate::coordinator::Endpoint<'_>,
+    endpoint: &crate::gateway::Endpoint<'_>,
     latency_first: bool,
-) -> CoordinatorTelemetry {
+) -> GatewayTelemetry {
     let Some(id) = endpoint.peer_id else {
-        return CoordinatorTelemetry::default();
+        return GatewayTelemetry::default();
     };
     let connected = info
         .peers
@@ -112,7 +112,7 @@ pub(super) fn exclude_coordinator(
         };
         route.peer_id != id && (endpoint.relay_data || via != id)
     });
-    CoordinatorTelemetry {
+    GatewayTelemetry {
         connected,
         relay_peer: endpoint.relay_data.then_some(id),
     }
@@ -290,7 +290,7 @@ fn topology(
         "firewall":null,"vpn":null
     });
     if let Some(speed) = speed(relay_tx) {
-        snapshot["coord_tx_bytes_per_sec"] = Value::from(speed);
+        snapshot["gateway_tx_bytes_per_sec"] = Value::from(speed);
     }
     if !derp_rings.is_empty() {
         snapshot["derp_overlay"] = Value::Bool(true);
@@ -424,10 +424,10 @@ mod tests {
     fn vpn_reports_only_include_current_portal_clients_and_addresses() {
         use crate::policy::{VpnClient, VpnNetwork};
         use easytier_proto::api::instance::VpnPortalClientInfo;
-        let device = |id: &str, ip: &str, portal_id: Option<&str>| VpnClient {
+        let device = |id: &str, ip: &str, portal_id: &str| VpnClient {
             id: id.into(),
             ip: ip.into(),
-            portal_id: portal_id.map(str::to_owned),
+            portal_id: portal_id.into(),
             enabled: true,
             ..Default::default()
         };
@@ -435,16 +435,15 @@ mod tests {
         p.vpn.push(Portal {
             id: "a".into(),
             enabled: true,
-            clients: vec![device("direct", "10.42.0.10", None)],
             ..Default::default()
         });
         p.vpn_networks.push(VpnNetwork {
             enabled: true,
             portal_ids: vec!["a".into(), "b".into()],
             clients: vec![
-                device("active", "10.80.0.1", Some("a")),
-                device("moved", "10.80.0.2", Some("b")),
-                device("renumbered", "10.80.0.3", Some("a")),
+                device("active", "10.80.0.1", "a"),
+                device("moved", "10.80.0.2", "b"),
+                device("renumbered", "10.80.0.3", "a"),
             ],
             ..Default::default()
         });
@@ -471,12 +470,11 @@ mod tests {
         assert_eq!(
             statuses,
             json!({
-                "direct": {"state":"online","ip":"10.42.0.10"},
                 "active": {"state":"online","ip":"10.80.0.1"},
             })
         );
-        assert_eq!(profiles.len(), 2);
-        assert!(profiles.contains_key("direct") && profiles.contains_key("active"));
+        assert_eq!(profiles.len(), 1);
+        assert!(profiles.contains_key("active"));
     }
 
     fn snapshot(info: &NetworkInstanceRunningInfo, latency_first: bool) -> Value {
@@ -838,7 +836,7 @@ mod tests {
     }
 
     #[test]
-    fn coordinator_relay_bytes_are_retained_only_when_relay_data_is_enabled() {
+    fn gateway_relay_bytes_are_retained_only_when_relay_data_is_enabled() {
         let make = || NetworkInstanceRunningInfo {
             peers: vec![PeerInfo {
                 peer_id: 99,
@@ -860,27 +858,27 @@ mod tests {
             ..Default::default()
         };
         let mut signaling = make();
-        let sig_ep = crate::coordinator::Endpoint {
-            address: "tcp://coord:22020",
+        let sig_ep = crate::gateway::Endpoint {
+            address: "tcp://gateway:22020",
             peer_id: Some(99),
             relay_data: false,
         };
-        let sig = exclude_coordinator(&mut signaling, &sig_ep, false);
+        let sig = exclude_gateway(&mut signaling, &sig_ep, false);
         assert!(sig.connected && sig.relay_peer.is_none());
         assert!(signaling.peers.is_empty() && signaling.routes.is_empty());
         let mut drifted = make();
         drifted.routes[0].next_hop_peer_id = 2;
         drifted.routes[0].next_hop_peer_id_latency_first = Some(99);
-        exclude_coordinator(&mut drifted, &sig_ep, true);
+        exclude_gateway(&mut drifted, &sig_ep, true);
         assert!(drifted.peers.is_empty() && drifted.routes.is_empty());
 
         let mut relayed = make();
-        let rel_ep = crate::coordinator::Endpoint {
-            address: "tcp://coord:22020",
+        let rel_ep = crate::gateway::Endpoint {
+            address: "tcp://gateway:22020",
             peer_id: Some(99),
             relay_data: true,
         };
-        let rel = exclude_coordinator(&mut relayed, &rel_ep, false);
+        let rel = exclude_gateway(&mut relayed, &rel_ep, false);
         assert!(rel.connected && rel.relay_peer == Some(99));
         assert_eq!(relayed.routes.len(), 1);
         let summary = topology(

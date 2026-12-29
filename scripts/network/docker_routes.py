@@ -125,7 +125,7 @@ class RoutingLab(sim.Lab):
         self.flow("Vega", 1)
         passed("网络默认按 ID 选择，网关排除自身，节点可独立指定、全部接收、恢复继承")
 
-        # A legacy raw list with no route_ids must override the default group.
+        # A fixed CIDR list without route_ids replaces the inherited selection.
         small = b.replace("/24", "/25")
         self.configure("Vega", routes=[small])
         self.configure("Atlas", **selection(cloud["id"], extra=[small]))

@@ -5,7 +5,7 @@ import {
   Ban, Check, ChevronRight, Circle, CircleAlert, FileInput, GitBranch, Hexagon, KeyRound,
   Network as NetworkIcon, Plus, Route, Search, Settings2, ShieldCheck, Trash2, Waypoints, X,
 } from 'lucide-react'
-import type { Coordinator, Network, NetworkNode } from '../api'
+import type { Gateway, Network, NetworkNode } from '../api'
 import { policyApi, type Policy } from '../policy'
 import { useTelemetry } from '@/lib/runtime'
 import { directCounts, nodeInfo, nodeSummary, type NodeInfo } from '@/lib/node-info'
@@ -30,7 +30,7 @@ interface NetworksProps {
   importNetwork: () => void
   configure: (network: Network) => void
   remove: (network: Network) => void
-  openResource: (view:'nodes'|'routes'|'services'|'firewall'|'vpn'|'network', networkId:string, section?:'allocation')=>void
+  openResource: (view:'nodes'|'routes'|'services'|'firewall'|'vpn'|'network', networkId:string, section?:'general')=>void
 }
 
 function policyQuery(network:Network) {
@@ -62,7 +62,7 @@ function NetworkRow({network, current, select, configure, remove, openResource}:
   const occupied = network.nodes.length>0
   const attention = network.nodes.filter(needsAttention).length
   const waiting = network.nodes.filter(n=>n.state==='waiting').length
-  const used = summary && network.nodes.length+summary.devices
+  const used = network.nodes.length
   const capacity = addressCapacity(network.cidr)
   const resources = [
     {view:'routes', label:'路由', count:summary?.routes.total},
@@ -91,12 +91,12 @@ function NetworkRow({network, current, select, configure, remove, openResource}:
         <HintTrigger render={<small className={'micro tabular-nums'+(used>=capacity?' red':'')}/>}>
           已占用 {used} / {capacity}
         </HintTrigger>
-        <TooltipContent>{network.nodes.length} 个节点和 {used-network.nodes.length} 台直属 VPN 设备共用网段，独立 VPN 地址池另计。</TooltipContent>
+        <TooltipContent>主网仅统计节点占用的地址，VPN 地址池独立计算。</TooltipContent>
       </Tooltip>}
     </TableCell>
     <TableCell data-label="新节点地址">{summary ?
       <Button variant="link" className="allocation-link" aria-label={'查看 '+network.name+' 的地址管理'}
-        onClick={()=>openResource('network',network.id,'allocation')}>
+        onClick={()=>openResource('network',network.id,'general')}>
         {summary.automatic===false ? '手动指定' : '自动分配'}<ChevronRight/>
       </Button> : '—'}</TableCell>
     <TableCell data-label="在线 / 总数" data-kind="presence">
@@ -185,13 +185,12 @@ export function Networks({networks, current, select, create, configure, remove, 
 }
 
 export interface NodesProps {
-  coordinator?: Coordinator
+  gateway?: Gateway
   network: Network
   initialStatus?: 'waiting'
   focus?: string
   vpnFocus?: boolean
   overviewError?: string
-  openPortal: (id:string)=>void
   openVpnNetwork: (id:string,focus?:string)=>void
   detail?: string
   showDetail: (id?: string) => void
@@ -321,8 +320,8 @@ function MemberRow({network, node, info, direct, open, openResource, rotate, rev
   </TableRow>
 }
 
-export function Nodes({coordinator, network, initialStatus, open, create, allNetworks, remove, rotate, revoke, onSuccess, openResource, focus, detail, showDetail,
-  openPortal,openVpnNetwork,vpnFocus,overviewError}:NodesProps) {
+export function Nodes({gateway, network, initialStatus, open, create, allNetworks, remove, rotate, revoke, onSuccess, openResource, focus, detail, showDetail,
+  openVpnNetwork,vpnFocus,overviewError}:NodesProps) {
   const [search, setSearch] = useState('')
   const filter = initialStatus ?? (focus==='issues' ? 'attention' : focus==='applied' || focus==='online' ? focus : undefined)
   const [status, setStatus] = useState<Status>(filter??'all')
@@ -525,11 +524,11 @@ export function Nodes({coordinator, network, initialStatus, open, create, allNet
   </section>
   {inspecting && <>
     <div className="node-inspector-scrim" aria-hidden="true" onClick={()=>showDetail()}/>
-    <NodeDetail coordinator={coordinator} network={network} node={selected} info={selected ? details?.get(selected.id) : undefined}
+    <NodeDetail gateway={gateway} network={network} node={selected} info={selected ? details?.get(selected.id) : undefined}
       policy={policy.isSuccess ? policy.data : undefined} policyScope={detailBase} readings={readings} open={open} openResource={openResource}
       rotate={rotate} onSuccess={onSuccess} prevNode={prevNode} nextNode={nextNode}
       direct={detail ? direct.get(detail) : undefined} showDetail={showDetail} feedback={feedback}
-      vpnFocus={vpnFocus} openPortal={openPortal} openVpnNetwork={openVpnNetwork}
+      vpnFocus={vpnFocus} openVpnNetwork={openVpnNetwork}
       menu={selected && <MemberMenu key={selected.id} node={selected} rotate={rotate} revoke={revoke} remove={remove}/>}/>
   </>}
   </div>

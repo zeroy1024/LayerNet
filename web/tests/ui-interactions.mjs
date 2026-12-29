@@ -31,7 +31,7 @@ export async function interactions(page,origin,step) {
   const loaded=page.waitForResponse(origin+netPath)
   await go('networks')
   const lab=await (await loaded).json()
-  assert.equal(lab.mode,'managed')
+  assert.ok(!('mode' in lab))
   const network=lab.networks.find(n=>n.nodes.length===8)
   assert.ok(network)
   await packetChecks(page.context(),origin,lab,network,step)
@@ -60,10 +60,10 @@ export async function interactions(page,origin,step) {
     const path=url.pathname.slice('/api/v1'.length)
     if(req.method()==='GET'){
       if(path==='/networks')return json(route,lab)
-      if(lab.coordinator && path==='/status')return json(route,{
-        mode:'managed',management_addr:lab.management_addr,management_listen:lab.management_addr,sqlite:true,version:'0.1.0',et:'2.7.2',online:6,revisions:1,
+      if(lab.gateway && path==='/status')return json(route,{
+        management_addr:lab.management_addr,management_listen:lab.management_addr,sqlite:true,version:'0.1.0',et:'2.7.2',online:6,revisions:1,
       })
-      if(lab.coordinator && path==='/networks/'+network.id+'/telemetry')return json(route,{
+      if(lab.gateway && path==='/networks/'+network.id+'/telemetry')return json(route,{
         nodes:[{id:member.id,revision:member.revision,online:true,updated_at:Math.floor(Date.now()/1000),stats:{
           gateway:'connected',
           peer_id:42,peers:[],routes:[],rx_bytes:0,tx_bytes:0,udp_nat_type:null,tcp_nat_type:null,firewall:null,vpn:null,
@@ -323,7 +323,7 @@ export async function interactions(page,origin,step) {
   await page.setViewportSize({width:320,height:640})
   await motion('更多','sheet-content')
   step('移动端 Gateway 状态与实际直连')
-  lab.coordinator={address:'tcp://gateway.example.test:22020',relay_data:false}
+  lab.gateway={address:'tcp://gateway.example.test:22020',relay_data:false}
   await go('system')
   await page.getByText(lab.management_addr,{exact:true}).waitFor()
   await page.getByText('仅转发信令',{exact:true}).waitFor()
@@ -336,7 +336,7 @@ export async function interactions(page,origin,step) {
   assert.equal(await field('直连通道').textContent(),'0 条')
   assert.equal(await field('直连节点').textContent(),'0 个')
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
-  delete lab.coordinator
+  delete lab.gateway
   console.log('✓ 移动端 Gateway 入口、节点连接状态与实际直连独立显示')
   await go('activity')
   await showVersions()

@@ -292,18 +292,14 @@ class Lab:
         self.d.call("exec", "-d", "-e", f"LAYERNET_ET_ADDR={CTRL_IP}:22020",
                     self.d.containers[CONTROL], "python3", "-B", FIX, "controller")
 
-    def setup(self, *, preview_admin=None):
+    def setup(self):
         d = self.d
         self.bridge = d.network("underlay", LAN)
         d.launch(CONTROL, self.bridge, CTRL_IP)
-        if preview_admin is not None:
-            d.execute(CONTROL, "-c",
-                      "import os,sys;os.umask(0o077);open('/tmp/admin','xb').write(sys.stdin.buffer.read())",
-                      data=preview_admin)
         self.start_controller()
         ready = wait("托管控制面", lambda: self.api("/networks", starting=True), 12)
         self.configure_gateway(f"{CTRL_IP}:22020")
-        check(ready["mode"] == "managed" and not ready["networks"], "需要全新托管测试库")
+        check(not ready["networks"], "需要全新托管测试库")
         passed("Linux 托管控制面已启动，管理登录成功，未发布宿主端口")
         check(not self.policy.get("peer_owners"), "Gateway 验收禁止预设手动对端")
         self.policy["defaults"].update(udp_punch=True, tcp_punch=True)
@@ -318,9 +314,6 @@ class Lab:
             self.subnets.append((target, token, gateway, str(subnet[2]), str(subnet[9])))
         created = self.api("/import", "POST", self.draft)
         self.base = "/networks/" + created["network"]["id"]
-        actual = self.api(self.base + "/policy")
-        check(actual.get("network_options", {}).get("secure_mode") is True, "托管网络未启用安全模式")
-        self.policy["network_options"] = actual["network_options"]
         versions = self.versions()
         creds = {v["node"]["name"]: v["token"] for v in created["enrollments"]}
         def launch(name):
@@ -515,10 +508,13 @@ class Lab:
         gate, peer, dest = "Aero-Gateway", "mobile", "Atlas"
         addr = self.nodes[dest]["ip"]
         endpoint = self.hosts[gate] + ":51820"
-        device = dict(id=uid(), name="Mobile", ip="10.42.0.218", enabled=True, allowed_ips=[addr+"/32"])
         portal = dict(id=uid(), node_id=self.nodes[gate]["id"], enabled=True, name="Test VPN",
-                      listen_port=51820, endpoint=endpoint, clients=[device])
+                      listen_port=51820, endpoint=endpoint)
+        device = dict(id=uid(), name="Mobile", ip="10.203.35.8", enabled=True,
+                      portal_id=portal["id"], allowed_ips=[addr+"/32"])
         self.policy["vpn"].append(portal)
+        self.policy["vpn_networks"] = [dict(id=uid(), name="Mobile VPN", cidr="10.203.35.0/24",
+                                             enabled=True, portal_ids=[portal["id"]], clients=[device])]
         self.publish()
         d.launch(peer, self.bridge, str(LAN[45]), wg=True)
         d.deny(peer, addr, dest)
@@ -538,6 +534,7 @@ class Lab:
         d.deny(peer, addr, dest, "udp")
         d.allow(gate, addr, dest)
         d.execute(peer, WG, "down")
+        del self.policy["vpn_networks"]
         self.policy["vpn"].clear()
         self.publish()
         passed("撤销 VPN 设备后原连接不能再访问目标，配置不可导出，网关到目标保持连通")

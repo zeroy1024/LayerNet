@@ -102,8 +102,8 @@ def run():
         derp = dict(enabled=True, endpoints=result["endpoints"])
         invalid(dict(policy, peers=[url]))
         invalid(dict(policy, network_options=dict(secure_mode=False, derp=derp)))
-        invalid(dict(policy, network_options=dict(secure_mode=True, derp=dict(derp, endpoints=[]))))
-        invalid(dict(policy, network_options=dict(secure_mode=True, derp=dict(derp, endpoints=[
+        invalid(dict(policy, network_options=dict(derp=dict(derp, endpoints=[]))))
+        invalid(dict(policy, network_options=dict(derp=dict(derp, endpoints=[
             dict(url=url, enabled=True), dict(url=url + "/", enabled=False)]))))
         check(versions == lab.versions() and not dials(), "预览改变了网络版本或启动了中继")
         passed("地图解析、区域、去重、只读导入和安全模式约束正确")
@@ -113,7 +113,7 @@ def run():
         check(not lab.publish() and not dials(), "仅保存未开启的中继不应影响节点")
         lab.use_manual_peer("Ceres")
         grant = lab.nodes["Atlas"]["id"]
-        policy["network_options"].update(secure_mode=True, credentials={
+        policy["network_options"].update(credentials={
             grant: dict(expiry_unix=int(time.time()) + 3600, allow_relay=False, reusable=True)})
         check(len(lab.publish()) == 8, "安全模式影响范围错误")
         enabled_ids = {node["id"] for node in lab.nodes.values()} - {grant}

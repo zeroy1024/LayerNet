@@ -14,8 +14,8 @@ import {
 
 export const vpnStateName = {online:'在线', offline:'离线', connecting:'连接中', error:'异常', unknown:'未知'}
 
-export function profileUnavailable(scope:Scope, portal:Portal|undefined, client:VpnClient, group?:VpnNetwork) {
-  if (group && !group.enabled) return 'VPN 网络已停用'
+export function profileUnavailable(scope:Scope, portal:Portal|undefined, client:VpnClient, group:VpnNetwork) {
+  if (!group.enabled) return 'VPN 网络已停用'
   if (!portal) return '请先关联接入网关'
   const node = scope.network.nodes.find(n=>n.id===portal.node_id)
   if (!portal.enabled) return '网关已停用'
@@ -57,9 +57,9 @@ export function Profile({scope, client, close:onClosed}: {scope:Scope; client:Vp
   },busy)
   const binding = vpnBindings(scope.policy).find(b=>b.client.id===client.id)
   const portal = binding?.portal
-  const stale = revision!==scope.network.revision || !portal || binding?.client.portal_id!==client.portal_id
+  const stale = revision!==scope.network.revision || !binding || binding.client.portal_id!==client.portal_id
   const blocked = stale ? '配置已更新，请关闭后重新选择设备。' :
-    scope.unavailable || profileUnavailable(scope,portal,client,binding?.network)
+    scope.unavailable || profileUnavailable(scope,portal,client,binding.network)
   async function fetchConfig() {
     if (busy || blocked || !rootProps.open) return
     setBusy(true)
@@ -108,7 +108,7 @@ export function Profile({scope, client, close:onClosed}: {scope:Scope; client:Vp
         </DialogHeader>
     <ScrollPanel className="body-fields" aria-busy={busy}>
       <div className="summary"><KeyRound size="var(--icon-md)"/><strong>{client.name}</strong><span>{client.ip}</span></div>
-      {binding?.network && !stale && <p className="hint">{binding.network.name} · 当前入口 {portalLabel(scope.network,portal)}</p>}
+      {binding?.network && !stale && <p className="hint">{binding.network.name} · 当前入口 {portalLabel(scope.network,binding.portal)}</p>}
       <p>配置文件包含设备私钥，仅用于此接入设备。请妥善保管，避免出现在录屏、日志和共享剪贴板中。</p>
       {blocked ? <Alert variant="destructive"><CircleAlert/><AlertDescription>{blocked}
         {!stale && scope.retryPolicy && <Button variant="link" disabled={busy} onClick={scope.retryPolicy}>重试</Button>}

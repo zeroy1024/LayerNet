@@ -102,7 +102,7 @@ class NatLab(Lab):
         d.launch("Seed", wan, SEED, tun=True, hosts=HOSTS)
         self.launch_edges(wan, symmetric=symmetric, double=double)
         status = wait("启动正式模式", lambda: self.api("/networks", starting=True))
-        check(not status["networks"] and status["mode"] == "managed", "需要独立实验库")
+        check(not status["networks"], "需要独立实验库")
         self.policy = dict(defaults=dict(latency_first=False, magic_dns=False, relay=False,
                            udp_punch=False, tcp_punch=False),
                            overrides={self.names["Seed"]:dict(relay=True, udp_punch=False, tcp_punch=False)},

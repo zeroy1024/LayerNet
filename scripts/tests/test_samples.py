@@ -43,7 +43,7 @@ def measure(api, path, label, *, count_only=False):
 def fixtures(a, b, other, first, second):
     return [
         # Include the preceding baseline, an expired reading and a future pair.
-        (a, -1441, 1, 1, None), (a, -1440, 10, 20, None), (a, -1439, 20, 40, None),
+        (a, -1441, 1, 1, first), (a, -1440, 10, 20, first), (a, -1439, 20, 40, first),
         (a, -16, 10, 20, first), (a, -15, 11, 22, first), (a, -14, 22, 42, first),
         (a, -13, 1, 47, first), (a, -11, 30, 70, first), (a, -10, 30, 70, first),
         (a, -9, 1000, 2000, second), (a, -8, 1003, 2004, second),
@@ -72,7 +72,7 @@ def expected_overview(a, b, base, end):
     # Hand-computed deltas. A reset in one direction keeps the other direction.
     deltas = {
         a: [(-1439, 10, 20), (-15, 1, 2), (-14, 11, 20), (-13, None, 5),
-            (-10, 0, 0), (-8, 3, 4), (-6, 8, 16), (-4, None, None),
+            (-10, 0, 0), (-8, 3, 4), (-4, None, None),
             (-3, 5, 6), (-2, 2, None), (-1, 2, 9), (0, 2, 10)],
         b: [(-14, 3, 8), (-13, 4, 3)],
     }
@@ -109,7 +109,7 @@ def verify(api, path, a, b, other, base, rows):
         check(samples == sorted(samples, key=lambda r: r["minute"]), "样本未按分钟升序排列")
         order = lambda row: (row["minute"], row["node_id"])
         check(any(sorted(samples, key=order) == sorted(
-            [r for r in rows if r["node_id"] in ids and end - 1440 <= r["minute"] <= end], key=order)
+            [r for r in rows if r["counter_epoch"] and r["node_id"] in ids and end - 1440 <= r["minute"] <= end], key=order)
             for end in ends), "样本、计数周期、时间窗口或节点过滤错误")
     check(api(path + "?node_id=" + other) == {"samples": []}, "读取了其他网络的节点数据")
     for query in ("?overview=true&node_id=" + a, "?node_id=bad", "?overview=1", "?extra=true"):
@@ -124,8 +124,8 @@ def verify(api, path, a, b, other, base, rows):
         nodes[row["node_id"]] = dict(day=row["day"], recent=recent)
     actual = dict(points=data["points"], nodes=nodes, peaks=data["peaks"])
     check(any(actual == expected_overview(a, b, base, end) for end in ends),
-          "汇总未正确处理分钟窗口、缺口、计数回退、旧样本或计数周期")
-    print("✓ 原始读数、单节点过滤、网络隔离、汇总、旧库样本和跨周期边界")
+          "汇总未正确处理分钟窗口、缺口、计数回退、缺失或变化的计数周期")
+    print("✓ 原始读数、单节点过滤、网络隔离、汇总、无周期样本排除和跨周期边界")
 
 
 def scale_members():

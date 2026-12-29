@@ -13,7 +13,7 @@ const dist = join(root, 'web/dist')
 const origin = 'https://layernet.invalid'
 
 function validate({overview, telemetry, samples}) {
-  assert.ok(overview.mode === 'managed' && overview.networks.length === 1)
+  assert.ok(overview.networks.length === 1)
   const [network] = overview.networks
   const ids = new Set(network.nodes.map(n=>n.id))
   assert.ok(ids.size === 8 && network.nodes.length === 8 && network.nodes.every(n=>n.online))

@@ -70,10 +70,6 @@ export const pageKey = (p:Page) => p.section ? p.view+'-'+p.section : p.view
 export function locationFor(view:View,section?:string) {
   const group = destinations.find(g=>g.pages.some(p=>p.view===view))!
   if (view==='routes' && section==='consumers') section='exit'
-  if (view==='network') {
-    if (!section || section==='defaults' || section==='allocation') section='general'
-    if (section==='derp') section='mesh'
-  }
   const page = group.pages.find(p=>p.view===view && p.section===section)
     ?? group.pages.find(p=>p.view===view)!
   return {group,page}

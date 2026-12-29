@@ -29,9 +29,8 @@ def verify_vpn_networks(api):
 
     policy = api(path + "/policy")
     alpha, beta = uid(), uid()
-    legacy = dict(id=uid(), name="Tablet", enabled=True, ip="10.68.0.100")
-    policy["vpn"] = [dict(id=alpha, name="A", enabled=True, node_id=a, listen_port=51820, clients=[legacy]),
-                     dict(id=beta, name="B", enabled=True, node_id=b, listen_port=51820, clients=[])]
+    policy["vpn"] = [dict(id=alpha, name="A", enabled=True, node_id=a, listen_port=51820),
+                     dict(id=beta, name="B", enabled=True, node_id=b, listen_port=51820)]
 
     def publish():
         change = dict(revision=current()["revision"], policy=policy)
@@ -71,21 +70,22 @@ def verify_vpn_networks(api):
     reject(lambda p, h, w: h["clients"][0].pop("portal_id"))
     reject(lambda p, h, w: h["clients"].append(dict(mobile, name="dup", id=uid(), enabled=False)))
     reject(lambda p, h, w: h["clients"].append(dict(mobile, name="phone", id=uid(), ip="10.70.0.2")))
-    reject(lambda p, h, w: w.update(id=legacy["id"]))
+    reject(lambda p, h, w: w.update(id=mobile["id"]))
     reject(lambda p, h, w: w.update(allowed_ips=["10.85.0.1/32"]))
-    reject(lambda p, h, w: p["vpn"][0]["clients"][0].update(portal_id=alpha))
+    reject(lambda p, h, w: p["vpn"][0].update(clients=[]))
+    reject(lambda p, h, w: p["vpn"][0].update(clients=[dict(id=uid(), name="Tablet", enabled=True, ip="10.68.0.100")]))
     reject(lambda p, h, w: p["vpn"].pop())
     rule = dict(id=uid(), name="VPN", enabled=True, sources=[home["cidr"]], destinations=[laptop["ip"]],
                 protocols=["tcp"], source_ports="51000-51010", ports="443", action="deny")
     reject(lambda p, h, w: p["firewall"]["rules"].append(dict(rule, sources=[h["id"]])))
     reject(lambda p, h, w: p["firewall"]["rules"].append(dict(rule, destinations=[laptop["id"]])))
-    # Legacy, home and work clients all share the same 64 slots.
-    def fill(p, h, w, count=62):
+    # Home and work clients all share the same 64 slots.
+    def fill(p, h, w, count=63):
         w["clients"].extend(dict(laptop, name=f"Client-{i}", id=uid(), ip=f"10.71.0.{i+3}")
                             for i in range(count))
     reject(fill)
     full = copy.deepcopy(policy)
-    fill(full, *full["vpn_networks"], count=61)
+    fill(full, *full["vpn_networks"], count=62)
     api(path + "/preview", "POST", dict(revision=before["revision"], policy=full))
     api(path, "PATCH", dict(revision=before["revision"], mtu=1380, policy=dict(policy, vpn_networks=[])), 422)
     check(current() == before and api(path + "/policy") == policy, "失败请求或预览修改了 VPN 状态")
@@ -109,9 +109,9 @@ def verify_vpn_networks(api):
         history = path + "/history/" + str(revision)
         snapshot = api(history)["snapshot"]["policy"]
         api(history + "/restore", "POST", dict(revision=current()["revision"]))
-        check(api(path + "/policy") == snapshot, "VPN 多入口或旧版直属设备恢复失败")
-    check("vpn_networks" not in api(path + "/policy"), "旧策略回读应兼容省略 VPN 网络")
-    print("✓ VPN 独立地址池、入口关联与容量、路由冲突、切换范围、防火墙、历史兼容")
+        check(api(path + "/policy") == snapshot, "VPN 多网关配置恢复失败")
+    check("vpn_networks" not in api(path + "/policy"), "恢复未创建 VPN 网络的版本后应无设备池")
+    print("✓ VPN 独立地址池、入口关联与容量、路由冲突、切换范围、防火墙、版本恢复")
 
 
 def verify_batch_mtu(api):
@@ -335,17 +335,24 @@ def verify(api):
     service["target_port"] = 8080
     publish("unchanged", "patch")
     print("✓ 四种监听地址发布与回读，同端口切换全部接口预告重建，换端口和修改目标保持热更新")
-    portal = dict(id=str(uuid.uuid4()), name="WG", node_id=a, listen_port=51820, enabled=True, clients=[])
+    portal = dict(id=str(uuid.uuid4()), name="WG", node_id=a, listen_port=51820, enabled=True)
     policy["vpn"].append(portal)
     publish("rebuild", "unchanged")
-    portal["clients"].append(dict(id=str(uuid.uuid4()), name="Phone", enabled=True, ip="10.41.0.220"))
+    phone = dict(id=str(uuid.uuid4()), name="Phone", enabled=True, ip="10.89.0.220", portal_id=portal["id"])
+    group = dict(id=str(uuid.uuid4()), name="Office", cidr="10.89.0.0/24", enabled=True,
+                 portal_ids=[portal["id"]], clients=[])
+    policy["vpn_networks"] = [group]
+    publish("patch", "patch")
+    group["clients"].append(phone)
     publish("patch", "unchanged")
     before = current()
     invalid = copy.deepcopy(policy)
-    invalid["vpn"][0]["clients"][0]["ip"] = "10.42.0.220"
+    invalid["vpn_networks"][0]["clients"][0]["ip"] = "10.42.0.220"
     api(path, "PATCH", dict(network, revision=before["revision"], policy=invalid), 422)
     check(before == current() and api(path + "/policy") == policy, "网络编辑越权替换 VPN 资源")
     portal["id"] = str(uuid.uuid4())
+    phone["portal_id"] = portal["id"]
+    group["portal_ids"] = [portal["id"]]
     publish("rebuild", "unchanged")
     rule = dict(id=str(uuid.uuid4()), name="Test", enabled=True, sources=[updated["ip"]],
                 destinations=[second["ip"]], protocols=["tcp"], ports="443", action="deny")
@@ -392,7 +399,7 @@ def verify(api):
           "地址对象中的 IP 范围应匹配")
 
     before = current()
-    for invalid in (dict(sources=[a]), dict(destinations=[portal["clients"][0]["id"]], enabled=False),
+    for invalid in (dict(sources=[a]), dict(destinations=[phone["id"]], enabled=False),
                     dict(sources=["*", updated["ip"]]), dict(destinations=["10.41.0.1/24"]),
                     dict(sources=["172.28.61.20-172.28.61.10"]), dict(sources=[f"object:{uuid.uuid4()}"]),
                     dict(source_ports="0"), dict(source_ports="60000-50000"), dict(source_ports="65536"),

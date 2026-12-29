@@ -247,7 +247,6 @@ pub(crate) fn resources(policy: &Policy) -> Value {
         "firewall":counts(policy.firewall.rules.iter().map(|r| r.enabled).collect()),
         "vpn":counts(policy.vpn_networks.iter().map(|r| r.enabled).collect()),
         "automatic":policy.ipv4_pool.as_ref().is_none_or(|p| p.automatic),
-        "devices":policy.vpn.iter().map(|p| p.clients.len()).sum::<usize>(),
         "subnets":subnets,"gateways":gateways,"overrides":overrides,
     })
 }
@@ -444,7 +443,7 @@ mod tests {
                 sid,
                 1,
                 json!({
-                    "peer_id":id, "rx_bytes":10, "tx_bytes":20,
+                    "peer_id":id, "rx_bytes":10, "tx_bytes":20, "counter_epoch":sid,
                     "rx_bytes_per_sec":rate,"tx_bytes_per_sec":0,
                     "peers":[{"peer_id":3-id,"loss_rate":loss,"protocol":"tcp"},
                         {"peer_id":3-id,"loss_rate":0.99,"protocol":"ring"},

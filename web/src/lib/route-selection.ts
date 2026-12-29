@@ -18,7 +18,7 @@ export function receivePatch(mode:ReceiveMode,ids:string[],extra:string[]):Advan
     excluded_route_ids:mode==='except'?ids:mode==='all'?[]:undefined}
 }
 
-// A literal CIDR (including one from an older snapshot) remains literal after
+// A literal CIDR remains literal after
 // the corresponding advertised range changes. Only an ID follows the route.
 export function receives(policy:Policy,node:NetworkNode,route:Route) {
   if (!route.enabled || node.id===route.node_id) return false

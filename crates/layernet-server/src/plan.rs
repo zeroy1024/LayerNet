@@ -18,36 +18,6 @@ pub const MAX_POLICY_BYTES: usize = 1024 * 1024;
 pub fn encode<T: Serialize>(data: &T) -> ApiResult<String> {
     serde_json::to_string(data).map_err(|_| ApiError::Database)
 }
-// Explicit downgrades are rejected by validation.
-pub fn secure_defaults(policy: &mut Policy) {
-    policy.network_options.secure_mode.get_or_insert(true);
-}
-
-pub fn upgrade_managed(policy: &mut Policy) -> bool {
-    let mut changed = !policy.network_options.secure();
-    policy.network_options.secure_mode = Some(true);
-    for advanced in std::iter::once(&mut policy.defaults.advanced)
-        .chain(policy.overrides.values_mut().map(|o| &mut o.advanced))
-    {
-        if advanced.disable_encryption == Some(true) {
-            advanced.disable_encryption = None;
-            changed = true;
-        }
-        if advanced.encryption_algorithm.as_deref() == Some("xor") {
-            advanced.encryption_algorithm = None;
-            changed = true;
-        }
-    }
-    changed
-}
-
-pub fn parse_policy(data: &str) -> serde_json::Result<Policy> {
-    if data.is_empty() {
-        return Ok(Policy::default());
-    }
-    serde_json::from_str(data)
-}
-
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct Member {
@@ -99,84 +69,13 @@ impl Blueprint {
             .collect()
     }
 
-    // Legacy syntax is accepted only in persisted snapshots. Resolve IDs using
-    // each snapshot's own addresses, including disabled rules.
-    pub(crate) fn upgrade_firewall(&mut self) -> ApiResult<bool> {
-        let mut addresses = self.addresses();
-        addresses.extend(
-            self.policy
-                .vpn_networks
-                .iter()
-                .map(|network| (network.id.clone(), network.cidr.clone())),
-        );
-        addresses.extend(
-            self.policy
-                .vpn_clients()
-                .map(|client| (client.id.clone(), client.ip.clone())),
-        );
-        let mut changed = false;
-        for rule in &mut self.policy.firewall.rules {
-            // The old destination-port parser trimmed all-whitespace lists and
-            // allowed a leading '+'. Never strip '+' from a malformed number.
-            if !rule.ports.is_empty() && rule.ports.len() <= 512 {
-                if rule.ports.trim().is_empty() {
-                    rule.ports.clear();
-                    changed = true;
-                } else if rule.ports.contains('+')
-                    && !rule.protocols.is_empty()
-                    && rule
-                        .protocols
-                        .iter()
-                        .all(|p| matches!(p.as_str(), "tcp" | "udp"))
-                    && rule.ports.split(',').all(|part| {
-                        let (a, b) = part.split_once('-').unwrap_or((part, part));
-                        matches!((a.trim().parse::<u16>(), b.trim().parse::<u16>()),
-                            (Ok(lo), Ok(hi)) if lo > 0 && lo <= hi)
-                    })
-                {
-                    rule.ports.retain(|c| c != '+');
-                    changed = true;
-                }
-            }
-            // Keep selector order and duplicates identical to the original ACL.
-            for endpoint in rule.sources.iter_mut().chain(&mut rule.destinations) {
-                if let Some((ip, bits)) = endpoint.split_once('/')
-                    && let Ok(prefix) = bits.parse::<u8>()
-                    && prefix <= 32
-                    && bits != prefix.to_string()
-                {
-                    // Never mask host bits. The strict validator checks the IP.
-                    *endpoint = format!("{ip}/{prefix}");
-                    changed = true;
-                }
-                if Uuid::try_parse(endpoint).is_err() {
-                    continue;
-                }
-                *endpoint = addresses
-                    .get(endpoint)
-                    .ok_or("旧防火墙规则引用了快照中不存在的节点、VPN 网络或设备")?
-                    .clone();
-                changed = true;
-            }
-        }
-        Ok(changed)
-    }
-
-    // Size limits govern new payloads. An older database must still open
-    // when default fields added since its creation expand the stored policy.
-    pub fn validate_change(&self) -> ApiResult<Vec<String>> {
+    pub fn validate(&self) -> ApiResult<Vec<String>> {
         self.validate_update(None)
     }
     fn validate_update(&self, previous: Option<&Self>) -> ApiResult<Vec<String>> {
         if encode(&self.policy)?.len() > MAX_POLICY_BYTES {
             return Err("完整策略超过 1 MiB，请减少资源或合并重复的节点设置".into());
         }
-        self.check(previous)
-    }
-    pub fn validate(&self) -> ApiResult<Vec<String>> {
-        self.check(None)
-    }
-    fn check(&self, previous: Option<&Self>) -> ApiResult<Vec<String>> {
         if network_name(&self.name)? != self.name || self.cidr.trim() != self.cidr {
             return Err("网络名或地址包含首尾空白".into());
         }
@@ -221,14 +120,7 @@ impl Blueprint {
         let occupied: HashSet<std::net::Ipv4Addr> = self
             .nodes
             .iter()
-            .map(|n| &n.ip)
-            .chain(
-                self.policy
-                    .vpn
-                    .iter()
-                    .flat_map(|p| p.clients.iter().map(|c| &c.ip)),
-            )
-            .map(|s| s.parse())
+            .map(|n| n.ip.parse())
             .collect::<Result<_, _>>()
             .map_err(|_| ApiError::Database)?;
         if requested.is_none_or(|s| s.trim().is_empty())
@@ -407,7 +299,7 @@ impl Control {
             "拒绝加载旧 lab 或未知模式数据库，请使用独立的托管库"
         );
         let rows = tx.network_secrets().await?;
-        for (net, secret, rev, et_name) in rows {
+        for (net, secret, et_name) in rows {
             crate::auth::check_plaintext_secret(&secret, "网络密钥")?;
             let name = match et_name {
                 Some(name) => {
@@ -424,32 +316,16 @@ impl Control {
             for (_, key) in identities {
                 crate::auth::check_key_32(&key, "ET 节点身份密钥")?;
             }
-            let (_, mut snap) = tx.blueprint(&net).await?;
-            let security = upgrade_managed(&mut snap.policy);
-            let firewall = snap
-                .upgrade_firewall()
-                .map_err(|e| anyhow::anyhow!("存量防火墙升级失败 {net} {e}"))?;
+            let (_, snap) = tx.blueprint(&net).await.map_err(|err| match err {
+                crate::database::DbError::InvalidData => {
+                    anyhow::anyhow!("网络 {net} 的配置格式不受支持")
+                }
+                _ => anyhow::Error::from(err),
+            })?;
             snap.validate()
                 .map_err(|e| anyhow::anyhow!("存量网络校验失败 {e:?}"))?;
             snap.check_derp_identity(&name, &secret)
                 .map_err(|e| anyhow::anyhow!("存量 DERP 网络身份校验失败 {e:?}"))?;
-            if !tx.has_version(&net, rev).await? {
-                tx.record(&net, "升级前配置基线").await?
-            }
-            if security || firewall {
-                tx.save_policy(&net, &snap.policy).await?;
-                // Legacy selectors already compiled to these exact addresses
-                // and ports. No node needs a new revision for this alone.
-                let mut changes = vec![];
-                if security {
-                    tx.invalidate_network_nodes(&net).await?;
-                    changes.push("升级托管网络安全模式和传输加密");
-                }
-                if firewall {
-                    changes.push("将旧防火墙规则转换为固定 IPv4 地址和规范的网段、端口格式");
-                }
-                tx.record(&net, &changes.join("，")).await?;
-            }
         }
         tx.commit().await?;
         Ok(())
@@ -467,11 +343,10 @@ impl Control {
     }
     pub async fn import(
         &self,
-        mut draft: Blueprint,
+        draft: Blueprint,
         summary: &str,
     ) -> ApiResult<(String, Vec<(String, String)>)> {
-        secure_defaults(&mut draft.policy);
-        draft.validate_change()?;
+        draft.validate()?;
         let net = Uuid::new_v4().to_string();
         let secret = random_key();
         draft.check_derp_identity(&format!("ln-{net}"), &secret)?;
@@ -632,7 +507,6 @@ mod tests {
             })
             .collect();
         let mut policy = Policy::default();
-        secure_defaults(&mut policy);
         let route = policy::Route {
             id: Uuid::new_v4().to_string(),
             node_id: nodes[0].id.clone(),

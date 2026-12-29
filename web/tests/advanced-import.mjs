@@ -11,7 +11,7 @@ export async function advancedImport(page) {
   const endpoint='tcp://203.0.113.7:11010'
   const key=Buffer.alloc(32,42).toString('base64')
   policy.network_options={
-    secure_mode:true,peer_keys:{[endpoint]:key},
+    peer_keys:{[endpoint]:key},
     credentials:{[node]:{expiry_unix:2000000000,allow_relay:true,reusable:false}},
     dns:{domain:'lab.test',zones:[{origin:'apps.test',ttl:120,records:[
       {name:'api',kind:'A',value:'10.42.0.3',ttl:60},
@@ -22,21 +22,34 @@ export async function advancedImport(page) {
   policy.routes[0].mapped_cidr='172.21.5.0/24'
   const flags=advancedOptions.filter(option=>option.kind==='flag').map(({id})=>[id,false])
   policy.defaults.advanced={
-    ...Object.fromEntries(flags),disable_encryption:false,listener_urls:[],mapped_listeners:['udp://203.0.113.9:11010'],
+    ...Object.fromEntries(flags),listener_urls:[],mapped_listeners:['udp://203.0.113.9:11010'],
     dev_name:'ln0',socket_mark:0,data_compress_algo:'lzo',encryption_algorithm:'aes-256-gcm',
     instance_recv_bps_limit:'18446744073709551615',relay_network_whitelist:['lab-*'],
     ipv6_public_addr_prefix:'',dhcp_ipv6_cidr:'fd42::/64',enable_manual_routes:true,routes:['10.80.0.0/16'],
     enable_exit_node:false,exit_nodes:[],socks5_port:0,
   }
-  assert.equal(Object.keys(policy.defaults.advanced).length,42)
+  assert.equal(Object.keys(policy.defaults.advanced).length,41)
   policy.overrides[node]={advanced:{disable_p2p:true,instance_recv_bps_limit:'',relay_network_whitelist:[]}}
   const load=data=>page.getByLabel('选择网络草稿文件').setInputFiles({
     name:'draft.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data)),
   })
   const button=name=>page.getByRole('button',{name,exact:true})
   const dialog=page.getByRole('dialog')
+  const rule={id:crypto.randomUUID(),name:'Test',enabled:true,sources:['*'],destinations:['*'],ports:'22',action:'allow'}
+  const portal={id:crypto.randomUUID(),node_id:nodes[1].id,name:'Gateway',listen_port:51820,enabled:true}
   for(const invalid of [
     data=>{data.policy.network_options.client_dhcp=true},
+    data=>{data.policy.network_options.secure_mode=false},
+    data=>{data.policy.network_options.secure_mode=true},
+    data=>{data.policy.defaults.advanced.disable_encryption=false},
+    data=>{data.policy.firewall.rules=[{...rule,protocol:'tcp'}]},
+    data=>{data.policy.firewall.rules=[{...rule,protocols:['tcp','tcp']}]},
+    data=>{data.policy.vpn=[{...portal,clients:[]}]},
+    data=>{
+      data.policy.vpn=[portal]
+      data.policy.vpn_networks=[{id:crypto.randomUUID(),name:'Office',cidr:'10.89.0.0/24',enabled:true,
+        portal_ids:[portal.id],clients:[{id:crypto.randomUUID(),name:'Phone',ip:'10.89.0.2',enabled:true}]}]
+    },
     data=>{data.policy.network_options.credentials[node].private_key='rejected'},
     data=>{data.policy.overrides[node].advanced.private_key='rejected'},
     data=>{data.policy.defaults.advanced.disable_encryption=true},
@@ -54,14 +67,7 @@ export async function advancedImport(page) {
     await button('取消').click()
     await page.getByText(/草稿格式或字段无效/).waitFor({state:'hidden'})
   }
-  const downgrade=structuredClone(draft)
-  downgrade.policy.network_options.secure_mode=false
-  await load(downgrade)
-  await page.getByText(/托管网络不能关闭安全模式/).waitFor()
-  assert.equal(await button('校验导入').count(),0)
-  const omitted=structuredClone(draft)
-  delete omitted.policy.network_options.secure_mode
-  await load(omitted)
+  await load(draft)
   await page.getByText(/172\.28\.61\.0\/24 → 172\.21\.5\.0\/24/).waitFor()
   const preview=page.waitForRequest(request=>request.url().endsWith('/import/preview'))
   await button('校验导入').click()

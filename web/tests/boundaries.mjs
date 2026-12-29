@@ -42,7 +42,7 @@ try {
   const a=net.nodes[0]
   const makeRule=name=>({id:crypto.randomUUID(),name,enabled:true,sources:['*'],destinations:['*'],
     protocols:['tcp'],ports:'123',action:'allow'})
-  const policy={...sample.policy,routes:[],overrides:{},network_options:{secure_mode:true},
+  const policy={...sample.policy,routes:[],overrides:{},network_options:{},
     defaults:{...sample.policy.defaults,magic_dns:true,advanced:{exit_nodes:[a.ip],enable_exit_node:true}},
     firewall:{default_action:'allow',rules:[makeRule('本地规则')]}}
   const base='/api/v1/networks/local'
@@ -59,9 +59,9 @@ try {
     if (!path.startsWith('/api/')) return route.continue()
     const json=data=>route.fulfill({json:data})
     if (req.method()==='GET') {
-      if (path==='/api/v1/session') return json({authenticated:true,required:true,mode:'managed'})
+      if (path==='/api/v1/session') return json({authenticated:true})
       if (path==='/api/v1/stream') return route.fulfill({contentType:'text/event-stream',body:': keepalive\n\n'})
-      if (path==='/api/v1/networks') return json({mode:'managed',networks:[net],management_addr:'127.0.0.1:1'})
+      if (path==='/api/v1/networks') return json({networks:[net],management_addr:'127.0.0.1:1'})
       if (path===base+'/policy') {
         if (holdPolicy) await holdPolicy.promise
         return json(policy)
@@ -235,7 +235,7 @@ try {
   await expect(automatic).not.toBeChecked()
   await button('取消',dialog).click()
   await dialog.waitFor({state:'hidden'})
-  await go('connections&section=traffic&focus=missing')
+  await go('connections&section=topology&focus=missing')
   await page.getByText(/拓扑链接中的节点已移除/).waitFor()
   await expect(page).toHaveURL(/section=topology/)
   await expect(page.locator('.ln-traffic')).toHaveCount(0)
@@ -247,10 +247,11 @@ try {
   await expect(button('新建入口')).toHaveCount(0)
   console.log('✓ DNS 回读数量、出口排除自身、固定地址池与失效流量链接')
 
-  policy.vpn=[{id:'entry',name:'入口',node_id:a.id,enabled:true,listen_port:51820,endpoint:'test.invalid:51820',
-    clients:[{id:'device',ip:'10.42.0.100',enabled:true,name:'设备'}]}]
+  policy.vpn=[{id:'entry',name:'入口',node_id:a.id,enabled:true,listen_port:51820,endpoint:'test.invalid:51820'}]
+  policy.vpn_networks=[{id:'pool',name:'Mobile',cidr:'10.86.0.0/24',enabled:true,portal_ids:['entry'],
+    clients:[{id:'device',portal_id:'entry',ip:'10.86.0.100',enabled:true,name:'设备'}]}]
   net.revision++
-  await go('vpn&portal=entry')
+  await go('vpn&vpn_network=pool')
   await expect(page.getByRole('table',{name:'VPN 设备'})).toContainText('设备')
   await button('配置文件').click()
   await button('获取配置',dialog).click()
@@ -265,12 +266,12 @@ try {
   await expect(button('下载 .conf',dialog)).toBeDisabled()
   await button('关闭',dialog.locator('[data-slot=dialog-footer]')).click()
   await dialog.waitFor({state:'hidden'})
-  await go('vpn&portal=missing')
-  await page.getByText(/找不到这个入口/).waitFor()
+  await go('vpn&vpn_network=missing')
+  await page.getByText(/找不到这个 VPN 网络/).waitFor()
   await expect(button('配置文件')).toHaveCount(0)
   await expect(button('添加设备')).toHaveCount(0)
   assert.equal(profileRequests,2)
-  console.log('✓ StrictMode 下直属设备配置读取可重试，版本变更后旧配置失效，旧入口书签不会打开其他设备')
+  console.log('✓ StrictMode 下 VPN 设备配置读取可重试，版本变更后旧配置失效，失效网络链接不会打开其他设备')
 
   net.nodes=Array.from({length:512},(_,i)=>({...a,ip:'10.42.'+Math.floor((i+1)/256)+'.'+((i+1)%256),
     name:'node-'+(i+1),id:crypto.randomUUID()}))

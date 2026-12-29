@@ -1,4 +1,4 @@
-"""Sample data and optional UDP animation shared by preview and acceptance."""
+"""Sample data and optional UDP animation for the Compose preview."""
 import uuid
 
 
@@ -21,7 +21,7 @@ def demo_policy(policy, nodes, hosts):
     for gate in ("Aero-Gateway", "Sol-Gateway"):
         policy["vpn"].append(dict(
             id=str(uuid.uuid4()), node_id=nodes[gate]["id"], enabled=True, name=gate,
-            listen_port=51820, endpoint=hosts[gate] + ":51820", clients=[]))
+            listen_port=51820, endpoint=hosts[gate] + ":51820"))
     primary, secondary = policy["vpn"]
     pools = policy["vpn_networks"] = []
     for name, subnet, client, gateways in [

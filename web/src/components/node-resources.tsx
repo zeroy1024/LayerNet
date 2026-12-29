@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactNode, type Ref } from 'react'
 import {
-  ArrowRightLeft, ChevronRight, Globe, KeyRound, Monitor, Network, Route, ShieldCheck, Waypoints, type LucideIcon,
+  ArrowRightLeft, ChevronRight, Globe, KeyRound, Network, Route, ShieldCheck, Waypoints, type LucideIcon,
 } from 'lucide-react'
 import type { NetworkNode } from '../api'
 import { effectiveSettings, type Policy } from '../policy'
@@ -10,7 +10,7 @@ import { vpnNetworkLabel } from '@/lib/vpn'
 import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui'
 import type { NodesProps } from './lists'
 
-type Props = Pick<NodesProps,'network'|'openResource'|'openPortal'|'openVpnNetwork'|'vpnFocus'> & {
+type Props = Pick<NodesProps,'network'|'openResource'|'openVpnNetwork'|'vpnFocus'> & {
   node:NetworkNode
   policy:Policy
   info:NodeInfo
@@ -37,7 +37,7 @@ function ResourceRow({node,label,icon:Icon,count,description,onClick,children,re
   </DropdownMenu> : button
 }
 
-export function NodeResources({network,node,info,policy,openResource,openPortal,openVpnNetwork,vpnFocus}:Props) {
+export function NodeResources({network,node,info,policy,openResource,openVpnNetwork,vpnFocus}:Props) {
   const gateway = useRef<HTMLButtonElement>(null)
   const portal = policy.vpn.find(p=>p.node_id===node.id)
   const linked = portal ? policy.vpn_networks?.filter(n=>n.portal_ids.includes(portal.id)) ?? [] : []
@@ -96,9 +96,6 @@ export function NodeResources({network,node,info,policy,openResource,openPortal,
             <span className="wrap-anywhere">{vpnNetworkLabel(n)}</span>
           </DropdownMenuItem>)}
         </ResourceRow>}
-        {portal.clients.length>0 && <ResourceRow node={node.name} label="主网直连设备" icon={Monitor}
-          count={portal.clients.length} description={summary(portal.clients.map(c=>c.name))}
-          onClick={()=>openPortal(portal.id)}/>}
       </>}
       {forwarding.map(({view,section,label,icon,source,summary})=>
         <ResourceRow key={label} node={node.name} label={label} icon={icon}

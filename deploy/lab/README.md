@@ -1,6 +1,6 @@
 # Docker 多节点验收
 
-这里的脚本为 LayerNet 新建一次性 Docker 环境。控制面使用 Linux ARM64 发布构建和 `managed` 模式，ET 使用官方 2.7.2 Linux aarch64 发布包。直接在本机 Docker 引擎运行，不需要启动已有的部署服务。
+这里的脚本为 LayerNet 新建一次性 Docker 环境。控制面使用 Linux ARM64 发布构建，ET 使用官方 2.7.2 Linux aarch64 发布包。直接在本机 Docker 引擎运行，不需要启动已有的部署服务。
 
 ## 运行
 
@@ -27,7 +27,7 @@ python3 -B scripts/network/docker_lab.py
 
 运行 `make test-routes`。脚本使用内部网桥 `10.236.208.0/24` 和 `10.229.0.0/24` 至 `10.229.4.0/24`，在 8 个官方 ET 2.7.2 实例上核对以下场景。
 
-- 网络默认与节点覆盖，指定接收、空列表、旧 CIDR、映射和启停，检查实际 Linux TUN 路由及 TCP、UDP 可达性。
+- 网络默认与节点覆盖，指定接收、空列表、固定 CIDR、映射和启停，检查实际 Linux TUN 路由及 TCP、UDP 可达性。
 - 验证预览和节点版本、无效引用拒绝、联动删除与历史恢复。启用独立 VPN 池后检查系统回程与用户选择相互独立。
 - 对两个未通告的隔离目标显式引流到 TUN，比较切换 Ceres 和 Sol-Gateway 的优先顺序以及清空出口后的真实通信。宿主机和测试容器的默认路由保持不变。
 
@@ -98,18 +98,18 @@ python3 -B scripts/network/docker_nat.py --rounds 2
 
 ## Gateway 与同机部署
 
-使用 `make test-coord`。下方为原生入口。
+使用 `make test-gateway`。下方为原生入口。
 
 先构建包含当前控制面代码的测试镜像，再从项目根目录运行。此项复用 NAT 验收的内部网段，两套脚本需先后执行。每轮创建独立临时库，业务节点使用官方 ET 2.7.2，所有容器均无外部默认路由。
 
 ```sh
 python3 -B scripts/network/build_docker_lab.py
-python3 -B scripts/network/docker_coord.py
+python3 -B scripts/network/docker_gateway.py
 ```
 
-默认依次运行三组，也可以用 `--case coord`、`--case relay` 或 `--case recovery` 单独验收。成功后报告写入 `.local/docker-lab/<运行标识>-coord.json`。本轮模拟外网使用 `10.236.223.0/24`，只有隔离网络内能访问共用入口 `10.236.223.2:22020`，由同一服务直接接收管理与 Gateway 连接。不会在宿主机上发布端口。
+默认依次运行三组，也可以用 `--case gateway`、`--case relay` 或 `--case recovery` 单独验收。成功后报告写入 `.local/docker-lab/<运行标识>-gateway.json`。本轮模拟外网使用 `10.236.223.0/24`，只有隔离网络内能访问共用入口 `10.236.223.2:22020`，由同一服务直接接收管理与 Gateway 连接。不会在宿主机上发布端口。
 
-- `coord` 先只创建 A、B 两台独立 NAT 后的业务节点，没有 Seed、手动对端或业务端口映射。只通过管理 API 关闭 Gateway，核对管理可用、客户端尚未发现彼此。允许 Gateway 后，官方客户端能学习对方地址。打洞关闭时双方 TCP、UDP 不能经默认 Gateway 转发。脚本还会确认客户端的运行时连接器只有各自的 Gateway 地址，控制台没有多出的业务节点。
+- `gateway` 先只创建 A、B 两台独立 NAT 后的业务节点，没有 Seed、手动对端或业务端口映射。只通过管理 API 关闭 Gateway，核对管理可用、客户端尚未发现彼此。允许 Gateway 后，官方客户端能学习对方地址。打洞关闭时双方 TCP、UDP 不能经默认 Gateway 转发。脚本还会确认客户端的运行时连接器只有各自的 Gateway 地址，控制台没有多出的业务节点。
 - 分别只开启 UDP、只开启 TCP 和双开。双端都须上报打洞通道、实测延迟与直接下一跳，双开时至少一种协议建立直连。各阶段均验证两类业务双向收发。再次通过管理 API 关闭 Gateway，核对两个 NAT 网关向对端发出的报文计数增长，并确认恢复 Gateway 后 ET 节点标识、TUN 接口和配置版本不变。
 - 保持控制面运行，在同一个容器内用独立目录、机器标识和进程启动普通 ET 客户端。它与控制面共享 IP 和网络命名空间，组网端口为 11010。确认它能与 A、B 双向通信。只停这个普通节点，再让两个 NAT 端全部退出并重新启动，验证在没有同机业务节点的情况下仍能重新打洞。恢复同机节点后，另建第二个网络并通过同一 Gateway 接入，核对各自的 ET 成员和跨网隔离。
 - `relay` 在另一组独立容器中通过管理 API 开启业务中继，不启动同机普通节点，控制面也不映射 TUN。两台 NAT 客户端都关闭打洞，检查两边的官方 CLI、控制面路由和真实 TCP、UDP 收发，确认仅在允许业务转发时能经 Gateway 中继。在线关闭和恢复中继，确认信令继续工作、业务按设置停转和恢复。

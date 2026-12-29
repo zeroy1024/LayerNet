@@ -8,7 +8,7 @@ export function effectiveSettings(policy:Policy,id:string):Settings {
   if (defaults.advanced || own) {
     const advanced={...defaults.advanced,...own}
     // Named selections and extra prefixes form one list. An explicit []
-    // overrides both lists, including old policies containing only routes.
+    // overrides both lists, even when one list is empty.
     if (own?.routes!==undefined || own?.route_ids!==undefined) {
       if (own.route_ids===undefined) delete advanced.route_ids
       if (own.routes===undefined) delete advanced.routes

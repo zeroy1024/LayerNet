@@ -16,7 +16,7 @@ export async function derpChecks(context,origin,network,step) {
   const second='derp://hk.example:443'
   const source='https://maps.example:9443/map?v=1'
   const base='/api/v1/networks/'+net.id
-  const link=origin+'/#/?view=network&section=derp&network='+net.id
+  const link=origin+'/#/?view=network&section=mesh&network='+net.id
   const panel=page.locator('[data-slot=sheet-content]')
   const button=(name,scope=page)=>scope.getByRole('button',{name,exact:true})
   const master=page.getByRole('switch',{name:'DERP 中继总开关'})
@@ -39,7 +39,7 @@ export async function derpChecks(context,origin,network,step) {
     const req=route.request(),path=new URL(req.url()).pathname
     const json=data=>route.fulfill({json:data})
     if (req.method()==='GET') {
-      if(path==='/api/v1/networks')return json({mode:'managed',networks:[net],management_addr:'127.0.0.1:22020'})
+      if(path==='/api/v1/networks')return json({networks:[net],management_addr:'127.0.0.1:22020'})
       if(path===base+'/policy')return json(policy)
       if(path===base+'/telemetry')return json({nodes:[{id:net.nodes[0].id,revision:net.nodes[0].revision,updated_at:Date.now()/1000,online:true,
         stats:{derp_overlay:true,routes:[{via_derp:true}],peers:[]}}]})
@@ -76,7 +76,7 @@ export async function derpChecks(context,origin,network,step) {
       }
       const previous=commits
       policy={defaults:{latency_first:false,magic_dns:false,udp_punch:true,tcp_punch:true,relay:false},
-        overrides:{},network_options:{secure_mode:true,dns:{domain:'test.lan'}},peers:[],services:[],routes:[],vpn:[],
+        overrides:{},network_options:{dns:{domain:'test.lan'}},peers:[],services:[],routes:[],vpn:[],
         firewall:{default_action:'allow',rules:[]}}
       await page.goto(link)
       await page.reload()
@@ -95,7 +95,7 @@ export async function derpChecks(context,origin,network,step) {
       await confirm.click()
       await panel.waitFor({state:'hidden'})
       assert.equal(commits,previous+1)
-      assert.deepEqual(policy.network_options,{dns:{domain:'test.lan'},secure_mode:true,
+      assert.deepEqual(policy.network_options,{dns:{domain:'test.lan'},
         derp:{enabled:true,endpoints:[{url:first,enabled:true,region:'香港'}]}})
       await expect(master).toBeChecked()
       await page.getByRole('tab',{name:'接入安全'}).click()
@@ -153,7 +153,7 @@ export async function derpChecks(context,origin,network,step) {
       await single.locator('.body-fields').getByText(/同时关闭 DERP/).waitFor()
       await button('停用中继地址',single).click()
       await expect(master).toBeDisabled()
-      assert.equal(policy.network_options.secure_mode,true)
+      assert.ok(!('secure_mode' in policy.network_options))
       await addressSwitch.click()
       await button('启用中继地址',single).click()
       await single.waitFor({state:'hidden'})

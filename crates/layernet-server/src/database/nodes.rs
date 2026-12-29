@@ -144,15 +144,6 @@ impl Transaction {
             .await?;
         Ok(())
     }
-    pub async fn invalidate_network_nodes(&mut self, net: &str) -> DbResult<()> {
-        sqlx::query(
-            "UPDATE nodes SET revision=revision+1,applied_revision=NULL WHERE network_id=$1",
-        )
-        .bind(net)
-        .execute(&mut *self.inner)
-        .await?;
-        Ok(())
-    }
     // Vacate every changing name/address before applying a batch of swaps.
     pub async fn vacate_member(&mut self, net: &str, id: &str) -> DbResult<()> {
         sqlx::query("UPDATE nodes SET name=$1, ip=$2 WHERE id=$3 AND network_id=$4")

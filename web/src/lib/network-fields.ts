@@ -44,12 +44,8 @@ export function addressCapacity(cidr:string) {
   return 2**(32-Number(cidr.trim().split('/')[1]))-2
 }
 
-export function occupiedAddresses(network:Network, policy:Policy) {
-  const used = new Set(network.nodes.map(n=>n.ip))
-  for (const portal of policy.vpn) {
-    for (const device of portal.clients) used.add(device.ip)
-  }
-  return used
+export function occupiedAddresses(network:Network) {
+  return new Set(network.nodes.map(n=>n.ip))
 }
 
 const ip = (value:number)=>[24,16,8,0].map(bits=>value>>>bits&255).join('.')
@@ -69,7 +65,7 @@ export function addressUsage(pool:NonNullable<Policy['ipv4_pool']>, occupied:Rea
   return {total,used,remaining:total-used,next:next<=end ? ip(next) : undefined}
 }
 
-export function addressError(value: string, network: Network, policy?: Policy, excluding?: string) {
+export function addressError(value: string, network: Network, excluding?: string) {
   const ip = value.trim()
   const address = addressNumber(ip)
   if (address === undefined) return '请填写完整的 IPv4 地址。'
@@ -77,8 +73,7 @@ export function addressError(value: string, network: Network, policy?: Policy, e
   const start = addressNumber(base)
   if (start === undefined || address <= start || address >= start + 2 ** (32 - Number(prefix)) - 1)
     return '请使用网段内的可用地址，不能使用网络地址或广播地址。'
-  if (network.nodes.some(n => n.id !== excluding && n.ip === ip) ||
-      policy?.vpn.some(v => v.clients.some(c => c.ip === ip))) return '此地址已被网络节点或 VPN 设备占用。'
+  if (network.nodes.some(n => n.id !== excluding && n.ip === ip)) return '此地址已被网络节点占用。'
   return ''
 }
 

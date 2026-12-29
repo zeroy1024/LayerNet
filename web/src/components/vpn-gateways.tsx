@@ -2,7 +2,7 @@ import {TableAction} from '@/components/table-action'
 import {EnableSwitch} from './confirm-action'
 import {useId, useState} from 'react'
 import type {NetworkNode} from '../api'
-import {ChevronRight, KeyRound, Plus, Server} from 'lucide-react'
+import {ChevronRight, Plus, Server} from 'lucide-react'
 import type {Portal} from '../policy'
 import {portalLimit, portalLoads, vpnBindings, vpnNetworkLabel} from '@/lib/vpn'
 import {
@@ -14,7 +14,7 @@ import {State} from './status'
 import type {OpenVpnNetwork} from './vpn-networks'
 
 function newPortal(node:NetworkNode):Portal {
-  return {id:crypto.randomUUID(),node_id:node.id,name:node.name,enabled:true,listen_port:51820,clients:[]}
+  return {id:crypto.randomUUID(),node_id:node.id,name:node.name,enabled:true,listen_port:51820}
 }
 
 function endpointError(value?:string) {
@@ -26,7 +26,7 @@ function endpointError(value?:string) {
 }
 
 function restriction({policy}:Scope,nodeId:string,enabled:boolean) {
-  if (enabled && policy.network_options?.secure_mode && policy.network_options.credentials?.[nodeId])
+  if (enabled && policy.network_options?.credentials?.[nodeId])
     return '限时凭证节点不能启用 WireGuard 接入网关，请改用正式节点。'
   return ''
 }
@@ -75,18 +75,17 @@ type GatewayAction =
   | {kind:'create'; value:Portal}
   | {kind:'edit'|'toggle'|'remove'; portal:Portal; value:Portal}
 
-export function VpnGateways({scope, openNetwork, openNode, openPortal}:{
+export function VpnGateways({scope, openNetwork, openNode}:{
   scope:Scope
   openNetwork:OpenVpnNetwork
   openNode:(id:string)=>void
-  openPortal:(id:string)=>void
 }) {
   const {network, policy} = scope
   const [action, setAction] = useState<GatewayAction>()
   const nodes = new Map(network.nodes.map(n=>[n.id,n]))
   const loads = portalLoads(vpnBindings(policy))
   const usedNodes = new Set(policy.vpn.map(p=>p.node_id))
-  const credentials = policy.network_options?.secure_mode ? policy.network_options.credentials : undefined
+  const credentials = policy.network_options?.credentials
   const candidates = network.nodes.filter(n=>!usedNodes.has(n.id) && !credentials?.[n.id])
   const blocked = !network.nodes.length ? '请先在主网中接入节点。'
     : policy.vpn.length>=128 ? '已达 128 个接入网关上限。'
@@ -102,10 +101,8 @@ export function VpnGateways({scope, openNetwork, openNode, openPortal}:{
     : action.kind==='toggle' ? (value?.enabled ? '启用接入网关' : '停用接入网关')
     : '编辑接入网关'
   const changed = currentPortal && value && (value.listen_port!==currentPortal.listen_port || value.endpoint!==currentPortal.endpoint)
-  const impact = currentPortal ? '关联 VPN 网络 '+(activeLinked.map(vpnNetworkLabel).join('、') || '无')+
-    ' · 主网直连设备 '+currentPortal.clients.length+' 台' : ''
-  const description = remove && currentPortal?.clients.length ? '删除将同时移除主网直连设备，原设备配置失效。' :
-    !remove && currentPortal?.enabled && !value?.enabled ? '此网关下的设备将暂时无法接入。' : ''
+  const impact = currentPortal ? '关联 VPN 网络 '+(activeLinked.map(vpnNetworkLabel).join('、') || '无') : ''
+  const description = !remove && currentPortal?.enabled && !value?.enabled ? '此网关下的设备将暂时无法接入。' : ''
 
   return <section className="block-section vpn-section">
     <Header title="接入网关" count={policy.vpn.length}
@@ -128,7 +125,7 @@ export function VpnGateways({scope, openNetwork, openNode, openPortal}:{
           const name = lookup(network, p.node_id)
           const linked = linkedOf(p.id)
           const load = loads.get(p.id) ?? 0
-          const isCredential = !!(policy.network_options?.secure_mode && policy.network_options.credentials?.[p.node_id])
+          const isCredential = !!(policy.network_options?.credentials?.[p.node_id])
           return <TableRow key={p.id} data-result={scope.focus===p.id || scope.focus===p.node_id || undefined} className={p.enabled?'':'muted-row'}>
             <TableCell data-label="网关节点" data-kind="title">
               <Button variant="ghost" className="row-label" onClick={()=>openNode(p.node_id)}>
@@ -146,9 +143,6 @@ export function VpnGateways({scope, openNetwork, openNode, openPortal}:{
                   <Button key={n.id} variant="link" className="vpn-resource-link" onClick={()=>openNetwork(n.id, p.id)}>
                     <span>{n.name}</span><ChevronRight/>
                   </Button>) : <span className="muted">未关联</span>}
-                {p.clients.length>0 && <Button variant="link" className="h-auto p-0" onClick={()=>openPortal(p.id)}>
-                  <KeyRound/>主网直连 {p.clients.length} 台
-                </Button>}
               </div>
             </TableCell>
             <TableCell data-label="启用设备"><span className="mono">{load} / {portalLimit}</span></TableCell>
@@ -181,7 +175,6 @@ export function VpnGateways({scope, openNetwork, openNode, openPortal}:{
         ['外部地址',value.endpoint || '未指定',currentPortal && (currentPortal.endpoint || '未指定')],
         ['网关状态',value.enabled?'启用':'停用',currentPortal && (currentPortal.enabled?'启用':'停用')],
         ['关联 VPN 网络',currentPortal && (activeLinked.map(vpnNetworkLabel).join('、') || '无')],
-        ['主网直连设备',currentPortal && currentPortal.clients.length+' 台'],
       ]}
       reviewDetails={changed && <p className="notice">更改端口或外部地址后，请重新下载受影响设备的配置。</p>}
       disabled={remove ? !!activeLinked.length : !!portalError(scope, value)}

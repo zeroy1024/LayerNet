@@ -173,6 +173,7 @@ fn compile_instance(d: &InstancePlan<'_>) -> Outcome<NetworkConfig> {
         enable_private_mode: Some(true),
         advanced_settings: Some(true),
         dhcp: Some(false),
+        disable_encryption: Some(false),
         dhcpv6: Some(false),
         no_tun: Some(false),
         bind_device: Some(false),
@@ -253,7 +254,7 @@ fn compile_instance(d: &InstancePlan<'_>) -> Outcome<NetworkConfig> {
         if config.vpn_portal_config.is_some() || v.listen_port == 0 {
             return Err("只允许一个 VPN 入口，且端口不能为零");
         }
-        if p.network_options.secure() && p.network_options.credentials.contains_key(id) {
+        if p.network_options.credentials.contains_key(id) {
             return Err("使用节点凭证的节点不能启用 WireGuard VPN 入口，请改用正式节点");
         }
         if d.prefix > 30 {
@@ -264,10 +265,7 @@ fn compile_instance(d: &InstancePlan<'_>) -> Outcome<NetworkConfig> {
         let mut seen_ids = HashSet::new();
         let mut seen_ips = HashSet::new();
         for (c, network) in p.portal_clients(v) {
-            let (base, prefix) = match network {
-                Some(n) => vpn_subnet(&n.cidr)?,
-                None => (d.ip, d.prefix),
-            };
+            let (base, prefix) = vpn_subnet(&network.cidr)?;
             let (first, last) = ipv4_bounds(base, prefix)?;
             let ip = c.ip.parse::<Ipv4Addr>().map_err(|_| "VPN 客户端地址无效")?;
             if c.id.parse::<uuid::Uuid>().is_err()
@@ -540,7 +538,6 @@ mod tests {
     #[test]
     fn derp_affects_full_members_only_and_preview_uses_normalized_endpoint_sets() {
         let mut plain = Policy::default();
-        plain.network_options.secure_mode = Some(true);
         plain.peers.push("tcp://peer.test:11010".into());
         let mut active = plain.clone();
         active.network_options.derp = Some(
@@ -646,8 +643,7 @@ mod tests {
 
     #[test]
     fn switching_the_first_credential_changes_identity_in_both_directions() {
-        let mut original = Policy::default();
-        original.network_options.secure_mode = Some(true);
+        let original = Policy::default();
         let mut delegated = original.clone();
         delegated.network_options.credentials.insert(
             "local".into(),
@@ -750,7 +746,7 @@ mod tests {
         p.defaults.advanced.socket_mark = Some(0);
         assert_eq!(plan(&p).impact_from(&baseline).unwrap(), Impact::Rebuild);
         for (key, value) in json!({
-            "disable_encryption":true, "disable_ipv6":false, "enable_exit_node":true,
+            "disable_ipv6":false, "enable_exit_node":true,
             "no_tun":true, "use_smoltcp":true, "disable_p2p":true, "relay_all_peer_rpc":true,
             "multi_thread":false, "bind_device":true, "enable_kcp_proxy":true,
             "disable_kcp_input":false, "proxy_forward_by_system":true, "enable_private_mode":false,
@@ -911,12 +907,6 @@ mod tests {
                 ..Default::default()
             });
         }
-        policy.vpn[0].clients.push(VpnClient {
-            id: uuid::Uuid::new_v4().to_string(),
-            ip: "10.42.0.201".into(),
-            enabled: true,
-            ..Default::default()
-        });
         policy.vpn_networks.push(VpnNetwork {
             id: "vpn".into(),
             cidr: "10.80.0.0/16".into(),
@@ -926,7 +916,7 @@ mod tests {
                 id: uuid::Uuid::new_v4().to_string(),
                 ip: "10.80.3.255".into(),
                 enabled: true,
-                portal_id: Some(policy.vpn[0].id.clone()),
+                portal_id: policy.vpn[0].id.clone(),
                 ..Default::default()
             }],
             ..Default::default()
@@ -937,21 +927,23 @@ mod tests {
     #[test]
     fn vpn_devices_switch_gateways_with_patches_to_the_old_and_new_listener() {
         let mut p = vpn_policy();
-        let mut legacy = p.clone();
-        legacy.vpn_networks.clear();
-        let old = serde_json::to_value(&legacy).unwrap();
-        assert!(old.get("vpn_networks").is_none());
-        assert!(old["vpn"][0]["clients"][0].get("portal_id").is_none());
-        assert_eq!(serde_json::from_value::<Policy>(old).unwrap(), legacy);
+        let mut invalid = serde_json::to_value(&p).unwrap();
+        invalid["vpn"][0]["clients"] = json!([]);
+        assert!(serde_json::from_value::<Policy>(invalid).is_err());
+        let mut missing = serde_json::to_value(&p).unwrap();
+        missing["vpn_networks"][0]["clients"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("portal_id");
+        assert!(serde_json::from_value::<Policy>(missing).is_err());
         let config = compile_instance(&plan(&p)).unwrap();
         let portal = config.vpn_portal_config.as_ref().unwrap();
         assert_eq!(portal.wireguard_listen, "0.0.0.0:51820");
-        assert_eq!(portal.clients.len(), 2);
-        assert_eq!(portal.clients[0].virtual_ip, "10.42.0.201/24");
-        assert_eq!(portal.clients[1].virtual_ip, "10.80.3.255/16");
+        assert_eq!(portal.clients.len(), 1);
+        assert_eq!(portal.clients[0].virtual_ip, "10.80.3.255/16");
         round_trip(&config);
         let mut moved = p.clone();
-        moved.vpn_networks[0].clients[0].portal_id = Some(moved.vpn[1].id.clone());
+        moved.vpn_networks[0].clients[0].portal_id = moved.vpn[1].id.clone();
         assert!(affected(&p, &moved, "local"));
         assert!(affected(&p, &moved, "other"));
         assert!(!affected(&p, &moved, "unrelated"));
@@ -980,11 +972,11 @@ mod tests {
         assert_eq!(add[0].action, ADD);
         assert_eq!(add[0].client.as_ref().unwrap().virtual_ip, "10.80.3.255/16");
         p.vpn_networks[0].clients[0].enabled = false;
-        assert_eq!(p.portal_clients(&p.vpn[0]).count(), 1);
-        assert_eq!(p.vpn_clients().count(), 2);
+        assert_eq!(p.portal_clients(&p.vpn[0]).count(), 0);
+        assert_eq!(p.vpn_clients().count(), 1);
         p.vpn_networks[0].clients[0].enabled = true;
         p.vpn_networks[0].portal_ids.clear();
-        assert_eq!(p.portal_clients(&p.vpn[0]).count(), 1);
+        assert_eq!(p.portal_clients(&p.vpn[0]).count(), 0);
         p.vpn[0].enabled = false;
         assert_eq!(p.portal_clients(&p.vpn[0]).count(), 0);
     }
@@ -1061,24 +1053,25 @@ mod tests {
         p.vpn_networks[0].clients[0].ip = "10.80.3.6".into();
         let config = compile_instance(&plan(&p)).unwrap();
         assert_eq!(
-            config.vpn_portal_config.unwrap().clients[1].virtual_ip,
+            config.vpn_portal_config.unwrap().clients[0].virtual_ip,
             "10.80.3.6/30"
         );
         let mut p = vpn_policy();
-        for last in 1..=62 {
+        for last in 1..=63 {
             p.vpn_networks[0].clients.push(VpnClient {
                 id: uuid::Uuid::new_v4().to_string(),
                 ip: format!("10.80.1.{last}"),
-                portal_id: Some(p.vpn[0].id.clone()),
+                portal_id: p.vpn[0].id.clone(),
                 enabled: true,
                 ..Default::default()
             });
         }
         let config = compile_instance(&plan(&p)).unwrap();
         assert_eq!(config.vpn_portal_config.unwrap().clients.len(), 64);
-        p.vpn[0].clients.push(VpnClient {
+        p.vpn_networks[0].clients.push(VpnClient {
             id: uuid::Uuid::new_v4().to_string(),
-            ip: "10.42.0.202".into(),
+            portal_id: p.vpn[0].id.clone(),
+            ip: "10.80.1.64".into(),
             enabled: true,
             ..Default::default()
         });
@@ -1086,7 +1079,7 @@ mod tests {
     }
 
     #[test]
-    fn route_ids_and_legacy_cidrs_override_as_one_list_without_overriding_the_mode() {
+    fn route_ids_and_literal_cidrs_override_as_one_list_without_overriding_the_mode() {
         let mut p = Policy::default();
         p.routes.push(Route {
             id: "remote".into(),
@@ -1247,7 +1240,7 @@ mod tests {
         let base = compile_instance(&plan(&disabled)).unwrap();
         assert_ne!(base.enable_manual_routes, Some(true));
         assert!(base.routes.is_empty());
-        assert_eq!(base.vpn_portal_config.as_ref().unwrap().clients.len(), 1);
+        assert_eq!(base.vpn_portal_config.as_ref().unwrap().clients.len(), 0);
         assert!(affected(&disabled, &p, "unrelated"));
         let config = compile_instance(&plan(&p)).unwrap();
         assert_eq!(config.enable_manual_routes, Some(true));
@@ -1342,7 +1335,7 @@ mod tests {
         assert_eq!(before[0].destination_ips, ["10.80.3.255/32"]);
         assert!(inbound(&p, "other").is_empty());
         let mut moved = p.clone();
-        moved.vpn_networks[0].clients[0].portal_id = Some(moved.vpn[1].id.clone());
+        moved.vpn_networks[0].clients[0].portal_id = moved.vpn[1].id.clone();
         assert!(affected(&p, &moved, "local"));
         assert!(affected(&p, &moved, "other"));
         assert!(!affected(&p, &moved, "unrelated"));
@@ -1359,7 +1352,7 @@ mod tests {
         for id in [
             p.vpn_networks[0].id.clone(),
             p.vpn_networks[0].clients[0].id.clone(),
-            p.vpn[0].clients[0].id.clone(),
+            p.vpn[0].id.clone(),
         ] {
             p.firewall.rules = vec![Rule {
                 enabled: true,
@@ -1379,7 +1372,6 @@ mod tests {
     #[test]
     fn credential_node_cannot_enable_vpn_portal_and_portal_enabled_none_matches_true() {
         let mut p = Policy::default();
-        p.network_options.secure_mode = Some(true);
         p.network_options.credentials.insert(
             "local".into(),
             crate::managed::Grant {
@@ -1595,7 +1587,7 @@ mod tests {
             .unwrap()
             .push("last".into());
         assert!(fields.validate().is_err());
-        for algorithm in ["aes-gcm", "aes-256-gcm", "chacha20", "xor"] {
+        for algorithm in ["aes-gcm", "aes-256-gcm", "chacha20"] {
             let value = json!({"encryption_algorithm":algorithm});
             assert!(
                 serde_json::from_value::<Advanced>(value)
@@ -1605,6 +1597,7 @@ mod tests {
             );
         }
         for bad in [
+            json!({"encryption_algorithm":"xor"}),
             json!({"dev_name":"a".repeat(65)}),
             json!({"relay_network_whitelist":["a".repeat(129)]}),
             json!({"mapped_listeners":[format!("tcp://{}:80","a".repeat(252))]}),

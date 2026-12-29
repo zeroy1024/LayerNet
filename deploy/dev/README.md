@@ -55,7 +55,7 @@
 | `make test-direct` | 隔离网桥内两台官方 ET 直接连接托管入口，验证签发、重连、独立撤销、轮换和批量导入，不发布宿主端口 |
 | `make review-ui` | 隔离八节点界面审查。`LAYERNET_INTERACTIONS=1` 验证交互，`LAYERNET_REDUCED_MOTION=1` 检查减少动态效果 |
 | `make test-network` | 一次性八节点组网、子网、转发、规则、VPN、恢复和双向通信 |
-| `make test-routes` / `test-vpn` / `test-advanced` / `test-secure` / `test-nat` / `test-coord` / `test-derp` | 对应[独立组网专项](../lab/README.md) |
+| `make test-routes` / `test-vpn` / `test-advanced` / `test-secure` / `test-nat` / `test-gateway` / `test-derp` | 对应[独立组网专项](../lab/README.md) |
 | `make test-all` | 格式与 lint、单测、前端构建、API、客户端、浏览器、Release 构建、多节点及各专项、八节点流量图。排除性能基准、公网和现网操作 |
 
 PostgreSQL 专项使用 `postgres:18.7-trixie` 和独立的临时文件系统，测试容器只共享回环网络，不发布任何端口。信任认证只用于该隔离环境，应用以普通库属主连接。结束时仅停止本次创建的数据库容器。日常开发、预览和 SQLite 测试不依赖 PostgreSQL。规模测试与 PostgreSQL 专项均独立于 `test-all`。

@@ -25,7 +25,7 @@ export interface NetworkNode {
 type ResourceCount = {enabled:number; total:number}
 export type Resources = {
   routes:ResourceCount; services:ResourceCount; firewall:ResourceCount; vpn:ResourceCount
-  automatic:boolean; devices:number; subnets:Record<string,string[]>; gateways:string[]
+  automatic:boolean; subnets:Record<string,string[]>; gateways:string[]
   overrides:Record<string,string[]>
 }
 
@@ -40,12 +40,12 @@ export interface Network {
   nodes: NetworkNode[]
 }
 
-export type Coordinator = {address:string; relay_data:boolean}
+export type Gateway = {address:string; relay_data:boolean}
 
 export interface Overview {
   networks: Network[]
   management_addr: string|null
-  coordinator?: Coordinator
+  gateway?: Gateway
 }
 
 export type NetworkEvent={id:number;node_id:string|null;at:number;message:string;kind:string}

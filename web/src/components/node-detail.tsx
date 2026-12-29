@@ -29,7 +29,7 @@ const roleIcons = {
   '子网及 VPN 网关': Waypoints,
 }
 
-type DetailProps = Pick<NodesProps,'coordinator'|'network'|'showDetail'|'open'|'openResource'|'openPortal'|'openVpnNetwork'|'vpnFocus'|'rotate'|'onSuccess'> & {
+type DetailProps = Pick<NodesProps,'gateway'|'network'|'showDetail'|'open'|'openResource'|'openVpnNetwork'|'vpnFocus'|'rotate'|'onSuccess'> & {
   node?:NetworkNode
   info?:NodeInfo
   policy?:Policy
@@ -104,8 +104,8 @@ function ActivateDialog({network, node, onClose, onSuccess}:{
   </Dialog>
 }
 
-export function NodeDetail({coordinator,network,node,showDetail,open,openResource,rotate,onSuccess,
-  info,policy,policyScope,readings,direct,prevNode,nextNode,menu,openPortal,openVpnNetwork,vpnFocus,feedback}:DetailProps) {
+export function NodeDetail({gateway,network,node,showDetail,open,openResource,rotate,onSuccess,
+  info,policy,policyScope,readings,direct,prevNode,nextNode,menu,openVpnNetwork,vpnFocus,feedback}:DetailProps) {
   const [retrying, setRetrying] = useState(false)
   const [actionError, setActionError] = useState('')
   const [activating, setActivating] = useState(false)
@@ -144,7 +144,7 @@ export function NodeDetail({coordinator,network,node,showDetail,open,openResourc
   const report = node.online && readings?.nodes.find(n=>n.id===node.id && n.online)
   const stats = report && report.stats
   const waiting = node.state==='waiting'
-  const showGateway = node.online && !waiting && !node.observing && !!coordinator
+  const showGateway = node.online && !waiting && !node.observing && !!gateway
   const limited = !!policy?.network_options?.credentials?.[node.id]
   const canRetry = !node.observing && node.online && node.state==='error'
   const canActivate = node.observing && node.online && (node.state==='applied' || !!node.error?.startsWith('仅观察'))
@@ -272,7 +272,7 @@ export function NodeDetail({coordinator,network,node,showDetail,open,openResourc
       </section>
     </div>
     {info && policy && <NodeResources key={node.id} node={node} network={network} policy={policy}
-      info={info} openResource={openResource} openPortal={openPortal} openVpnNetwork={openVpnNetwork} vpnFocus={vpnFocus}/>}
+      info={info} openResource={openResource} openVpnNetwork={openVpnNetwork} vpnFocus={vpnFocus}/>}
     </ScrollPanel>
     {activating && <ActivateDialog network={network} node={node} onClose={()=>setActivating(false)} onSuccess={onSuccess}/>}
     {identityDraft?.id===node.id && policyScope && <NodeIdentityEditor

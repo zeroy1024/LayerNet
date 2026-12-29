@@ -1,5 +1,5 @@
 //! Reconcile only the managed Gateway. Manual peers belong to the ET configuration.
-use crate::{Desired, Handler, coordinator::Endpoint};
+use crate::{Desired, Handler, gateway::Endpoint};
 use easytier_core::rpc::bidirect::BidirectRpcManager;
 use easytier_proto::{
     api::{
@@ -32,17 +32,12 @@ fn owned(url: &str, suffix: &str) -> Option<String> {
         .and_then(|u| u.strip_suffix(suffix))
     {
         let host = bare.strip_prefix("tcp://")?;
-        return (host.parse::<SocketAddrV4>().is_err()
-            && crate::coordinator::valid_authority(host))
-        .then(|| bare.to_owned());
+        return (host.parse::<SocketAddrV4>().is_err() && crate::gateway::valid_authority(host))
+            .then(|| bare.to_owned());
     }
-    // Older servers also tagged TCP/UDP node addresses. Remove those on
-    // the first sync after upgrade, even when Gateway is disabled.
     let bare = url.strip_suffix(suffix)?;
-    let (transport, socket) = bare.split_once("://")?;
-    let addr = socket.parse::<SocketAddrV4>().ok()?;
-    (matches!(transport, "tcp" | "udp") && addr.port() != 0 && addr.to_string() == socket)
-        .then(|| bare.to_owned())
+    let addr = bare.strip_prefix("tcp://")?.parse::<SocketAddrV4>().ok()?;
+    (addr.port() != 0 && format!("tcp://{addr}") == bare).then(|| bare.to_owned())
 }
 
 fn timeout() -> BaseController {
@@ -177,7 +172,8 @@ mod tests {
             target(Some(url), std::iter::empty()),
             Targets::from([url.to_string()])
         );
-        let old = Targets::from(["udp://10.1.2.4:11010".into(), "tcp://10.1.2.3:11010".into()]);
+        assert!(owned("udp://10.1.2.4:11010#layernet-local", "#layernet-local").is_none());
+        let old = Targets::from(["tcp://10.1.2.4:11010".into(), "tcp://10.1.2.3:11010".into()]);
         let delta = changes(&target(None, manual.iter()), &old, "#layernet-local");
         assert_eq!(delta.len(), 2);
         assert!(
@@ -190,7 +186,7 @@ mod tests {
     #[test]
     fn gateway_dns_marker_roundtrips_without_claiming_manual_entries() {
         let suffix = "#layernet-local";
-        let fqdn = "tcp://coord.example.net:22020";
+        let fqdn = "tcp://gateway.example.net:22020";
         let want = Targets::from([fqdn.to_owned()]);
         let add = changes(&want, &Targets::new(), suffix);
         let installed = &add[0].url.as_ref().unwrap().url;

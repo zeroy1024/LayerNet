@@ -13,7 +13,7 @@ WITH readings AS (
            CASE WHEN rx >= prev_rx THEN rx - prev_rx END AS rx,
            CASE WHEN tx >= prev_tx THEN tx - prev_tx END AS tx
     FROM readings
-    WHERE prev_minute = minute - 1 AND prev_epoch IS NOT DISTINCT FROM counter_epoch
+    WHERE prev_minute = minute - 1 AND prev_epoch = counter_epoch
 )
 SELECT node_id, minute,
        count(*) AS pairs, count(rx) AS rx_count, count(tx) AS tx_count,

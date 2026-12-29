@@ -85,7 +85,7 @@ def generate(root, port, management, mappings, logs, source_port):
             return False
         headers.update(test_session.login(env))
         result = api()
-        check(result["mode"] == "managed" and result["management_addr"] == env["LAYERNET_ET_ADDR"]
+        check(result["management_addr"] == env["LAYERNET_ET_ADDR"]
               and not result["networks"], "测试需要独立、空的隔离数据库")
         return True
 

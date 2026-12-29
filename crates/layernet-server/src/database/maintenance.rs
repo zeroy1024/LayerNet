@@ -128,52 +128,23 @@ impl Snapshot {
         Ok(mode)
     }
     pub async fn networks(&mut self) -> DbResult<Vec<(String, String, Option<String>)>> {
-        let has_et_name: i64 = sqlx::query_scalar(
-            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('networks') WHERE name='et_name')",
-        )
-        .fetch_one(&mut self.0)
-        .await?;
-        let rows: Vec<(String, String, Option<String>)> = if has_et_name != 0 {
+        Ok(
             sqlx::query_as("SELECT id,network_secret,et_name FROM networks")
                 .fetch_all(&mut self.0)
-                .await?
-        } else {
-            sqlx::query_as::<_, (String, String)>("SELECT id,network_secret FROM networks")
-                .fetch_all(&mut self.0)
-                .await?
-                .into_iter()
-                .map(|(id, secret)| (id, secret, None))
-                .collect()
-        };
-        Ok(rows)
+                .await?,
+        )
     }
     pub async fn blueprint(&mut self, net: &str) -> DbResult<Blueprint> {
         Ok(networks::blueprint(&mut self.0, net).await?.1)
     }
-    async fn has_table(&mut self, name: &str) -> DbResult<bool> {
-        Ok(sqlx::query_scalar::<_, i64>(
-            "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name=$1)",
-        )
-        .bind(name)
-        .fetch_one(&mut self.0)
-        .await?
-            != 0)
-    }
     pub async fn portal_keys(&mut self) -> DbResult<Vec<(String, String, String)>> {
-        if !self.has_table("portal_keys").await? {
-            return Ok(Vec::new());
-        }
         Ok(
             sqlx::query_as("SELECT network_id,portal_id,secret FROM portal_keys")
                 .fetch_all(&mut self.0)
                 .await?,
         )
     }
-    // A backup taken before migration 0006 has no identity keys to verify.
     pub async fn identity_keys(&mut self) -> DbResult<Vec<(String, String, String)>> {
-        if !self.has_table("identity_keys").await? {
-            return Ok(Vec::new());
-        }
         Ok(
             sqlx::query_as("SELECT network_id,subject,secret FROM identity_keys")
                 .fetch_all(&mut self.0)

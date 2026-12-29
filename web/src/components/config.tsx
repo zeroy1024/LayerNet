@@ -91,8 +91,8 @@ export function subnetError(cidr:string,network:Network,policy:Policy|undefined)
     const value=addressNumber(ip)
     return value===undefined || value<start || value>end
   }
-  const address=[...occupiedAddresses(network,policy)].find(outside)
-  if(address) return '新网段无法容纳已分配的 '+address+'。请先调整对应节点或 VPN 设备地址。'
+  const address=[...occupiedAddresses(network)].find(outside)
+  if(address) return '新网段无法容纳已分配的 '+address+'。请先调整对应节点的地址。'
   const pool=policy.ipv4_pool
   return pool && (outside(pool.start)||outside(pool.end)) ?
     '现有地址池超出新网段。请先在地址管理中调整地址池，或恢复全网段自动分配。' : ''
@@ -153,7 +153,7 @@ export function EditConfig({network,node,onClose,onSuccess,unavailable,retryOver
   const mtuChanged = (!base.node ? base.network.mtu : base.node.mtu_override) !== (inherit ? null : target)
   const invalidName = nameError(name, base.node ? base.network : undefined, base.node?.id)
   const invalidRange = newRange ? subnetError(cidr.trim(),base.network,original) : ''
-  const invalidIp = newAddress ? addressError(ip, base.network, original, base.node?.id) : ''
+  const invalidIp = newAddress ? addressError(ip, base.network, base.node?.id) : ''
   const bound = newAddress && original?.services.some(s=>s.node_id===base.node?.id && s.bind_ip===savedIp)
   const invalidMtu = !Number.isInteger(target) || target < mtuLimits.min || target > mtuLimits.max
 
@@ -362,7 +362,7 @@ export function EditConfig({network,node,onClose,onSuccess,unavailable,retryOver
                   </FieldDescription>}
                   <FieldError id={id+'-listen-error'}>{listenError && '端口须为 1 至 65535 的整数。'}</FieldError>
                 </Field>
-                <PeerSettings secure={original?.network_options?.secure_mode} nodes={base.network.nodes} rows={rows} error={plan.error}
+                <PeerSettings nodes={base.network.nodes} rows={rows} error={plan.error}
                   busy={locked || !ready} change={next=>{setPeers(next);setError('')}}/>
               </section>}
               {node?.observing && unchanged && <section className="note-stack">

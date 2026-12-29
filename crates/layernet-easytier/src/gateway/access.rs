@@ -30,14 +30,10 @@ impl Drop for Permit {
 
 fn identity(d: &Desired, node: &str) -> Result<Option<Key>> {
     // Managed grants are shared with other administrators. Only a formal
-    // member's own, independent node key qualifies as a coordinator identity.
+    // member's own, independent node key qualifies as a gateway identity.
     if d.observing || d.policy.network_options.credentials.contains_key(node) {
         return Ok(None);
     }
-    ensure!(
-        d.policy.network_options.secure(),
-        "Gateway 要求网络安全模式"
-    );
     let private = d
         .identity_keys
         .get(&format!("node/{node}"))

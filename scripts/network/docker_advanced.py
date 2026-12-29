@@ -119,7 +119,7 @@ def run():
             dict(kind="A",name="nas",value="10.42.0.37")])]))
         lab.publish()
         passed("自定义 DNS 域、区域和记录完成官方客户端下发和回读")
-        p["network_options"]=dict(secure_mode=True)
+        p["network_options"]={}
         lab.publish()
         lab.verify_gateway()
         d.allow("Ceres","10.42.0.31","Atlas",budget=35)
@@ -139,8 +139,8 @@ def run():
         versions=lab.versions()
         lab.api("/backups","POST",{})
         d.execute(sim.CONTROL,sim.FIX,"stop")
-        coord=sim.CTRL_IP+":22020"
-        d.call("exec","-d","-e","LAYERNET_ET_ADDR="+coord,
+        gateway=sim.CTRL_IP+":22020"
+        d.call("exec","-d","-e","LAYERNET_ET_ADDR="+gateway,
                d.containers[sim.CONTROL],"python3","-B",sim.FIX,"controller")
         wait("带凭证的控制面重启",lambda:lab.api("/networks",starting=True),12)
         lab.verify()

@@ -97,10 +97,13 @@ test('不同网络的通知只刷新相关查询，节点事件覆盖同批重�
 test('历史按节点和周期计算，排除断档并分别处理每个方向的回退',()=>{
   const sample=(minute,rx,tx,counter_epoch)=>({node_id:'a',minute,rx,tx,counter_epoch})
   const result=history([
-    sample(1,10,10,null),sample(2,20,30,null),sample(3,999,999,'new'),
+    sample(-1,1,1,null),sample(0,9,9,null),
+    sample(1,10,10,'first'),sample(2,20,30,'first'),sample(3,999,999,'new'),
     sample(4,1000,2,'new'),sample(6,1200,3,'new'),sample(7,10,10,'new'),
   ],['a'],7)
   assert.deepEqual(result.day,{rx:11,tx:27})
+  assert.deepEqual(result.points.at(-8),{minute:0,rx:null,tx:null})
+  assert.deepEqual(result.points.at(-6),{minute:2,rx:10,tx:20})
   assert.deepEqual(result.points.at(-5),{minute:3,rx:null,tx:null})
   assert.deepEqual(result.points.at(-1),{minute:7,rx:null,tx:7})
 })

@@ -8,13 +8,13 @@ import {
   CircleAlert, Activity as ActivityIcon, Check, ChevronRight, Copy, RotateCcw,
   Upload, Eye, EyeOff, Terminal, Search, Sun, Moon, Monitor, X,
 } from 'lucide-react'
-import {api, clientCommand, message, request, pathOf, type Coordinator, type Enrollment, type Network} from './api'
+import {api, clientCommand, message, request, pathOf, type Gateway, type Enrollment, type Network} from './api'
 import type {Advanced,Policy,Preview,Settings} from './policy'
 import {advancedErrors,advancedName,advancedText,options} from './components/config-options'
-import {addressListError, allowsPorts, entryError, objectIdOf, portsError, protocolsError, resolveObjects, ruleProtocols, transport} from './lib/firewall'
+import {addressListError, allowsPorts, entryError, objectIdOf, portsError, protocolsError, resolveObjects, sortProtocols, transport} from './lib/firewall'
 import {dnsKinds} from './lib/network-options'
 import {networkHints} from './lib/network-fields'
-import {portalLimit, vpnBindings, vpnDeviceLimit, vpnNetworkLimit} from './lib/vpn'
+import {vpnBindings, vpnDeviceLimit, vpnNetworkLimit} from './lib/vpn'
 import {derpLimit,normalizeDerpUrl,regionError} from './lib/derp'
 import {
   Alert, Badge, Button, Checkbox, Collapsible, CollapsibleTrigger, CollapsibleContent, Dialog,
@@ -46,7 +46,7 @@ type Props = {
   onEventFilter?:(next:EventFilter)=>void
   showDetail?:(id:string)=>void
   network?:Network
-  coordinator?:Coordinator
+  gateway?:Gateway
   refresh:()=>void
   importSession:ImportSession
 }
@@ -61,7 +61,7 @@ function lines(s:Snapshot){
   const add=(key:string,label:string,detail:string)=>rows.set(key,{label,detail})
   const names=new Map(s.nodes.map(n=>[n.id,n.name]))
   for (const vpn of s.policy.vpn_networks??[]) names.set(vpn.id,vpn.name+' · '+vpn.cidr)
-  for (const {client,network} of vpnBindings(s.policy)) names.set(client.id,network ? network.name+' · '+client.name : client.name)
+  for (const {client,network} of vpnBindings(s.policy)) names.set(client.id,network.name+' · '+client.name)
   const node=(key:string)=>names.get(key) || (key==='*'?'所有地址':key)
   const flags=(obj:Partial<Settings>)=>options.filter(({id})=>obj[id]!==undefined)
     .map(({id,name})=>name+' '+(obj[id]?'开':'关')).join(' · ')
@@ -78,7 +78,6 @@ function lines(s:Snapshot){
   add('settings','节点默认配置',flags(s.policy.defaults))
   advanced('network','网络默认',s.policy.defaults)
   const intent=s.policy.network_options
-  add('secure','网络安全模式',intent?.secure_mode?'开启':'关闭')
   if(intent?.derp) {
     add('derp','DERP 中继',intent.derp.enabled?'开启':'关闭')
     for(const entry of intent.derp.endpoints){
@@ -132,14 +131,13 @@ function lines(s:Snapshot){
   s.policy.firewall.rules.forEach((r,i)=>add(r.id,'防火墙 · '+r.name, [i+1,r.name,r.sources.map(formatEndpoint).join('、')+' → '+r.destinations.map(formatEndpoint).join('、'),transport(r),r.action==='allow'?'允许':'拒绝',on(r.enabled)].join(' · ')))
   for(const v of s.policy.vpn){
     add(v.id,'VPN · '+v.name,[v.name,node(v.node_id),'UDP '+v.listen_port,v.endpoint??'入口地址未指定',on(v.enabled)].join(' · '))
-    for(const c of v.clients)add(c.id,'VPN 设备 · '+c.name,[c.name,v.name,c.ip,c.allowed_ips?.join(', ')||'自动路由',on(c.enabled)].join(' · '))
   }
   const portals=new Map(s.policy.vpn.map(p=>[p.id,p.name+'（'+node(p.node_id)+'）']))
   const portal=(id:string)=>portals.get(id)??id
   for(const v of s.policy.vpn_networks??[]){
     add(v.id,'VPN 网络 · '+v.name,[v.name,v.cidr,v.portal_ids.map(portal).join('、')||'未关联入口',
       v.allowed_ips?.join(', ')||'自动路由',on(v.enabled)].join(' · '))
-    for(const c of v.clients)add(c.id,'VPN 设备 · '+c.name,[c.name,v.name,c.ip,portal(c.portal_id??''),
+    for(const c of v.clients)add(c.id,'VPN 设备 · '+c.name,[c.name,v.name,c.ip,portal(c.portal_id),
       c.allowed_ips?.join(', ')||'继承网络路由',on(c.enabled)].join(' · '))
   }
   return rows
@@ -362,7 +360,7 @@ async function parseDraft(raw:unknown):Promise<Snapshot>{
   const prefix=z.union([z.literal(''),z.cidrv6()])
   const listeners=z.array(z.string().min(1).max(260)).max(128)
   const advanced=z.strictObject({
-    disable_encryption:opt(z.literal(false)),disable_ipv6:opt(enabled),enable_exit_node:opt(enabled),no_tun:opt(enabled),
+    disable_ipv6:opt(enabled),enable_exit_node:opt(enabled),no_tun:opt(enabled),
     use_smoltcp:opt(enabled),disable_p2p:opt(enabled),relay_all_peer_rpc:opt(enabled),multi_thread:opt(enabled),
     bind_device:opt(enabled),enable_kcp_proxy:opt(enabled),disable_kcp_input:opt(enabled),proxy_forward_by_system:opt(enabled),
     enable_private_mode:opt(enabled),enable_quic_proxy:opt(enabled),disable_quic_input:opt(enabled),disable_sym_hole_punching:opt(enabled),
@@ -403,7 +401,7 @@ async function parseDraft(raw:unknown):Promise<Snapshot>{
   })
   const networkOptions=z.strictObject({
     derp:opt(z.strictObject({enabled,endpoints:z.array(endpoint).max(derpLimit)})),
-    dns:opt(dns),secure_mode:opt(enabled),
+    dns:opt(dns),
     peer_keys:opt(z.record(peer,publicKey)),credentials:opt(z.record(id,grant)),
   })
   const gateway={id,name,node_id:id,enabled}
@@ -418,7 +416,7 @@ async function parseDraft(raw:unknown):Promise<Snapshot>{
   const rawAddresses=z.array(z.string().min(1)).max(128)
   const ports=z.string().max(512).refine(value=>!portsError(value))
   const allowed_ips=opt(z.array(z.cidrv4()).max(128))
-  const device={id,name,ip:z.ipv4(),allowed_ips,enabled}
+  const device=z.strictObject({id,name,ip:z.ipv4(),allowed_ips,enabled,portal_id:id})
   const input=z.strictObject({
     name,cidr:z.cidrv4(),mtu,
     nodes:z.array(z.strictObject({
@@ -439,13 +437,9 @@ async function parseDraft(raw:unknown):Promise<Snapshot>{
         objects:opt(z.array(addressObject).max(256)),
         rules:z.array(z.strictObject({
           id,name,enabled,sources:rawAddresses,destinations:rawAddresses,
-          protocol:proto.optional(),
-          protocols:z.array(proto).min(1).max(4).optional(),
+          protocols:z.array(proto).min(1).max(4).refine(values=>!protocolsError(values)).transform(sortProtocols),
           source_ports:ports.optional(),ports,action,
-        }).refine(r=>(r.protocol===undefined)!==(r.protocols===undefined)).transform(({protocol,protocols,...rest})=>({
-          ...rest,
-          protocols:ruleProtocols({protocol,protocols}),
-        })).refine(r=>!protocolsError(r.protocols) && (allowsPorts(r.protocols)||(!r.ports&&!r.source_ports)))).max(512),
+        }).refine(r=>allowsPorts(r.protocols)||(!r.ports&&!r.source_ports))).max(512),
       }).refine(fw=>{
         const objs = fw.objects ?? []
         if (resolveObjects(objs).error) return false
@@ -453,19 +447,16 @@ async function parseDraft(raw:unknown):Promise<Snapshot>{
       }),
       vpn:z.array(z.strictObject({
         ...gateway,listen_port:port,endpoint:opt(z.string().max(260)),
-        clients:z.array(z.strictObject(device)).max(portalLimit),
       })).max(128),
       vpn_networks:opt(z.array(z.strictObject({
         id,name,cidr:z.cidrv4(),enabled,portal_ids:z.array(id).max(128),allowed_ips,
-        clients:z.array(z.strictObject({...device,portal_id:id})).max(vpnDeviceLimit),
+        clients:z.array(device).max(vpnDeviceLimit),
       })).max(vpnNetworkLimit)),
     }),
   })
   const result=input.safeParse(raw)
   if(!result.success)throw Error('草稿格式或字段无效。请使用离线转换工具生成 JSON，不要选择 ET 原始配置。')
   const draft:Snapshot=result.data
-  if (draft.policy.network_options?.secure_mode===false) throw Error('托管网络不能关闭安全模式。请调整草稿中的网络安全设置。')
-  draft.policy.network_options={...draft.policy.network_options,secure_mode:true}
   const nodes=draft.nodes
   const prefixes=new Map(draft.policy.routes.map(route=>[route.id,route]))
   for (const [owner, settings] of [['',draft.policy.defaults] as const,...Object.entries(draft.policy.overrides)]) {
@@ -478,14 +469,11 @@ async function parseDraft(raw:unknown):Promise<Snapshot>{
   const intent=draft.policy.network_options
   if(intent?.derp){
     const {enabled,endpoints}=intent.derp
-    if(enabled && !intent.secure_mode) throw Error('开启 DERP 需要启用网络安全模式。')
     if(enabled && !endpoints.some(e=>e.enabled)) throw Error('开启 DERP 至少需要一个启用的中继地址。')
     if(new Set(endpoints.map(e=>normalizeDerpUrl(e.url))).size!==endpoints.length) throw Error('DERP 中继地址重复。')
   }
   const grants=Object.keys(intent?.credentials??{})
   const keys=Object.keys(intent?.peer_keys??{})
-  if(!intent?.secure_mode && (grants.length || keys.length))
-    throw Error('节点凭证与对端公钥需要启用网络安全模式。')
   if(keys.some(url=>!draft.policy.peers.includes(url)))
     throw Error('对端公钥必须对应草稿中已有的对端地址。')
   if(grants.length && (grants.length>=nodes.length || grants.some(id=>!nodes.some(n=>n.id===id))))
@@ -618,7 +606,6 @@ function ImportPage({importSession}:Pick<Props,'importSession'>){
       </div>
       {plan && <div className="mt-5">
         <PeerSettings rows={peers} nodes={draft.nodes} error={plan.error} busy={busy}
-          secure={draft.policy.network_options?.secure_mode}
           change={rows=>{setPeers(rows);setError('')}}/>
       </div>}
       <div className="feature-actions mt-5">
@@ -803,12 +790,12 @@ function Appearance(){
   </section>
 }
 
-export function Operations({view,network,coordinator,refresh,importSession,section,eventFilter,onEventFilter,showDetail,viewEvents}:Props){
+export function Operations({view,network,gateway,refresh,importSession,section,eventFilter,onEventFilter,showDetail,viewEvents}:Props){
   if(view==='system'){
     if(section==='gateway')return <GatewaySettings/>
     if(section==='account')return <Account/>
     if(section==='maintenance')return <MaintenancePage/>
-    return section==='appearance'?<Appearance/>:<ControllerStatus coordinator={coordinator} events={viewEvents}/>
+    return section==='appearance'?<Appearance/>:<ControllerStatus gateway={gateway} events={viewEvents}/>
   }
   if(view==='import')return <ImportPage importSession={importSession}/>
   if(section==='incidents')return <SystemEvents/>

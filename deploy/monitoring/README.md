@@ -31,8 +31,8 @@ PostgreSQL 模式下只报告数据库大小，WAL、数据盘空间和备份时
 | layernet_http_requests_total、layernet_http_errors_total、layernet_control_http_p95_ms | API 请求量、5xx 次数、近一分钟请求响应头延迟 |
 | layernet_control_rpc_seconds_total、layernet_control_rpc_calls_total、layernet_control_rpc_timeouts_total | ET 管理调用耗时、次数、超时次数 |
 | layernet_control_online、layernet_control_fresh、layernet_control_pending、layernet_control_failed | 在线、有效遥测、待同步和同步失败数量 |
-| layernet_control_coord_instances、layernet_control_coord_connected、layernet_control_relay_bps | 协调实例数、上报已连接的节点数和已观测的节点向协调实例发送速率。仅开启业务中继且有有效增量时提供速率，包含协议开销 |
+| layernet_control_gateway_instances、layernet_control_gateway_connected、layernet_control_relay_bps | Gateway 实例数、上报已连接的节点数和观测到的节点向 Gateway 发送速率。仅开启业务中继且有有效增量时提供速率，包含协议开销 |
 | layernet_control_db_bytes、layernet_control_wal_bytes、layernet_control_disk_free_percent | 库文件、预写日志、数据盘可用比例。磁盘容量采集依赖 /bin/df |
 | layernet_alert | 只为活动告警输出 1，rule 和 severity 为固定标签。恢复后该序列消失 |
 
-同一规则合并重复事件。严重级别包括存储探测失败、可用空间持续 10 秒低于 10%、一分钟内至少两台掉线且未重连的节点数超过在线数并持续 5 秒。警告包括十分钟内同一节点重复接入超过五次、在线节点同步超过两分钟、至少两个在线节点缺少有效遥测持续一分钟、协调异常持续一分钟、P95 超过 500 毫秒持续五分钟、备份异常或超期、采样写入失败以及历史清理失败。告警记录和采样保留规则见[接口约定](../../docs/contract.md#控制面观测)。
+同一规则合并重复事件。严重级别包括存储探测失败、可用空间持续 10 秒低于 10%、一分钟内至少两台掉线且未重连的节点数超过在线数并持续 5 秒。警告包括十分钟内同一节点重复接入超过五次、在线节点同步超过两分钟、至少两个在线节点缺少有效遥测持续一分钟、Gateway 异常持续一分钟、P95 超过 500 毫秒持续五分钟、备份异常或超期、采样写入失败以及历史清理失败。告警记录和采样保留规则见[接口约定](../../docs/contract.md#控制面观测)。
