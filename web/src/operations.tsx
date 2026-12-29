@@ -10,7 +10,7 @@ import {
 import {api, clientCommand, message, request, pathOf, type Coordinator, type Enrollment, type Network} from './api'
 import type {Advanced,Policy,Preview,Settings} from './policy'
 import {advancedErrors,advancedName,advancedText,options} from './components/config-options'
-import {addressListError, portsError, transport} from './lib/firewall'
+import {addressListError, allowsPorts, entryError, objectIdOf, portsError, protocolsError, resolveObjects, ruleProtocols, transport} from './lib/firewall'
 import {dnsKinds} from './lib/network-options'
 import {portalLimit, vpnBindings, vpnDeviceLimit, vpnNetworkLimit} from './lib/vpn'
 import {derpLimit,normalizeDerpUrl,regionError} from './lib/derp'
@@ -117,7 +117,16 @@ function lines(s:Snapshot){
   for(const r of s.policy.routes)add(r.id,'路由 · '+r.name,[r.name,node(r.node_id),routeRange(r),on(r.enabled)].join(' · '))
   for(const r of s.policy.services)add(r.id,'服务 · '+r.name,[r.name,node(r.node_id),r.protocol,r.bind_ip+':'+r.bind_port+' → '+r.target_ip+':'+r.target_port,on(r.enabled)].join(' · '))
   add('fallback','防火墙默认策略',s.policy.firewall.default_action==='allow'?'允许':'拒绝')
-  s.policy.firewall.rules.forEach((r,i)=>add(r.id,'防火墙 · '+r.name, [i+1,r.name,r.sources.join('、')+' → '+r.destinations.join('、'),transport(r),r.action==='allow'?'允许':'拒绝',on(r.enabled)].join(' · ')))
+  const objectNames = new Map((s.policy.firewall.objects ?? []).map(o=>[o.id, o.name]))
+  const formatEndpoint = (v:string) => {
+    const id = objectIdOf(v)
+    return id ? '对象「'+(objectNames.get(id) ?? id)+'」' : v==='*' ? '任意' : v
+  }
+  for (const obj of s.policy.firewall.objects ?? []) {
+    const parts = [...(obj.entries ?? []), ...(obj.children ?? []).map(id=>'对象「'+(objectNames.get(id) ?? id)+'」')]
+    add(obj.id,'地址对象 · '+obj.name, [obj.name, parts.join('、')].filter(Boolean).join(' · '))
+  }
+  s.policy.firewall.rules.forEach((r,i)=>add(r.id,'防火墙 · '+r.name, [i+1,r.name,r.sources.map(formatEndpoint).join('、')+' → '+r.destinations.map(formatEndpoint).join('、'),transport(r),r.action==='allow'?'允许':'拒绝',on(r.enabled)].join(' · ')))
   for(const v of s.policy.vpn){
     add(v.id,'VPN · '+v.name,[v.name,node(v.node_id),'UDP '+v.listen_port,v.endpoint??'入口地址未指定',on(v.enabled)].join(' · '))
     for(const c of v.clients)add(c.id,'VPN 设备 · '+c.name,[c.name,v.name,c.ip,c.allowed_ips?.join(', ')||'自动路由',on(c.enabled)].join(' · '))
@@ -393,7 +402,14 @@ async function parseDraft(raw:unknown):Promise<Snapshot>{
   })
   const gateway={id,name,node_id:id,enabled}
   const action=z.enum(['allow','deny'])
-  const addresses=z.array(z.string().min(1)).max(128).refine(values=>!addressListError(values))
+  const proto=z.enum(['any','tcp','udp','icmp'])
+  const entry=z.string().min(1).refine(value=>!entryError(value))
+  const addressObject=z.strictObject({
+    id,name,
+    entries:opt(z.array(entry).max(128)),
+    children:opt(z.array(id).max(64)),
+  })
+  const rawAddresses=z.array(z.string().min(1)).max(128)
   const ports=z.string().max(512).refine(value=>!portsError(value))
   const allowed_ips=opt(z.array(z.cidrv4()).max(128))
   const device={id,name,ip:z.ipv4(),allowed_ips,enabled}
@@ -413,10 +429,21 @@ async function parseDraft(raw:unknown):Promise<Snapshot>{
         ...gateway,protocol:z.enum(['udp','tcp']),bind_ip:z.ipv4(),bind_port:port,target_ip:z.ipv4(),target_port:port,
       })).max(512),
       firewall:z.strictObject({
-        default_action:action,rules:z.array(z.strictObject({
-          id,name,enabled,sources:addresses,destinations:addresses,
-          protocol:z.enum(['any','tcp','udp','icmp']),source_ports:ports.optional(),ports,action,
-        }).refine(r=>r.protocol==='tcp'||r.protocol==='udp'||(!r.ports&&!r.source_ports))).max(512),
+        default_action:action,
+        objects:opt(z.array(addressObject).max(256)),
+        rules:z.array(z.strictObject({
+          id,name,enabled,sources:rawAddresses,destinations:rawAddresses,
+          protocol:proto.optional(),
+          protocols:z.array(proto).min(1).max(4).optional(),
+          source_ports:ports.optional(),ports,action,
+        }).refine(r=>(r.protocol===undefined)!==(r.protocols===undefined)).transform(({protocol,protocols,...rest})=>({
+          ...rest,
+          protocols:ruleProtocols({protocol,protocols}),
+        })).refine(r=>!protocolsError(r.protocols) && (allowsPorts(r.protocols)||(!r.ports&&!r.source_ports)))).max(512),
+      }).refine(fw=>{
+        const objs = fw.objects ?? []
+        if (resolveObjects(objs).error) return false
+        return fw.rules.every(r=>!addressListError(r.sources, objs) && !addressListError(r.destinations, objs))
       }),
       vpn:z.array(z.strictObject({
         ...gateway,listen_port:port,endpoint:opt(z.string().max(260)),

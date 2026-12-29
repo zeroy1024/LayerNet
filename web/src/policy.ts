@@ -76,13 +76,20 @@ export type VpnNetwork = {
   clients:VpnClient[]
 }
 export type Action = 'allow' | 'deny'
+export type Protocol = 'any' | 'tcp' | 'udp' | 'icmp'
+export type AddressObject = {
+  id: string
+  name: string
+  entries?: string[]
+  children?: string[]
+}
 export type Rule = {
   id: string
   name: string
   enabled: boolean
   sources: string[]
   destinations: string[]
-  protocol: 'any' | 'tcp' | 'udp' | 'icmp'
+  protocols: Protocol[]
   source_ports?: string
   ports: string
   action: Action
@@ -97,7 +104,7 @@ export type Policy = {
   ipv4_pool?: {automatic:boolean; start:string; end:string}
   routes: Route[]
   services: Service[]
-  firewall: {default_action: Action; rules: Rule[]}
+  firewall: {default_action: Action; objects?: AddressObject[]; rules: Rule[]}
   vpn: Portal[]
   vpn_networks?: VpnNetwork[]
 }
@@ -149,7 +156,7 @@ export type Decision = {
 }
 export type TestFlow = {
   source:string; source_port:number; destination:string; port:number
-  protocol:Exclude<Rule['protocol'],'any'>
+  protocol:Exclude<Protocol,'any'>
 }
 
 export const policyApi = {

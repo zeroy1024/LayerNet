@@ -112,10 +112,23 @@ pub struct Service {
     pub enabled: bool,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AddressObject {
+    pub id: String,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub entries: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub children: Vec<String>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Firewall {
     pub default_action: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub objects: Vec<AddressObject>,
     pub rules: Vec<Rule>,
 }
 
@@ -123,24 +136,66 @@ impl Default for Firewall {
     fn default() -> Self {
         Self {
             default_action: "allow".to_owned(),
+            objects: vec![],
             rules: vec![],
         }
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Rule {
     pub id: String,
     pub name: String,
     pub enabled: bool,
     pub sources: Vec<String>,
     pub destinations: Vec<String>,
-    pub protocol: String,
+    pub protocols: Vec<String>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub source_ports: String,
     pub ports: String,
     pub action: String,
+}
+
+impl<'de> Deserialize<'de> for Rule {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct RawRule {
+            id: String,
+            name: String,
+            enabled: bool,
+            sources: Vec<String>,
+            destinations: Vec<String>,
+            protocol: Option<String>,
+            protocols: Option<Vec<String>>,
+            #[serde(default)]
+            source_ports: String,
+            ports: String,
+            action: String,
+        }
+        let raw = RawRule::deserialize(deserializer)?;
+        let protocols = match (raw.protocol, raw.protocols) {
+            (None, Some(list)) => list,
+            (Some(single), None) => vec![single],
+            (Some(_), Some(_)) => {
+                return Err(serde::de::Error::custom(
+                    "protocol 与 protocols 不能同时提供",
+                ));
+            }
+            (None, None) => return Err(serde::de::Error::missing_field("protocols")),
+        };
+        Ok(Self {
+            id: raw.id,
+            name: raw.name,
+            enabled: raw.enabled,
+            sources: raw.sources,
+            destinations: raw.destinations,
+            protocols,
+            source_ports: raw.source_ports,
+            ports: raw.ports,
+            action: raw.action,
+        })
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

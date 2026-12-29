@@ -41,7 +41,7 @@ try {
       online:i!==1,state:['applied','waiting','error'][i],effective_mtu:1380,observing:false,revoked:false}))}
   const a=net.nodes[0]
   const makeRule=name=>({id:crypto.randomUUID(),name,enabled:true,sources:['*'],destinations:['*'],
-    protocol:'tcp',ports:'123',action:'allow'})
+    protocols:['tcp'],ports:'123',action:'allow'})
   const policy={...sample.policy,routes:[],overrides:{},network_options:{secure_mode:true},
     defaults:{...sample.policy.defaults,magic_dns:true,advanced:{exit_nodes:[a.ip],enable_exit_node:true}},
     firewall:{default_action:'allow',rules:[makeRule('本地规则')]}}

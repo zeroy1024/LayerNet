@@ -60,6 +60,9 @@ export function WorkspaceSearch({network,networks,go,inspect,openPortal,openVpnN
       for (const s of services) items.push({key:'service-'+s.id,label:s.name,icon:ArrowRightLeft,
         hint:'服务 · '+owner(s.node_id)+' · '+s.protocol.toUpperCase()+' '+s.bind_port+' → '+s.target_ip+':'+s.target_port,
         visit:()=>go('services',network.id,undefined,s.id)})
+      for (const obj of firewall.objects ?? []) items.push({key:'object-'+obj.id,label:obj.name,icon:ShieldCheck,
+        hint:'地址对象 · '+[...(obj.entries??[]),...((obj.children??[]).length?[(obj.children??[]).length+' 个子对象']:[])].slice(0,3).join('、'),
+        visit:()=>go('firewall',network.id,'objects',obj.id)})
       for (const rule of firewall.rules) items.push({key:'rule-'+rule.id,label:rule.name,icon:ShieldCheck,
         hint:'防火墙 · '+(rule.enabled?rule.action==='allow'?'允许':'拒绝':'停用')+' · '+transport(rule),visit:()=>go('firewall',network.id,undefined,rule.id)})
       for (const v of policy.data.vpn_networks??[]) {

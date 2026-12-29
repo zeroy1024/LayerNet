@@ -113,7 +113,7 @@ def generate(root, port, management, mappings, logs, source_port):
         # The wrapped transport carries the original TCP client's source
         # (the test harness on 127.0.0.1), not the virtual address of A.
         rule = dict(id=rule_id, name="Loopback", sources=[HOST], destinations=[IP_B],
-                    protocol="tcp", ports=str(mappings[0][1]), enabled=True, action="allow")
+                    protocols=["tcp"], ports=str(mappings[0][1]), enabled=True, action="allow")
         # Restrict both fixtures to the expected source. The later allow
         # covers *both* ports so a dropped flow proves first-match ordering.
         control_rule = dict(rule, id=str(uuid.uuid4()), name="Control",

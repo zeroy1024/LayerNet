@@ -77,7 +77,7 @@ def verify_vpn_networks(api):
     reject(lambda p, h, w: p["vpn"].pop())
     reject(lambda p, h, w: p["network_options"].update(client_dhcp=True))
     rule = dict(id=uid(), name="VPN", enabled=True, sources=[home["cidr"]], destinations=[laptop["ip"]],
-                protocol="tcp", source_ports="51000-51010", ports="443", action="deny")
+                protocols=["tcp"], source_ports="51000-51010", ports="443", action="deny")
     reject(lambda p, h, w: p["firewall"]["rules"].append(dict(rule, sources=[h["id"]])))
     reject(lambda p, h, w: p["firewall"]["rules"].append(dict(rule, destinations=[laptop["id"]])))
     # Legacy, home and work clients all share the same 64 slots.
@@ -349,7 +349,7 @@ def verify(api):
     portal["id"] = str(uuid.uuid4())
     publish("rebuild", "unchanged")
     rule = dict(id=str(uuid.uuid4()), name="Test", enabled=True, sources=[updated["ip"]],
-                destinations=[second["ip"]], protocol="tcp", ports="443", action="deny")
+                destinations=[second["ip"]], protocols=["tcp"], ports="443", action="deny")
     policy["firewall"]["rules"] = [rule]
     publish("patch", "patch")
     rule["ports"] = "8443"
@@ -376,16 +376,45 @@ def verify(api):
     for request in (ping, dict(ping, port=0, source_port=0)):
         check(api(path + "/check", "POST", request)["rule_id"] is None, "ICMP 允许省略端口或指定零")
 
+    # Address objects (IP, IP range, CIDR, nesting) and multi-protocol rules.
+    obj_a = str(uuid.uuid4())
+    obj_b = str(uuid.uuid4())
+    policy["firewall"]["objects"] = [
+        dict(id=obj_a, name="RangeA", entries=[f"{updated['ip']}-{updated['ip']}", "172.28.61.10-172.28.61.20"]),
+        dict(id=obj_b, name="GroupB", entries=["10.99.0.0/24"], children=[obj_a]),
+    ]
+    rule["sources"] = [f"object:{obj_b}"]
+    rule["protocols"] = ["tcp", "udp"]
+    publish("unchanged", "patch")
+    for proto in ("tcp", "udp"):
+        check(api(path + "/check", "POST", dict(flow, protocol=proto))["rule_id"] == rule["id"],
+              "地址对象嵌套和多协议规则应匹配")
+    check(api(path + "/check", "POST", dict(flow, source="172.28.61.15", protocol="udp"))["rule_id"] == rule["id"],
+          "地址对象中的 IP 范围应匹配")
+
     before = current()
     for invalid in (dict(sources=[a]), dict(destinations=[portal["clients"][0]["id"]], enabled=False),
                     dict(sources=["*", updated["ip"]]), dict(destinations=["10.41.0.1/24"]),
+                    dict(sources=["172.28.61.20-172.28.61.10"]), dict(sources=[f"object:{uuid.uuid4()}"]),
                     dict(source_ports="0"), dict(source_ports="60000-50000"), dict(source_ports="65536"),
-                    dict(protocol="icmp", ports=""), dict(protocol="any", ports="")):
+                    dict(protocols=[]), dict(protocols=["any", "tcp"]), dict(protocols=["tcp", "tcp"]),
+                    dict(protocols=["tcp", "icmp"], ports="8443"),
+                    dict(protocols=["icmp"], ports=""), dict(protocols=["any"], ports="")):
         rejected = copy.deepcopy(policy)
         rejected["firewall"]["rules"][0].update(invalid)
         api(path + "/policy", "PUT", dict(policy=rejected, revision=before["revision"]), 422)
+    # Reject cyclic nesting, wildcard inside object, and deleting a referenced object.
+    for mutate in (
+        lambda fw: fw["objects"][0].setdefault("children", []).append(obj_b),
+        lambda fw: fw["objects"][0]["entries"].append("*"),
+        lambda fw: fw["objects"].pop(0),
+        lambda fw: fw["objects"].pop(1),
+    ):
+        rejected = copy.deepcopy(policy)
+        mutate(rejected["firewall"])
+        api(path + "/policy", "PUT", dict(policy=rejected, revision=before["revision"]), 422)
     check(current() == before and api(path + "/policy") == policy, "无效防火墙策略造成写入")
-    print("✓ 双端端口匹配、ICMP 检查、拒绝对象 ID、非法地址和无效端口")
+    print("✓ 双端端口匹配、ICMP 检查、地址对象嵌套与防环、多协议规则及拒绝非法输入")
 
 
 if __name__ == "__main__":

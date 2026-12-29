@@ -373,19 +373,21 @@ pub(super) async fn collect(
         .await
         && let Some(acl) = reply.acl_stats
     {
-        // A single user rule can compile into both Inbound and Forward.
+        // A single user rule can compile into Inbound, Forward, and multiple protocol rules.
         let mut totals = HashMap::<String, (u64, u64)>::new();
         for entry in acl.rules {
-            if let (Some(rule), Some(counter)) = (entry.rule, entry.stat)
-                && d.policy
+            if let (Some(rule), Some(counter)) = (entry.rule, entry.stat) {
+                let rule_id = rule.name.split(':').next().unwrap_or(&rule.name);
+                if d.policy
                     .firewall
                     .rules
                     .iter()
-                    .any(|r| r.id == rule.name && r.enabled)
-            {
-                let values = totals.entry(rule.name).or_default();
-                values.0 = values.0.saturating_add(counter.packet_count);
-                values.1 = values.1.saturating_add(counter.byte_count);
+                    .any(|r| r.id == rule_id && r.enabled)
+                {
+                    let values = totals.entry(rule_id.to_owned()).or_default();
+                    values.0 = values.0.saturating_add(counter.packet_count);
+                    values.1 = values.1.saturating_add(counter.byte_count);
+                }
             }
         }
         stats["firewall"] = Value::Object(

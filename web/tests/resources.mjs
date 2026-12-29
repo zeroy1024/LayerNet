@@ -577,7 +577,7 @@ export async function resources(page, local, shots) {
     assert.equal(await field('目标地址').inputValue(),'192.168.30.12')
     assert.equal(await field('源端口').inputValue(),'45100')
     assert.equal(await field('目标端口').inputValue(),'8443')
-    await choose(dialog,'协议','ICMP')
+    await dialog.getByRole('button',{name:'ICMP',exact:true}).click()
     assert.equal(await field('源端口').count(),0)
     assert.equal(await field('目标端口').count(),0)
     await panel('取消').click()

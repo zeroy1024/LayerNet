@@ -3880,6 +3880,61 @@
         ],
         "description": "同一节点上启用的服务不能复用相同协议和端口。启用 ET 原生 DHCPv4 时，已启用服务的监听地址和转发目标都不得位于虚拟网络 CIDR 内。"
       },
+      "AddressEntry": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/FlowEndpoint"
+          },
+          {
+            "type": "string",
+            "description": "IPv4 CIDR，主机位必须为零。",
+            "pattern": "^[0-9]{1,3}(?:\\.[0-9]{1,3}){3}/(?:[0-9]|[12][0-9]|3[0-2])$"
+          },
+          {
+            "type": "string",
+            "description": "IPv4 地址闭区间，起点不能大于终点。",
+            "pattern": "^[0-9]{1,3}(?:\\.[0-9]{1,3}){3}-[0-9]{1,3}(?:\\.[0-9]{1,3}){3}$"
+          }
+        ],
+        "description": "固定 IPv4 地址、规范 CIDR 或起止 IPv4 范围。不允许填写通配符 *。"
+      },
+      "AddressObject": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "当前网络内的静态地址对象，可包含 IPv4、IP 范围、CIDR 并嵌套其他地址对象，禁止循环嵌套，最多嵌套 5 层，展开后为 1 至 256 个 CIDR。",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "规范的小写 UUID，不能为全零 UUID。"
+          },
+          "name": {
+            "$ref": "#/components/schemas/Name"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AddressEntry"
+            },
+            "maxItems": 128,
+            "description": "直接包含的 IPv4 地址、IP 范围或规范 CIDR。"
+          },
+          "children": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "uniqueItems": true,
+            "maxItems": 64,
+            "description": "嵌套引用的同网络其他地址对象 ID，禁止循环嵌套。"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
       "EndpointSelector": {
         "anyOf": [
           {
@@ -3889,9 +3944,19 @@
             "type": "string",
             "description": "IPv4 CIDR，主机位必须为零。",
             "pattern": "^[0-9]{1,3}(?:\\.[0-9]{1,3}){3}/(?:[0-9]|[12][0-9]|3[0-2])$"
+          },
+          {
+            "type": "string",
+            "description": "IPv4 地址闭区间，起点不能大于终点。",
+            "pattern": "^[0-9]{1,3}(?:\\.[0-9]{1,3}){3}-[0-9]{1,3}(?:\\.[0-9]{1,3}){3}$"
+          },
+          {
+            "type": "string",
+            "description": "引用同网络 firewall.objects 中的自定义地址对象。",
+            "pattern": "^object:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
           }
         ],
-        "description": "固定 IPv4 地址或网段。匹配整个 VPN 地址池请填写其 CIDR，匹配单台设备请填写其 IP。不接受节点、VPN 网络、设备或路由 ID。"
+        "description": "固定 IPv4 地址、IP 范围、规范网段或地址对象引用（object:<uuid>）。不接受节点、VPN 网络、设备或路由 ID。"
       },
       "FlowEndpoint": {
         "type": "string",
@@ -3909,6 +3974,14 @@
               "allow",
               "deny"
             ]
+          },
+          "objects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AddressObject"
+            },
+            "maxItems": 256,
+            "description": "当前网络自定义地址对象列表，按名称不区分大小写唯一。"
           },
           "rules": {
             "type": "array",
@@ -3940,7 +4013,7 @@
             "type": "boolean"
           },
           "sources": {
-            "description": "选择全部地址时只能提交单独的星号。多项表示其中任一地址。",
+            "description": "选择全部地址时只能提交单独的星号。多项表示其中任一地址或地址对象。",
             "oneOf": [
               {
                 "type": "array",
@@ -3961,7 +4034,7 @@
             ]
           },
           "destinations": {
-            "description": "选择全部地址时只能提交单独的星号。多项表示其中任一地址。",
+            "description": "选择全部地址时只能提交单独的星号。多项表示其中任一地址或地址对象。",
             "oneOf": [
               {
                 "type": "array",
@@ -3981,25 +4054,32 @@
               }
             ]
           },
-          "protocol": {
-            "type": "string",
-            "enum": [
-              "any",
-              "tcp",
-              "udp",
-              "icmp"
-            ]
+          "protocols": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 4,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "enum": [
+                "any",
+                "tcp",
+                "udp",
+                "icmp"
+              ]
+            },
+            "description": "匹配协议列表。any 必须单独使用；可多选 tcp、udp、icmp。反序列化兼容旧快照中的单数 protocol 字段。"
           },
           "source_ports": {
             "type": "string",
             "maxLength": 512,
             "default": "",
-            "description": "源端口。逗号分隔的端口或闭区间，范围 1 至 65535。省略或空串匹配任意源端口。仅 TCP 和 UDP 可设置。"
+            "description": "源端口。逗号分隔的端口或闭区间，范围 1 至 65535。省略或空串匹配任意源端口。仅所有协议均为 tcp 或 udp 时可设置。"
           },
           "ports": {
             "type": "string",
             "maxLength": 512,
-            "description": "目标端口。逗号分隔的端口或闭区间，范围 1 至 65535。空串匹配任意目标端口。仅 TCP 和 UDP 可设置。"
+            "description": "目标端口。逗号分隔的端口或闭区间，范围 1 至 65535。空串匹配任意目标端口。仅所有协议均为 tcp 或 udp 时可设置。"
           },
           "action": {
             "type": "string",
@@ -4015,7 +4095,7 @@
           "enabled",
           "sources",
           "destinations",
-          "protocol",
+          "protocols",
           "ports",
           "action"
         ],
@@ -4023,13 +4103,18 @@
           {
             "if": {
               "properties": {
-                "protocol": {
-                  "enum": [
-                    "any",
-                    "icmp"
-                  ]
+                "protocols": {
+                  "contains": {
+                    "enum": [
+                      "any",
+                      "icmp"
+                    ]
+                  }
                 }
-              }
+              },
+              "required": [
+                "protocols"
+              ]
             },
             "then": {
               "properties": {

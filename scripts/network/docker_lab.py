@@ -482,7 +482,7 @@ class Lab:
         for dest, addr in paths:
             d.allow(origin, addr, dest)
         rule = dict(id=uid(), enabled=True, name="限制测试", sources=[client],
-                    destinations=destinations, protocol="tcp", ports="38401", action="deny")
+                    destinations=destinations, protocols=["tcp"], ports="38401", action="deny")
         permit = dict(rule, id=uid(), name="后续允许", action="allow")
         rules = self.policy["firewall"]["rules"]
         rules.extend([rule, permit])

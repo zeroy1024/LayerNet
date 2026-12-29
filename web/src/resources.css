@@ -91,6 +91,12 @@
 .acl-endpoint { display: grid; gap: var(--group-space); align-items: start; min-width: 0; }
 .acl-endpoint:has(> :nth-child(2)) { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
 .acl-endpoint > * { min-width: 0; }
+.acl-chips { display: flex; flex-wrap: wrap; gap: var(--s1); }
+.acl-chip { gap: var(--s1); padding-right: var(--s1); }
+.acl-quick-row { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.acl-protocols { flex-wrap: wrap; }
+.acl-cidr-preview { overflow-wrap: anywhere; font-size: var(--type-label); }
+.acl-blocked-refs { display: grid; gap: var(--s2); font-size: var(--type-body); overflow-wrap: anywhere; }
 @media (max-width: 359px) {
   .acl-endpoint:has(> :nth-child(2)) { grid-template-columns: minmax(0, 1fr); }
 }

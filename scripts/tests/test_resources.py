@@ -176,7 +176,7 @@ def run(directory, server_log, et_log):
             publish("回环 TCP 与 UDP 服务均已绑定", active)
             for rule, dest, port in ((inbound, node_ip, 22), (forward, target, 8443)):
                 policy["firewall"]["rules"].append(dict(id=rule, name=f"Lab-{port}", enabled=True,
-                    sources=["10.229.94.2"], destinations=[dest], protocol="tcp",
+                    sources=["10.229.94.2"], destinations=[dest], protocols=["tcp"],
                     source_ports=markers["source_ports"], ports=str(port), action="allow"))
             policy["firewall"]["default_action"] = "deny"
             active += ["inbound", "forward", "source_ports"]

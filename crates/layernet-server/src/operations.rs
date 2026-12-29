@@ -461,7 +461,7 @@ mod tests {
                 pool.clone(),
             ],
             destinations: vec![id.clone(), device.clone()],
-            protocol: "tcp".into(),
+            protocols: vec!["tcp".into()],
             ports: "+22, +80 - +88 ,443".into(),
             action: "allow".into(),
             ..Default::default()

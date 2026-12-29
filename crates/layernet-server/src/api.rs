@@ -641,7 +641,14 @@ async fn save(
         parts.push("服务")
     }
     if old.firewall != d.policy.firewall {
-        parts.push("防火墙")
+        if old.firewall.objects != d.policy.firewall.objects
+            && old.firewall.rules == d.policy.firewall.rules
+            && old.firewall.default_action == d.policy.firewall.default_action
+        {
+            parts.push("地址对象")
+        } else {
+            parts.push("防火墙")
+        }
     }
     if old.vpn != d.policy.vpn || old.vpn_networks != d.policy.vpn_networks {
         parts.push("VPN")
@@ -782,7 +789,7 @@ fn security_forwarding_decisions_distinguish_target_listener_and_host() {
         id: "backend".into(),
         enabled: true,
         action: "deny".into(),
-        protocol: "tcp".into(),
+        protocols: vec!["tcp".into()],
         sources: vec!["10.1.0.0/24".into()],
         destinations: vec![service.target_ip.clone()],
         ports: "80".into(),

@@ -298,13 +298,21 @@ class ContractTest(unittest.TestCase):
         endpoint = self.schemas["FlowEndpoint"]
         self.assertEqual(endpoint["format"], "ipv4")
         alternatives = self.schemas["EndpointSelector"]["anyOf"]
-        self.assertEqual(len(alternatives), 2)
+        self.assertEqual(len(alternatives), 4)
         self.assertIs(self.resolve(alternatives[0]), endpoint)
         self.assertRegex("10.203.32.0/24", alternatives[1]["pattern"])
+        self.assertRegex("172.28.61.10-172.28.61.20", alternatives[2]["pattern"])
+        self.assertRegex("object:123e4567-e89b-12d3-a456-426614174000", alternatives[3]["pattern"])
         self.assertNotRegex("10.203.32.0/24", endpoint["pattern"])
+        obj = self.schemas["AddressObject"]
+        self.assertEqual(set(obj["required"]), {"id", "name"})
+        self.assertIs(obj["additionalProperties"], False)
+        self.assertEqual(self.schemas["Firewall"]["properties"]["objects"]["maxItems"], 256)
         rule = self.schemas["Rule"]
         self.assertNotIn("source_ports", rule["required"])
         self.assertIn("ports", rule["required"])
+        self.assertIn("protocols", rule["required"])
+        self.assertTrue(rule["properties"]["protocols"]["uniqueItems"])
         for key in ("source_ports", "ports"):
             self.assertEqual(rule["properties"][key]["maxLength"], 512)
             self.assertEqual(rule["allOf"][0]["then"]["properties"][key]["const"], "")

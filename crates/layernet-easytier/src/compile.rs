@@ -847,7 +847,7 @@ mod tests {
             enabled: true,
             sources: vec!["*".into()],
             destinations: vec!["10.88.1.5".into()],
-            protocol: "any".into(),
+            protocols: vec!["any".into()],
             action: "deny".into(),
             ..Default::default()
         });
@@ -877,7 +877,7 @@ mod tests {
             enabled: true,
             sources: vec!["*".into()],
             destinations: vec!["10.88.0.0/16".into()],
-            protocol: "tcp".into(),
+            protocols: vec!["tcp".into()],
             source_ports: "40000-45000, 65535".into(),
             ports: "443".into(),
             action: "allow".into(),
@@ -1225,7 +1225,7 @@ mod tests {
             enabled: true,
             sources: vec!["10.42.0.201".into()],
             destinations: vec!["10.80.0.0/16".into()],
-            protocol: "tcp".into(),
+            protocols: vec!["tcp".into()],
             source_ports: "40000-50000".into(),
             ports: "443".into(),
             action: "deny".into(),
@@ -1285,7 +1285,7 @@ mod tests {
                 enabled: true,
                 sources: vec!["*".into()],
                 destinations: vec![id.clone()],
-                protocol: "any".into(),
+                protocols: vec!["any".into()],
                 action: "deny".into(),
                 ..Default::default()
             }];
@@ -1336,7 +1336,7 @@ mod tests {
             enabled: true,
             sources: vec!["10.42.0.0/24".into()],
             destinations: vec!["10.42.0.10".into()],
-            protocol: "udp".into(),
+            protocols: vec!["udp".into()],
             source_ports: "4096-49151".into(),
             ports: "53, 5050-5055".into(),
             action: "deny".into(),
@@ -1365,6 +1365,66 @@ mod tests {
     }
 
     #[test]
+    fn firewall_objects_ranges_and_multi_protocol_round_trip_in_et() {
+        let mut p = Policy::default();
+        p.firewall.default_action = "deny".into();
+        p.firewall.objects = vec![
+            crate::policy::AddressObject {
+                id: "obj-lan".into(),
+                name: "LAN".into(),
+                entries: vec!["192.168.2.10-192.168.2.20".into()],
+                children: vec![],
+            },
+            crate::policy::AddressObject {
+                id: "obj-group".into(),
+                name: "Devices".into(),
+                entries: vec!["10.42.0.10".into()],
+                children: vec!["obj-lan".into()],
+            },
+        ];
+        p.firewall.rules.push(Rule {
+            id: "dns".into(),
+            name: "DNS".into(),
+            enabled: true,
+            sources: vec!["object:obj-group".into()],
+            destinations: vec!["10.42.0.2".into()],
+            protocols: vec!["udp".into(), "tcp".into()],
+            ports: "53".into(),
+            action: "allow".into(),
+            ..Default::default()
+        });
+        let compiled = compile_instance(&plan(&p)).unwrap();
+        round_trip(&compiled);
+        let inbound = &compiled
+            .acl
+            .as_ref()
+            .unwrap()
+            .acl_v1
+            .as_ref()
+            .unwrap()
+            .chains[0];
+        assert_eq!(inbound.rules.len(), 2);
+        assert_eq!(inbound.rules[0].name, "dns:tcp");
+        assert_eq!(inbound.rules[1].name, "dns:udp");
+        // Reordering protocols produces zero wire diff.
+        let mut reordered = p.clone();
+        reordered.firewall.rules[0].protocols = vec!["tcp".into(), "udp".into()];
+        assert_eq!(
+            plan(&reordered).impact_from(&plan(&p)).unwrap(),
+            Impact::Unchanged
+        );
+        // Editing the referenced object patches the affected node's ACL.
+        let mut expanded = p.clone();
+        expanded.firewall.objects[0]
+            .entries
+            .push("192.168.2.21".into());
+        assert_eq!(
+            plan(&expanded).impact_from(&plan(&p)).unwrap(),
+            Impact::Patch
+        );
+    }
+
+    #[test]
     fn exit_gateway_enforces_external_destinations_without_announcing_a_default_route() {
         let mut p = Policy::default();
         p.firewall.rules.push(Rule {
@@ -1372,7 +1432,7 @@ mod tests {
             enabled: true,
             sources: vec!["*".into()],
             destinations: vec!["203.0.113.0/24".into()],
-            protocol: "any".into(),
+            protocols: vec!["any".into()],
             action: "deny".into(),
             ..Default::default()
         });

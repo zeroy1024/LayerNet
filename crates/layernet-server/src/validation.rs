@@ -177,6 +177,7 @@ pub fn validate(
 ) -> ApiResult<Vec<String>> {
     if p.routes.len() > 512
         || p.services.len() > 512
+        || p.firewall.objects.len() > 256
         || p.firewall.rules.len() > 512
         || p.vpn.len() > 128
         || p.vpn_networks.len() > 128
@@ -438,6 +439,12 @@ pub fn validate(
             "有服务监听指定 IPv4 地址，请确认该地址已配置在监听节点上，并核对宿主机的来源限制"
                 .into(),
         );
+    }
+    for o in &p.firewall.objects {
+        register(&o.id, &o.name)?;
+        if o.entries.len() > 128 || o.children.len() > 64 {
+            return Err("单个地址对象的条目或嵌套子对象过多".into());
+        }
     }
     for r in &p.firewall.rules {
         register(&r.id, &r.name)?;

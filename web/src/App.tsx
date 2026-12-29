@@ -83,7 +83,7 @@ function PolicyPage({network, coordinator, view, configure, onSuccess, enroll, o
     refetchOnWindowFocus: false,
     retry:false,
   })
-  const showStats = (view==='firewall' && section!=='check') || (view==='vpn' && section!=='settings') ||
+  const showStats = (view==='firewall' && !section) || (view==='vpn' && section!=='settings') ||
     (view==='network' && section==='mesh' && network.nodes.some(n=>n.online && !n.observing))
   const telemetry = useTelemetry(network,showStats)
   // keepPreviousData stops providing a placeholder on error. Preserve the
@@ -107,7 +107,7 @@ function PolicyPage({network, coordinator, view, configure, onSuccess, enroll, o
   },[focus,unavailable])
   if (!data) return feedback
   const member = focus && network.nodes.find(n=>n.id===focus)
-  const related = member && !((view==='routes'||view==='services')&&section) && view!=='network' && view!=='vpn' ? nodeInfo(network.nodes,data).get(member.id) : undefined
+  const related = member && !((view==='routes'||view==='services'||view==='firewall')&&section) && view!=='network' && view!=='vpn' ? nodeInfo(network.nodes,data).get(member.id) : undefined
   const matches = related && (view==='firewall' ? related.firewallIds : view==='routes' ? related.routeIds : related.serviceIds)
   const scope: Scope = {
     network, focus, matches, policy:data, stats:telemetry.data, statsPending:showStats && telemetry.isPending, onSuccess, enroll,
@@ -123,7 +123,7 @@ function PolicyPage({network, coordinator, view, configure, onSuccess, enroll, o
       {telemetry.error && showStats && <Alert variant="destructive"><CircleAlert/><AlertDescription>无法读取运行统计。{message(telemetry.error)}</AlertDescription></Alert>}
       {view === 'network' && <SettingsPage showDetail={showDetail} scope={scope} coordinator={coordinator} configure={configure} section={section} openSection={openSection}/>}
       {(view === 'routes' || view === 'services') && <Forwarding scope={scope} kind={view} section={section} openSection={openSection} openPath={openPath}/>}
-      {view === 'firewall' && <Firewall scope={scope} check={section==='check'}/>}
+      {view === 'firewall' && <Firewall scope={scope} section={section} openSection={openSection}/>}
       {view === 'vpn' && <Vpn key={vpnNetwork ? 'network-'+vpnNetwork : portal ?? section} scope={scope}
         selected={portal} section={section} openNode={id=>showDetail(id,'vpn')} openPortal={openPortal} openGateways={openGateways} networkId={vpnNetwork} openNetwork={openVpnNetwork}/>}
     </div>

@@ -153,9 +153,9 @@ def exercise(lab):
     rules = lab.policy["firewall"]["rules"]
     rules.extend([
         dict(id=uid(), enabled=True, name="Pool to host", sources=[first["cidr"]],
-             destinations=[node_ip], protocol="tcp", ports="38401", action="deny"),
+             destinations=[node_ip], protocols=["tcp"], ports="38401", action="deny"),
         dict(id=uid(), enabled=True, name="Host to client", sources=[node_ip],
-             destinations=[mobile["ip"]], protocol="udp", ports="38402", action="deny"),
+             destinations=[mobile["ip"]], protocols=["udp"], ports="38402", action="deny"),
     ])
     lab.publish()
 

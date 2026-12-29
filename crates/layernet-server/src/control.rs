@@ -1006,7 +1006,7 @@ pub(crate) mod tests {
                 enabled: false,
                 sources: vec!["*".into()],
                 destinations: vec![id.clone()],
-                protocol: "any".into(),
+                protocols: vec!["any".into()],
                 ports: " \t".into(),
                 action: "deny".into(),
                 ..Default::default()
@@ -1078,7 +1078,7 @@ pub(crate) mod tests {
                 name: "Unknown".into(),
                 enabled: true,
                 sources: vec![id],
-                protocol: "tcp".into(),
+                protocols: vec!["tcp".into()],
                 action: "allow".into(),
                 ..Default::default()
             });

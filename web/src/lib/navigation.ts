@@ -36,7 +36,9 @@ export const navigation:Group[] = [
     {view:'services',title:'端口转发'}, {view:'services',section:'socks5',title:'SOCKS5 代理'},
   ]},
   {label:'防火墙',icon:ShieldCheck,pages:[
-    {view:'firewall',title:'访问规则'}, {view:'firewall',section:'check',title:'访问检查'},
+    {view:'firewall',title:'访问规则'},
+    {view:'firewall',section:'objects',title:'地址对象'},
+    {view:'firewall',section:'check',title:'访问检查'},
   ]},
   {label:'VPN',icon:KeyRound,pages:[
     {view:'vpn',title:'VPN 网络'},

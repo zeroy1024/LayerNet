@@ -15,7 +15,7 @@ def demo_policy(policy, nodes, hosts):
     ]:
         policy["firewall"]["rules"].append(dict(
             id=str(uuid.uuid4()), enabled=enabled, name=title, sources=[nodes[source]["ip"]],
-            destinations=[nodes["Vega"]["ip"]], protocol=proto,
+            destinations=[nodes["Vega"]["ip"]], protocols=[proto],
             ports="38401" if proto == "tcp" else "38402", action=action))
     addr = nodes["Atlas"]["ip"]
     for gate in ("Aero-Gateway", "Sol-Gateway"):

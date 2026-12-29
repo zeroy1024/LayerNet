@@ -118,8 +118,8 @@ test('nodeInfo 在 client_dhcp 与转发覆盖下统计准确',()=>{
     },
     peers:[],routes:[],services:[],vpn:[],
     firewall:{default_action:'allow',rules:[
-      {id:'r1',name:'disabled-ip-rule',enabled:false,action:'deny',sources:['10.42.0.1'],destinations:['10.42.0.2/32'],protocol:'tcp',ports:'22'},
-      {id:'r2',name:'any',enabled:true,action:'allow',sources:['*'],destinations:['*'],protocol:'tcp',ports:'80'},
+      {id:'r1',name:'disabled-ip-rule',enabled:false,action:'deny',sources:['10.42.0.1'],destinations:['10.42.0.2/32'],protocols:['tcp'],ports:'22'},
+      {id:'r2',name:'any',enabled:true,action:'allow',sources:['*'],destinations:['*'],protocols:['tcp'],ports:'80'},
     ]},
   }
   const info=nodeInfo(nodes,policy)

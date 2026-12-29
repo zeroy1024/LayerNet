@@ -120,7 +120,7 @@ function ForwardingList({scope,kind,openPath,openSection}:ListProps) {
   const bindStatus = bindValue && bindScope(bindValue,virtualIp)
   const entrance = service && virtualIp && !bindError && !conflict && service.bind_port &&
     allowsVirtual(service.node_id) && (bindValue===wildcard || bindValue===virtualIp)
-    ? entranceRules(policy.firewall.rules,service,virtualIp) : null
+    ? entranceRules(policy.firewall.rules,service,virtualIp,policy.firewall.objects) : null
   const bindNotice = !service || bindError || conflict || !bindValue ? '' :
     bindValue===wildcard ? '将监听所有 IPv4 接口，可能包含公网接口。请在宿主机防火墙中限制访问来源。' :
     bindValue===virtualIp ? '该端口将监听虚拟网络地址，请核对宿主机的来源限制。' :

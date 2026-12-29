@@ -123,7 +123,11 @@ impl Blueprint {
                     rule.ports.clear();
                     changed = true;
                 } else if rule.ports.contains('+')
-                    && matches!(rule.protocol.as_str(), "tcp" | "udp")
+                    && !rule.protocols.is_empty()
+                    && rule
+                        .protocols
+                        .iter()
+                        .all(|p| matches!(p.as_str(), "tcp" | "udp"))
                     && rule.ports.split(',').all(|part| {
                         let (a, b) = part.split_once('-').unwrap_or((part, part));
                         matches!((a.trim().parse::<u16>(), b.trim().parse::<u16>()),

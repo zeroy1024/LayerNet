@@ -1,6 +1,6 @@
 import type { NetworkNode, Resources } from '../api'
 import type { Policy, Telemetry } from '../policy'
-import { block } from './firewall.ts'
+import { block, expandRefs } from './firewall.ts'
 import { addressNumber } from './network-fields.ts'
 import { advancedOptions, customNames, options } from '../components/config-options.ts'
 import { vpnBindings } from './vpn.ts'
@@ -32,8 +32,9 @@ function nodeRole(gateway:boolean,vpn:boolean):NodeInfo['role'] {
 
 export function nodeInfo(nodes:NetworkNode[],policy:Policy):Map<string,NodeInfo> {
   const rules = policy.firewall.rules.map(rule=>{
-    const values=[...rule.sources,...rule.destinations]
-    return {id:rule.id,any:values.includes('*'),refs:values.map(block)}
+    const src = expandRefs(rule.sources, policy.firewall.objects)
+    const dst = expandRefs(rule.destinations, policy.firewall.objects)
+    return {id:rule.id,any:src.any || dst.any,refs:[...src.intervals,...dst.intervals]}
   })
   const assigned=new Map<string,string[]>()
   for (const {client,portal} of vpnBindings(policy)) {
