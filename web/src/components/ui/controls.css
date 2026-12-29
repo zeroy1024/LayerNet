@@ -96,7 +96,7 @@ button:is([data-variant=secondary],[data-variant=ghost],[data-variant=outline]):
 [data-slot=switch-thumb] { background: var(--primary-foreground); }
 .select-group {
   display: inline-flex; padding: var(--s1); gap: var(--s1);
-  border-radius: var(--radius-lg); background: var(--track);
+  border-radius: var(--radius-lg); background: var(--field);
   width: fit-content; max-width: 100%;
 }
 .select-group button {
@@ -104,10 +104,13 @@ button:is([data-variant=secondary],[data-variant=ghost],[data-variant=outline]):
   font-weight: var(--weight-label); line-height: 1.5;
   min-height: var(--s7); padding: var(--s1) var(--s3);
   border-radius: var(--radius-md); white-space: nowrap;
+  transition-property: background-color, color;
 }
-.select-group button:not([aria-pressed=true]):hover { color: var(--ink); background: var(--pressed); }
-.select-group button:focus-visible { outline: 2px solid var(--ring); box-shadow: none; }
-.select-group button[aria-pressed=true] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-sm); }
+@media (hover: hover) {
+  .select-group button[aria-pressed=false]:hover { color: var(--ink); background: var(--field-hover); }
+}
+.select-group button:focus-visible { outline: 2px solid var(--ring); outline-offset: 0; box-shadow: none; }
+.select-group button[aria-pressed=true] { background: var(--surface); color: var(--blue); }
 [data-slot=dialog-content], [data-slot=sheet-content] {
   display: flex; flex-direction: column; min-width: 0; max-height: 100dvh;
   font-size: var(--type-body); background: var(--surface); color: var(--ink);

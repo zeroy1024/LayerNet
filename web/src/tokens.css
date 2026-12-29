@@ -110,7 +110,6 @@
   --primary-hover: #164fcc;
   --primary-foreground: #fff;
   --overlay: rgb(18 30 50 / 24%);
-  --shadow-sm: 0 1px 3px rgb(23 42 77 / 8%);
   --popover-shadow: rgb(23 42 77 / 9%);
   --shadow-md: 0 2px 4px rgb(23 42 77 / 4%), 0 8px 24px var(--popover-shadow);
   --shadow-lg: 0 4px 12px rgb(12 26 48 / 5%), 0 16px 48px rgb(12 26 48 / 12%);
@@ -155,7 +154,6 @@
   --primary: #315fda;
   --primary-hover: #3665db;
   --overlay: rgb(0 4 12 / 54%);
-  --shadow-sm: 0 1px 4px rgb(0 4 12 / 26%);
   --popover-shadow: rgb(0 4 12 / 32%);
   --shadow-md: 0 4px 16px var(--popover-shadow);
   --shadow-lg: 0 12px 48px rgb(0 4 12 / 50%);
@@ -181,6 +179,8 @@
   --warning-bg: color-mix(in srgb,var(--orange) 8%,var(--surface));
   --danger-bg: color-mix(in srgb,var(--red) 8%,var(--surface));
   --success-bg: color-mix(in srgb,var(--green) 11%,var(--surface));
+  --group-fill: color-mix(in srgb,var(--field) 55%,var(--surface));
+  --action-fill: color-mix(in srgb,var(--ice) 80%,var(--edge));
   --field-accent-hover: color-mix(in srgb,var(--blue) 14%,var(--surface));
   --table-head: color-mix(in srgb,var(--hover) 64%,var(--paper));
   --control-hover: color-mix(in srgb,var(--outline) 55%,var(--sub));

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
-  Ban, ChevronRight, Circle, CircleAlert, Ellipsis, FileInput, GitBranch, Hexagon, KeyRound,
+  Ban, Check, ChevronRight, Circle, CircleAlert, Ellipsis, FileInput, GitBranch, Hexagon, KeyRound,
   Network as NetworkIcon, Pencil, Plus, Route, Search, Settings2, ShieldCheck, Trash2, Waypoints, X,
 } from 'lucide-react'
 import type { Coordinator, Network, NetworkNode } from '../api'
@@ -426,17 +426,19 @@ export function Nodes({coordinator, network, initialStatus, open, create, allNet
         <div className="node-summary">
           <span>{network.cidr}</span>
           <span>{online} / {members.length} 在线</span>
-          {!!attention && <Button variant="link" aria-pressed={status==='attention'}
-            onClick={()=>{setSearch('');setStatus(status==='attention'?'all':'attention')}}>
-            <CircleAlert/>{attention} 个需要关注
-          </Button>}
-          {!!waitingCount && <Button variant="link" className="node-waiting-pill" aria-pressed={status==='waiting'}
-            onClick={()=>{setSearch('');setStatus(status==='waiting'?'all':'waiting')}}>
-            <KeyRound/>{waitingCount} 个待接入
-          </Button>}
         </div>
       </div>
       <div className="node-actions">
+        {(attention>0 || waitingCount>0) && <div className="node-filters">
+          {!!attention && <Button variant="secondary" aria-pressed={status==='attention'}
+            onClick={()=>{setSearch('');setStatus(status==='attention'?'all':'attention')}}>
+            {status==='attention' ? <Check aria-hidden/> : <CircleAlert aria-hidden/>}{attention} 个需要关注
+          </Button>}
+          {!!waitingCount && <Button variant="secondary" className="node-waiting-pill" aria-pressed={status==='waiting'}
+            onClick={()=>{setSearch('');setStatus(status==='waiting'?'all':'waiting')}}>
+            {status==='waiting' ? <Check aria-hidden/> : <KeyRound aria-hidden/>}{waitingCount} 个待接入
+          </Button>}
+        </div>}
         {members.length>0 && <>
           <InputGroup className="search">
             <InputGroupAddon align="inline-start"><Search/></InputGroupAddon>

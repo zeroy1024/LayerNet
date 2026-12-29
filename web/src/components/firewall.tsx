@@ -10,7 +10,7 @@ import {DndContext, closestCenter, KeyboardSensor, PointerSensor, useDndContext,
 import {SortableContext, arrayMove, useSortable, sortableKeyboardCoordinates, verticalListSortingStrategy} from '@dnd-kit/sortable'
 import {CSS} from '@dnd-kit/utilities'
 import {
-  Circle, CircleAlert, ChevronDown, ChevronRight, ChevronUp, GripVertical, ListChecks, Plus, RotateCcw, Search, ShieldCheck, X,
+  Check, Circle, CircleAlert, ChevronDown, ChevronRight, ChevronUp, GripVertical, ListChecks, Plus, RotateCcw, Search, ShieldCheck, X,
 } from 'lucide-react'
 import {message} from '../api'
 import {policyApi, type Action, type AddressObject, type Decision, type Protocol, type Rule, type TestFlow} from '../policy'
@@ -601,17 +601,17 @@ export function Firewall({scope, section, openSection}: {scope: Scope; section: 
         <Field data-invalid={!!protoError}>
           <HelpLabel htmlFor="rule-protocol" label="协议" descriptionId={protocolHelpId}
             help="可多选 TCP、UDP、ICMP，或单独选择任意协议。仅在全选 TCP / UDP 时可指定端口。"/>
-          <ToggleGroup id="rule-protocol" multiple variant="outline" spacing={1}
-            className="acl-protocols"
-            aria-describedby={protocolHelpId}
+          <ToggleGroup id="rule-protocol" multiple spacing={1} className="acl-protocols"
+            aria-label="协议" aria-invalid={!!protoError}
+            aria-describedby={protoError ? protocolHelpId + ' rule-protocol-error' : protocolHelpId}
             value={editor.protocols}
             onValueChange={updateProtocols}>
-            <ToggleGroupItem value="any">任意</ToggleGroupItem>
-            <ToggleGroupItem value="tcp">TCP</ToggleGroupItem>
-            <ToggleGroupItem value="udp">UDP</ToggleGroupItem>
-            <ToggleGroupItem value="icmp">ICMP</ToggleGroupItem>
+            <ToggleGroupItem value="any"><Check aria-hidden/>任意</ToggleGroupItem>
+            <ToggleGroupItem value="tcp"><Check aria-hidden/>TCP</ToggleGroupItem>
+            <ToggleGroupItem value="udp"><Check aria-hidden/>UDP</ToggleGroupItem>
+            <ToggleGroupItem value="icmp"><Check aria-hidden/>ICMP</ToggleGroupItem>
           </ToggleGroup>
-          {protoError && <FieldError>{protoError}</FieldError>}
+          {protoError && <FieldError id="rule-protocol-error">{protoError}</FieldError>}
         </Field>
         <Field><FieldLabel htmlFor="rule-action">动作</FieldLabel>
           <Select<Action> items={actions} value={editor.action} onValueChange={action => { if (action) setEditor({...editor, action}) }}>

@@ -109,23 +109,24 @@ dd { text-align: right; min-width: 0; }
 .affected-nodes dt { min-width: 0; flex-shrink: 1; color: var(--ink); }
 .affected-nodes dt small { display: block; font-variant-numeric: tabular-nums; }
 .affected-nodes dd { flex-shrink: 0; font-size: var(--type-label); }
-.floating-bar, .draft-bar, .batch-bar {
+.floating-bar {
   position: sticky; bottom: calc(var(--bottom) + var(--safe-bottom)); z-index: 10;
   display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--s3);
   padding: var(--s3) var(--s4); margin-top: var(--group-space);
-  background: var(--paper); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
+  background: var(--action-fill); border-radius: var(--radius-lg);
   font-size: var(--type-label); color: var(--ink);
   animation: floating-bar-in var(--motion-dialog) var(--ease-enter);
 }
+.floating-bar:has(.floating-bar-status > .dot.muted) { background: var(--field); }
+.floating-bar:has(.floating-bar-status > .dot.red) { background: var(--danger-bg); }
+.floating-bar > div { max-width: 100%; margin-left: auto; justify-content: flex-end; }
 .floating-bar-status {
   display: inline-flex; align-items: center; gap: var(--s2); min-width: 0;
+  overflow-wrap: anywhere;
 }
 @keyframes floating-bar-in {
   from { opacity: 0; transform: translateY(var(--s2)); }
   to { opacity: 1; transform: translateY(0); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .floating-bar, .draft-bar, .batch-bar { animation: none; }
 }
 .mono {
   font-family: var(--font-code);

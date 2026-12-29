@@ -4,6 +4,7 @@ import {CircleAlert} from 'lucide-react'
 import {message, request} from '@/api'
 import {Alert, AlertDescription, Button, Field, HelpLabel, Input, Switch} from '@/components/ui'
 import {Header} from './publish'
+import './settings.css'
 
 type Settings = {revision:number; address:string; enabled:boolean; relay_data:boolean}
 type Gateway = {listen:string; effective_address:string|null; settings:Settings}
@@ -60,7 +61,7 @@ export function GatewaySettings(){
         {missing && <p className="notice" role="status">{value.enabled?'启用 Gateway 需要接入地址。':'未配置接入地址，无法签发或轮换节点凭据。'}</p>}
         {changed && data.effective_address && <p className="notice">已下发的管理地址不会自动变更。旧地址停用前，请更新现有客户端的接入地址。</p>}
       </Field>
-      <div className="grid gap-4 border-y py-4">
+      <div className="gateway-options grid gap-4">
         <div className="split-line">
           <HelpLabel htmlFor="et-gateway" label="启用 Gateway" descriptionId="et-gateway-help"
             help="正式节点通过 Gateway 发现对端、交换打洞信令。关闭后保留节点管理连接。"/>

@@ -19,10 +19,9 @@
   display: flex;
   align-items: center;
   margin: var(--s3);
-  background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-sm);
+  padding: var(--s1);
+  background: var(--field);
+  border-radius: var(--radius-lg);
 }
 .ln-canvas .ln-zoom button, .ln-path .ln-swap {
   padding: 0;
@@ -30,7 +29,11 @@
   height: var(--control-height);
   color: var(--sub);
 }
-.ln-canvas .ln-zoom button:focus-visible { z-index: 1; }
+.ln-canvas .ln-zoom button { border-radius: var(--radius-md); transition: background-color var(--motion-hover), color var(--motion-hover); }
+@media (hover: hover) {
+  .ln-canvas .ln-zoom button:where(:enabled):hover { color: var(--blue); background: var(--field-hover); }
+}
+.ln-canvas .ln-zoom button:focus-visible { z-index: 1; outline: 2px solid var(--ring); outline-offset: 0; box-shadow: none; }
 .ln-canvas .react-flow__node:focus-visible {
   outline: 2px solid var(--blue);
   outline-offset: var(--s1);
@@ -51,7 +54,8 @@
 .ln-layers [data-slot=dropdown-menu-checkbox-item] {
   min-height: var(--control-height); font-size: var(--type-body); cursor: pointer;
 }
-.ln-layers [data-highlighted], .ln-zoom button[aria-expanded=true] { color: var(--blue); background: var(--ice); }
+.ln-layers [data-highlighted] { color: var(--blue); background: var(--ice); }
+.ln-canvas .ln-zoom button[aria-expanded=true] { color: var(--blue); background: var(--surface); }
 .ln-layers [data-slot=dropdown-menu-checkbox-item-indicator] { color: var(--blue); }
 @media (prefers-reduced-motion: reduce) {
   .ln-layers .ln-animation-layer { display: none; }

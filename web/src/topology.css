@@ -74,7 +74,6 @@
 }
 .overview-graph .ln-playback { margin: 0; }
 .ln-playback button.ln-motion { color: var(--sub); }
-.ln-zoom button.ln-motion { border-left: 1px solid var(--line); border-radius: 0 var(--radius-md) var(--radius-md) 0; }
 .map-legend span.ln-flow-key::before {
   border: none; width: 6px; height: 5px; border-radius: 50%;
   background: var(--blue);

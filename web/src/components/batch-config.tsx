@@ -9,6 +9,7 @@ import {
 } from '@/components/ui'
 import {flagText, groups, implicitValue, options, restoreInherited, togglePolarity} from './config-options'
 import {Publish, type Scope} from './publish'
+import './settings.css'
 
 type Choice = 'keep' | 'true' | 'false' | 'inherit'
 type CoreKey = Exclude<keyof Settings, 'advanced'>
