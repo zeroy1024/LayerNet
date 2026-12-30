@@ -54,7 +54,7 @@ pub(crate) fn isolated(config: &NetworkConfig) -> bool {
             s.bind_ip == "127.0.0.1"
                 && s.dst_ip
                     .parse::<Ipv4Addr>()
-                    .is_ok_and(|ip| ip.is_private() || ip.is_loopback())
+                    .is_ok_and(|ip| layernet_core::is_private_or_shared(ip) || ip.is_loopback())
         })
         && config.vpn_portal_config.as_ref().is_none_or(|v| {
             v.wireguard_listen

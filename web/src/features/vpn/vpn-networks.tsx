@@ -3,7 +3,7 @@ import {useId, useRef, useState} from 'react'
 import {ChevronRight, LockKeyhole, Network, Plus, Search, X} from 'lucide-react'
 import type {Portal,VpnNetwork} from '@/policy'
 import {deviceRoutes, portalLimit, portalLoads, vpnBindings, splitRoutes, vpnCidrError, vpnNetworkLimit, vpnRoutesError, vpnStates, vpnUsage} from '@/lib/vpn'
-import {addressCapacity} from '@/lib/network-fields'
+import {addressCapacity, networkHints} from '@/lib/network-fields'
 import {
   Button, Checkbox, Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle,
   Badge, Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList, ComboboxTrigger,
@@ -148,7 +148,7 @@ function NetworkEditor({scope,initial,close,openGateways}:{
     <Field data-invalid={!!conflict}>
       <div className="split-line">
         <HelpLabel htmlFor={id+'-cidr'} label="VPN 网段" descriptionId={id+'-range'}
-          help="使用独立的私有 IPv4 网段，前缀为 /16 至 /30。不能与主网、其他 VPN 或已启用的代理网段重叠。"/>
+          help={networkHints.subnet+'不能与主网、其他 VPN 或已启用的代理网段重叠。'}/>
         {value.cidr && !conflict && <small className="subtle" id={id+'-capacity'} role="status">{addressCapacity(value.cidr)} 个可用地址</small>}
       </div>
       <Input id={id+'-cidr'} required value={edit.cidr} placeholder="例如 10.90.0.0/24" spellCheck={false}

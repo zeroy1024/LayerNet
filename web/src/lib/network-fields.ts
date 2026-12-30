@@ -6,10 +6,13 @@ const integerField = (min:number,max:number) =>
 
 export const mtuLimits = integerField(576,9000)
 export const portLimits = integerField(1,65535)
+const subnetHelp = '从私有 IPv4 地址段或共享地址段 100.64.0.0/10 中选择 /16 至 /30 的子网。'
 export const networkHints = {
   name:'例如 LocalLab',
   node:'例如 local-01',
   cidr:'例如 10.42.0.0/24',
+  subnet:subnetHelp,
+  editSubnet:subnetHelp+'调整范围时须保留已分配地址，不能与 VPN 地址池重叠。',
   address:(cidr:string)=>cidr+' 内的空闲 IP',
 }
 export const mtuError = 'MTU 须为 576 至 9000 之间的整数。'
@@ -33,8 +36,8 @@ export function cidrError(value: string) {
   const [ip, prefix, ...extra] = value.trim().split('/')
   const start = addressNumber(ip)
   if (extra.length || start === undefined || !/^(1[6-9]|2\d|30)$/.test(prefix ?? ''))
-    return '请填写私有 IPv4 网络地址和 /16 至 /30 的前缀，例如 10.42.0.0/24。'
-  if (!privateAddress(start)) return '仅支持私有 IPv4 网段。'
+    return '请填写 IPv4 网络地址和 /16 至 /30 的前缀，例如 10.42.0.0/24。'
+  if (!privateOrSharedAddress(start)) return subnetHelp
   return start % 2 ** (32 - Number(prefix)) ? 'CIDR 必须从网段的网络地址开始。' : ''
 }
 
@@ -77,13 +80,14 @@ export function addressError(value: string, network: Network, excluding?: string
   return ''
 }
 
-export function privateAddress(ip:number) {
+export function privateOrSharedAddress(ip:number) {
   const first=ip>>>24, second=(ip>>>16)&255
-  return first===10 || (first===172 && second>=16 && second<=31) || (first===192 && second===168)
+  return first===10 || (first===100 && second>=64 && second<=127) ||
+    (first===172 && second>=16 && second<=31) || (first===192 && second===168)
 }
 
 // A manual route may be public or a host route. A published subnet and its
-// optional translation must both stay within private IPv4 ranges.
+// optional translation must each fit within an RFC 1918 or RFC 6598 range.
 export function routeCidrError(cidr:string, published=false) {
   const [host,bits] = cidr.split('/')
   const start = addressNumber(host)
@@ -91,7 +95,8 @@ export function routeCidrError(cidr:string, published=false) {
     return '请填写完整的 IPv4 网段，例如 172.28.64.0/24。'
   const size = 2 ** (32 - Number(bits))
   if (start%size!==0) return '请使用网段的网络地址。'
-  if (published && (!privateAddress(start) || !privateAddress(start+size-1))) return '网段必须位于私有 IPv4 地址范围。'
+  if (published && (!privateOrSharedAddress(start) || !privateOrSharedAddress(start+size-1)))
+    return '网段须完全位于私有 IPv4 地址段或 100.64.0.0/10 内。'
   return ''
 }
 

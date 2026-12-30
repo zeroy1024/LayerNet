@@ -1,14 +1,14 @@
 use super::{InstancePlan, NetworkConfig, Outcome, advanced};
 use crate::policy::MAX_VPN_PORTAL_CLIENTS;
 use easytier_proto::api::manage::{VpnPortalClientConfig, VpnPortalConfig};
-use layernet_core::ipv4_bounds;
+use layernet_core::{ipv4_bounds, is_private_or_shared};
 use std::{collections::HashSet, net::Ipv4Addr};
 
 pub(super) fn vpn_subnet(cidr: &str) -> Outcome<(Ipv4Addr, u8)> {
     let network = advanced::ipv4_network(cidr)?;
     let ip = Ipv4Addr::from(network.address.ok_or("缺少 VPN 网络地址")?);
-    if !ip.is_private() || !(16..=30).contains(&network.network_length) {
-        return Err("VPN 网络需要 /16 至 /30 的私有 IPv4 网段");
+    if !is_private_or_shared(ip) || !(16..=30).contains(&network.network_length) {
+        return Err("VPN 网络须使用私有 IPv4 地址段或 100.64.0.0/10 内的 /16 至 /30 子网");
     }
     Ok((ip, network.network_length as u8))
 }

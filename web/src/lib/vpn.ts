@@ -94,7 +94,7 @@ export function vpnCidrError(et:string,policy:Policy,vpn:VpnNetwork) {
   const mappedSources=policy.routes.filter(r=>r.enabled && r.mapped_cidr).map(r=>r.cidr)
   const others=[et,...advertised(policy),...mappedSources,...(policy.vpn_networks??[]).filter(n=>n.id!==vpn.id).map(n=>n.cidr)]
   const conflict=others.find(cidr=>overlaps(vpn.cidr,cidr))
-  if (conflict) return '与现有网段 '+conflict+' 重叠。请使用独立的私有网段。'
+  if (conflict) return '与现有网段 '+conflict+' 重叠。请使用独立的网段。'
   const outside=vpn.clients.find(c=>{
     const ip=addressNumber(c.ip)!
     return ip<=start || ip>=end

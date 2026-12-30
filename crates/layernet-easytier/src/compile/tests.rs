@@ -618,6 +618,28 @@ fn mixed_policy_projections_agree_with_impact() {
 }
 
 #[test]
+fn cgnat_addresses_round_trip_in_et() {
+    let mut p = vpn_policy();
+    p.vpn_networks[0].cidr = "100.127.255.252/30".into();
+    p.vpn_networks[0].clients[0].ip = "100.127.255.254".into();
+    p.routes.push(Route {
+        node_id: "local".into(),
+        cidr: "100.65.0.0/24".into(),
+        mapped_cidr: Some("100.66.0.0/24".into()),
+        enabled: true,
+        ..Default::default()
+    });
+    let mut instance = plan(&p);
+    instance.ip = Ipv4Addr::new(100, 64, 0, 1);
+    let config = compile_instance(&instance).unwrap();
+    assert_eq!(config.routes, ["100.127.255.252/30"]);
+    assert_eq!(config.proxy_cidrs, ["100.65.0.0/24->100.66.0.0/24"]);
+    let portal = config.vpn_portal_config.as_ref().unwrap();
+    assert_eq!(portal.clients[0].virtual_ip, "100.127.255.254/30");
+    round_trip(&config);
+}
+
+#[test]
 fn vpn_devices_switch_gateways_with_patches_to_the_old_and_new_listener() {
     let mut p = vpn_policy();
     let mut invalid = serde_json::to_value(&p).unwrap();

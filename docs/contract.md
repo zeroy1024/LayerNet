@@ -48,6 +48,8 @@ ET 管理与 Gateway 共用一个 TCP 入口。`GET /networks` 和 `GET /status`
 
 ## 版本和下发
 
+主网、VPN 地址池、代理子网（含映射网段）和端口转发目标支持 RFC 1918 私有地址和 RFC 6598 共享地址（`100.64.0.0/10`）。主网与 VPN 地址池的前缀范围为 `/16` 至 `/30`。发布的路由必须完整落在其中一个允许的地址段内。
+
 网络与节点的基础字段和高级配置可以合并为一次发布。`POST N/preview` 接收网络 `revision` 和完整 `policy`，可再附加 `network: {name, cidr, mtu}` 或 `node: {id, name, ip, mtu_override, revision}` 两者之一。预览和对应的 PATCH 共用版本、修改范围和配置校验。PATCH 省略 `policy` 时只更新基础字段，保留已有策略。
 
 批量恢复 MTU 继承时，在 `POST N/preview` 和 `PUT N/policy` 的请求正文中附加相同的 `reset_mtu` 节点 ID 数组。所选节点的 `mtu_override` 将置为 `null`，与策略变更一起提交。省略或传空数组保留原 MTU 覆盖。节点 ID 必须属于当前网络且不能重复，非空数组不能与单节点 `node` 或网络 `network` 编辑同时提交。
@@ -95,7 +97,7 @@ ET 管理与 Gateway 共用一个 TCP 入口。`GET /networks` 和 `GET /status`
 
 `policy.vpn_networks` 可省略。每个 VPN 网络有独立的 `id`、`name`、`enabled`、`cidr`、`portal_ids`、`clients` 及可选的 `allowed_ips`。
 
-- `cidr` 使用私有 IPv4 网段，前缀 /16 至 /30。地址池不能与 ET 主网、其他 VPN 池或已启用代理的实际及映射网段重叠。控制台预填第一个空闲地址，提交的设备 `ip` 必须是池内可用的固定地址。停用设备保留地址，停用网络保留地址池。
+- `cidr` 使用私有或共享 IPv4 网段，前缀 /16 至 /30。地址池不能与 ET 主网、其他 VPN 池或已启用代理的实际及映射网段重叠。控制台预填第一个空闲地址，提交的设备 `ip` 必须是池内可用的固定地址。停用设备保留地址，停用网络保留地址池。
 - `portal_ids` 列出关联的入口 ID。没有设备时列表可为空。每台设备只选择其中一个 `portal_id`。修改关联前，先转移或移除仍引用该入口的设备。每个 ET 网络最多 128 个入口、128 个 VPN 网络，每个 VPN 网络最多 512 条设备记录。每个入口合计最多 64 台启用设备，跨所有关联 VPN 网络统计。该上限来自 [EasyTier 2.7.2 的 `MAX_VPN_PORTAL_CLIENTS`](https://github.com/EasyTier/EasyTier/blob/2d5d1c9ee8538dbed4e3111f4f19e73a279a7d3c/easytier-core/src/gateway/vpn_portal/runtime.rs#L35)，创建实例和热更新均调用 [`validate_clients`](https://github.com/EasyTier/EasyTier/blob/2d5d1c9ee8538dbed4e3111f4f19e73a279a7d3c/easytier-core/src/gateway/vpn_portal/runtime.rs#L810-L816) 校验。停用网络或入口不会释放其启用设备的名额。
 - 切换时修改设备的 `portal_id`，保留设备 ID 和 IP，按该 IP 匹配的防火墙规则继续生效。控制面同时通知新旧入口，各自异步同步。等待两端回读后，停用旧隧道并导入新配置。离线网关重连前仍保留旧配置。不同入口使用独立密钥，单改 `Endpoint` 无法切换。切回原入口后，若入口和设备身份均未变，原密钥仍可用。
 - `AllowedIPs` 按设备、VPN 网络的顺序取第一个非空列表。均为空时，使用 ET 主网、设备所属 VPN 网段和启用代理的通告网段。自定义列表只能包含 ET、VPN 或启用代理通告范围内的网段及子段。路由更新后需重新导入配置。防火墙可填写 VPN 网络的 CIDR 匹配整个地址池，或填写设备 IP 匹配单台设备。分池本身不提供访问隔离。
@@ -148,7 +150,7 @@ ET 2.7.2 将 VPN 设备加入组网时只注册单个虚拟节点。为让宿主
 
 ## 端口转发监听地址
 
-服务将监听节点的 TCP 或 UDP 端口转发到私有 IPv4 目标。策略使用 `bind_ip` 保存实际地址。新建服务或切换监听节点时，控制台默认选择「仅本机」。
+服务将监听节点的 TCP 或 UDP 端口转发到私有或共享 IPv4 目标。策略使用 `bind_ip` 保存实际地址。新建服务或切换监听节点时，控制台默认选择「仅本机」。
 
 | 地址选项 | 监听范围 |
 |---|---|

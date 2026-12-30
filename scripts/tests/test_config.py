@@ -15,6 +15,36 @@ from .smoke import check
 from .test_control import padded_json, server
 
 
+def verify_cgnat(api):
+    net = api("/networks", "POST", dict(name="Shared", cidr="100.64.0.0/24"), 201)
+    path = "/networks/" + net["id"]
+    node = api(path + "/nodes", "POST", dict(name="Gateway"), 201)["node"]
+    check(node["ip"] == "100.64.0.1", "共享网段未分配首个可用地址")
+    live = next(n for n in api("/networks")["networks"] if n["id"] == net["id"])
+    policy = api(path + "/policy")
+    policy["routes"] = [dict(id=str(uuid.uuid4()), name="LAN", node_id=node["id"], enabled=True,
+                             cidr="100.65.0.0/24", mapped_cidr="100.66.0.0/24")]
+    policy["services"] = [dict(id=str(uuid.uuid4()), name="HTTP", node_id=node["id"], enabled=True,
+                               bind_ip=node["ip"], bind_port=8080, target_ip="100.66.0.2",
+                               target_port=80, protocol="tcp")]
+    policy["vpn_networks"] = [dict(id=str(uuid.uuid4()), name="Mobile", enabled=True, portal_ids=[],
+                                   cidr="100.127.255.252/30", clients=[], allowed_ips=["100.66.0.2/32"])]
+    change = dict(revision=live["revision"], policy=policy)
+    for kind, field, value in (
+        ("routes", "cidr", "100.63.255.0/24"),
+        ("routes", "mapped_cidr", "100.128.0.0/24"),
+        ("services", "target_ip", "100.128.0.1"),
+        ("vpn_networks", "cidr", "100.65.0.0/24"),
+        ("vpn_networks", "allowed_ips", ["100.67.0.0/24"]),
+    ):
+        invalid = copy.deepcopy(change)
+        invalid["policy"][kind][0][field] = value
+        api(path + "/preview", "POST", invalid, 422)
+    api(path + "/preview", "POST", change)
+    api(path + "/policy", "PUT", change)
+    check(api(path + "/policy") == policy, "共享网段策略未完整保存")
+
+
 def verify_vpn_networks(api):
     def uid():
         return str(uuid.uuid4())
@@ -437,3 +467,4 @@ if __name__ == "__main__":
             verify_batch_mtu(api)
             verify_vpn_networks(api)
             verify_large_policy(api)
+            verify_cgnat(api)

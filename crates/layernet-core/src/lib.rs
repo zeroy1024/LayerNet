@@ -4,13 +4,13 @@ pub mod policy;
 mod subnet;
 mod validation;
 
-pub use subnet::{Subnet, ipv4_bounds};
+pub use subnet::{Subnet, ipv4_bounds, is_private_or_shared};
 pub use validation::{DEFAULT_MTU, mtu, network_name, node_name};
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::HashSet;
+    use std::{collections::HashSet, net::Ipv4Addr};
 
     #[test]
     fn addresses_respect_reservations_and_capacity() {
@@ -25,6 +25,27 @@ mod tests {
         assert_eq!(remaining.to_string(), "192.168.7.6");
         used.insert(remaining);
         assert!(net.allocate(None, &used).is_err());
+    }
+
+    #[test]
+    fn cgnat_subnets_keep_prefix_and_host_limits() {
+        assert!(Subnet::parse("100.64.0.0/16").is_ok());
+        let net = Subnet::parse("100.127.255.252/30").unwrap();
+        let mut used = HashSet::new();
+        let first = net.allocate(None, &used).unwrap();
+        assert_eq!(first, Ipv4Addr::new(100, 127, 255, 253));
+        used.insert(first);
+        assert!(net.allocate(Some("100.127.255.254"), &used).is_ok());
+        assert!(net.allocate(Some("100.127.255.255"), &used).is_err());
+        for cidr in [
+            "100.63.255.0/24",
+            "100.128.0.0/16",
+            "100.64.0.0/10",
+            "100.64.0.0/31",
+            "100.64.0.1/24",
+        ] {
+            assert!(Subnet::parse(cidr).is_err(), "{cidr}");
+        }
     }
 
     #[test]

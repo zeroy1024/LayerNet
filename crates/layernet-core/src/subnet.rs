@@ -1,5 +1,10 @@
 use std::{collections::HashSet, net::Ipv4Addr};
 
+/// Address space for managed networks, routes and services (RFC 1918 and RFC 6598).
+pub fn is_private_or_shared(ip: Ipv4Addr) -> bool {
+    ip.is_private() || matches!(ip.octets(), [100, 64..=127, ..])
+}
+
 pub fn ipv4_bounds(ip: Ipv4Addr, prefix: u8) -> Result<(Ipv4Addr, Ipv4Addr), &'static str> {
     if prefix > 30 {
         return Err("IPv4 网段必须包含可用主机地址");
@@ -18,12 +23,12 @@ pub struct Subnet {
 
 impl Subnet {
     pub fn parse(raw: &str) -> Result<Self, &'static str> {
-        const FORMAT: &str = "请输入私有 IPv4 网络地址，例如 10.42.0.0/24";
+        const FORMAT: &str = "请输入 IPv4 网络地址，例如 10.42.0.0/24";
         let (addr, bits) = raw.trim().split_once('/').ok_or(FORMAT)?;
         let ip = addr.parse::<Ipv4Addr>().map_err(|_| FORMAT)?;
         let prefix = bits.parse::<u8>().map_err(|_| FORMAT)?;
-        if !ip.is_private() || !(16..=30).contains(&prefix) {
-            return Err("仅支持私有 IPv4 网段，前缀长度为 16 到 30");
+        if !is_private_or_shared(ip) || !(16..=30).contains(&prefix) {
+            return Err("请在私有 IPv4 地址段或 100.64.0.0/10 内选择 /16 至 /30 的子网");
         }
         let network = u32::from(ip);
         let mask = u32::MAX >> prefix;

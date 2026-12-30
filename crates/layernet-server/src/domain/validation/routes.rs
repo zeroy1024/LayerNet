@@ -1,20 +1,21 @@
 use super::{ApiResult, Policy};
+use layernet_core::is_private_or_shared;
 use std::net::Ipv4Addr;
 
 pub(crate) fn range(s: &str) -> ApiResult<(u32, u32)> {
     let (ip, len) = s.split_once('/').ok_or("请输入 IPv4 CIDR")?;
     let ip = ip.parse::<Ipv4Addr>().map_err(|_| "请输入 IPv4 网络地址")?;
     let prefix = len.parse::<u8>().map_err(|_| "路由前缀无效")?;
-    if prefix == 0 || prefix > 32 || !ip.is_private() {
-        return Err("路由仅支持私有 IPv4 网段".into());
+    if prefix == 0 || prefix > 32 {
+        return Err("路由前缀无效".into());
     }
     let mask = u32::MAX.checked_shr(prefix.into()).unwrap_or(0);
     let start = u32::from(ip);
-    if start & mask != 0
-        || s != format!("{ip}/{prefix}")
-        || !Ipv4Addr::from(start | mask).is_private()
-    {
-        return Err("请填写规范的私有网络地址及前缀".into());
+    if start & mask != 0 || s != format!("{ip}/{prefix}") {
+        return Err("请填写规范的 IPv4 网络地址及前缀".into());
+    }
+    if !is_private_or_shared(ip) || !is_private_or_shared(Ipv4Addr::from(start | mask)) {
+        return Err("路由须完全位于私有 IPv4 地址段或 100.64.0.0/10 内".into());
     }
     Ok((start, start | mask))
 }
@@ -37,7 +38,7 @@ pub(super) fn validate<'a>(
         let seg = if let Some(mapped) = &r.mapped_cidr {
             let mapped = range(mapped)?;
             if mapped.1 - mapped.0 != real.1 - real.0 || mapped == real {
-                return Err("子网映射须使用不同且等长的私有 IPv4 网段".into());
+                return Err("映射网段须与实际网段不同且前缀长度相同".into());
             }
             mapped
         } else {

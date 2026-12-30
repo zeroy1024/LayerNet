@@ -64,7 +64,7 @@ export function CreateNetwork({onClose, onSuccess}: CreationProps) {
             </FieldLabel><FieldError id={id+'-name'}>{errors.name?.message}</FieldError></Field>
             <Field data-invalid={!!errors.cidr}>
               <HelpLabel htmlFor={id+'-cidr-input'} label="IPv4 地址范围" descriptionId={id+'-range'}
-                help="使用前缀为 /16 至 /30 的私有网段，VPN 设备使用独立的 VPN 地址池。"/>
+                help={networkHints.subnet+'VPN 设备使用独立的地址池。'}/>
               <Input id={id+'-cidr-input'} placeholder={networkHints.cidr} required spellCheck={false} disabled={isSubmitting} aria-invalid={!!errors.cidr}
                 aria-describedby={id+'-range'+(pool?' '+id+'-capacity':'')+(errors.cidr ? ' '+id+'-cidr' : '')}
                 {...register('cidr',{validate:value=>cidrError(value)||true})}/>
