@@ -8,15 +8,16 @@ import {
   ComboboxTrigger, ComboboxValue, ComboboxContent, ComboboxInput, ComboboxEmpty, ComboboxList,
   ComboboxItem, Tooltip, TooltipTrigger, TooltipContent, HelpTip,
 } from '@/components/ui'
-import {lossLimit} from '@/lib/connectivity'
-import {channelLabel, millis, percent} from '@/lib/link-format'
+import {lossLimit,channelSummary,indexTargets} from '@/lib/connectivity'
+import {channelLabel, millis, percent, routeLabel} from '@/lib/link-format'
 import {pair, peerName, missing, type Reading} from './readings'
 
 export function PathView({network, readings, source, target, inspect}:{
   network: Network; readings:Reading; source:NetworkNode; target?:NetworkNode; inspect:(from:string,to:string)=>void
 }) {
   const from = readings.get(source.id)?.stats
-  const {channels,route,next} = target ? pair(source,target,readings) : {channels:[],route:undefined,next:undefined}
+  const lookup=indexTargets(from)
+  const {channels,route,next} = target ? lookup(target.ip,readings.get(target.id)?.stats?.peer_id) : {channels:[],route:undefined,next:undefined}
   const reverse=target && pair(target,source,readings)
   const directions=target && reverse ? [
     {a:source,b:target,channels,route,next}, {a:target,b:source,...reverse},
@@ -58,19 +59,34 @@ export function PathView({network, readings, source, target, inspect}:{
     </div>
     {!target ? <p className="notice-row">需要至少两个节点来分析路径。</p> : <>
       <div className="ln-path-result">
-        {directions.map(({a,b,route,next,channels})=><div key={a.id} className="path-direction">
-          <div className="path-hops">
-            <strong>{a.name}</strong><ArrowRight/>
-            {next!=null && <><span>{route?.via_derp?'DERP':'下一跳 '+peerName(network,readings,next)}</span><ArrowRight/></>}
-            <strong>{b.name}</strong>
-            {route && <Badge variant="secondary" className="tag">{next!=null?'经中继':channels.length?'直连':'单跳'}</Badge>}
+        {directions.map(({a,b,route,next,channels})=>{
+          const {minLatency,maxLoss}=channelSummary(channels)
+          const stamp=readings.get(a.id)?.updated_at
+          const selected=routeLabel(route,channels.length)
+          return <div key={a.id} className="path-direction">
+            <div className="path-hops">
+              <strong>{a.name}</strong><ArrowRight/>
+              {next!=null && <><span>{route?.via_derp?'DERP':'下一跳 '+peerName(network,readings,next)}</span><ArrowRight/></>}
+              <strong>{b.name}</strong>
+              {route && <Badge variant="secondary" className="tag">{selected}</Badge>}
+            </div>
+            <div className="subtle">
+              {!a.online?'来源节点离线':!readings.has(a.id)?'等待来源节点上报':!route?selected:<>
+                <span>路径延迟 <strong>{millis(route.latency_ms)}</strong></span><span>代价 {route.cost}</span>
+              </>}
+              {!!stamp && <span>采集于 {new Date(stamp*1000).toLocaleTimeString('zh-CN',{hour12:false})}</span>}
+            </div>
+            {!!channels.length && <div className="subtle">
+              <span>直连通道 {channels.length} 条</span>
+              <span>{channels.length>1?'最低延迟':'延迟'} <strong>{millis(minLatency)}</strong></span>
+              <span className={maxLoss!=null && maxLoss>lossLimit?'notice':''}>
+                {channels.length>1?'最高丢包':'丢包'} {percent(maxLoss)}
+              </span>
+            </div>}
+            {selected==='单跳' && <p className="hint mt-2">未上报直连通道</p>}
+            {!!channels.length && (next!=null || !!route?.via_derp) && <p className="notice mt-2">有直连通道，当前选路经中继。</p>}
           </div>
-          <div className="subtle">
-            {!a.online?'来源节点离线':!readings.has(a.id)?'等待来源节点上报':!route?'未上报选路':<>
-              路径延迟 <strong>{millis(route.latency_ms)}</strong> · 代价 {route.cost}
-            </>}
-          </div>
-        </div>)}
+        })}
       </div>
       <div className="path-channels">
         <div className="help-caption"><h2>直连通道 <small>{directions.reduce((n,d)=>n+d.channels.length,0)} 条上报</small></h2>
@@ -102,7 +118,7 @@ export function PathView({network, readings, source, target, inspect}:{
           <TableBody>{from.routes.map((r,i)=><TableRow key={r.peer_id+'-'+i} data-result={r===route || undefined}>
             <TableCell data-label="目标" data-kind="title">{r.hostname||peerName(network,readings,r.peer_id)}</TableCell>
             <TableCell data-label="虚拟地址">{r.ip||missing}</TableCell>
-            <TableCell data-label="下一跳">{r.via_derp?'DERP 中继':r.next_hop===r.peer_id?'直连':peerName(network,readings,r.next_hop)}</TableCell>
+            <TableCell data-label="下一跳">{r.next_hop!==r.peer_id && !r.via_derp ? peerName(network,readings,r.next_hop) : routeLabel(r,lookup(r.ip,r.peer_id).channels.length)}</TableCell>
             <TableCell data-label="代价">{r.cost}</TableCell>
             <TableCell data-label="发布的网段">{r.cidrs.join(' · ')||missing}</TableCell>
             <TableCell data-label="路径延迟">{millis(r.latency_ms)}</TableCell>

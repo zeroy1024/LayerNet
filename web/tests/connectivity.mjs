@@ -1,4 +1,5 @@
-import {channelLabel,flowRate,millis,percent} from '../src/lib/link-format.ts'
+import {directCounts} from '../src/lib/node-info.ts'
+import {channelLabel,flowRate,millis,percent,routeLabel} from '../src/lib/link-format.ts'
 import {rate} from '../src/lib/traffic.ts'
 import {channelCounts,pair,peerName} from '../src/features/connections/readings.ts'
 import assert from 'node:assert/strict'
@@ -272,4 +273,19 @@ test('概览只生成可见节点对，在线总数和对端 ID 归属仍使用�
   assert.equal(subset.edges.length,1)
   assert.deepEqual(subset.edges,full.edges.filter(e=>shown.has(e.source)&&shown.has(e.target)))
   assert.ok(full.edges.length>subset.edges.length)
+})
+
+test('选路依据下一跳，直连证据与中继路径分开统计',()=>{
+  assert.equal(routeLabel(undefined,2),'未上报选路')
+  assert.equal(routeLabel(route(2,2,7),0),'单跳')
+  assert.equal(routeLabel(route(2,2,7),1),'直连')
+  assert.equal(routeLabel(route(2,3,45),2),'经中继')
+  assert.equal(routeLabel({...route(2,3,45),via_derp:true},2),'DERP 中继')
+  const first=reading(1,[peer(2,4,'ring'),peer(2,5,'DERP')])
+  const second=reading(2,[])
+  const measured={nodes:[first,second]}
+  assert.deepEqual([...directCounts(nodes,measured)],[['a',0],['b',0]])
+  first.stats.peers.push(peer(2,7,'udp'))
+  assert.deepEqual([...directCounts(nodes,measured)],[['a',1],['b',1]])
+  assert.equal(directCounts(nodes,{nodes:[first]}).has('a'),false)
 })

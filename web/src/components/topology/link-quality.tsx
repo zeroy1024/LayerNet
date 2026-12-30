@@ -8,7 +8,7 @@ import {useOverlay} from '@/hooks/use-overlay'
 import {linkReading, lossLimit, type Link} from '@/lib/connectivity'
 import type {LinkRates} from '@/lib/link-traffic'
 import type {NetworkNode} from '@/api'
-import {channelLabel, flowRate, millis, percent} from '@/lib/link-format'
+import {channelLabel, flowRate, millis, percent, routeLabel} from '@/lib/link-format'
 
 export type OpenPath = (from:string,to:string)=>void
 
@@ -45,7 +45,8 @@ export function LinkQuality({link,traffic,nodes,focus,onClose,openPath}:{
             <strong>{millis(p.latency_ms)}</strong>
             <span data-degraded={p.loss_rate!=null && p.loss_rate>lossLimit}>丢包 {percent(p.loss_rate)}</span>
           </div>)}
-          {route && route.next_hop!==route.peer_id && <div><span>{route.via_derp?'DERP 中继':'经中继'} · 路径延迟</span><strong>{millis(route.latency_ms)}</strong></div>}
+          {route ? <div><span>选路 · {routeLabel(route,channels.length)} · 路径延迟</span><strong>{millis(route.latency_ms)}</strong></div>
+            : <p className="hint">未上报选路</p>}
           {!channels.length && route && route.next_hop===route.peer_id && <p className="hint">未上报直连通道</p>}
         </section>)}
         {reports?.length===1 && <p className="hint">仅收到单侧上报</p>}

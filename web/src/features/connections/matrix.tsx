@@ -6,7 +6,7 @@ import {
   SelectValue, SelectContent, SelectItem,
 } from '@/components/ui'
 import {channelSummary, indexTargets, lossLimit} from '@/lib/connectivity'
-import {channelLabel, millis, percent} from '@/lib/link-format'
+import {channelLabel, millis, percent, routeLabel} from '@/lib/link-format'
 import {pair, peerName, metrics, missing, type Reading, type Metric} from './readings'
 
 function MatrixDetails({network,readings,from,to}:{
@@ -25,7 +25,7 @@ function MatrixDetails({network,readings,from,to}:{
     </div>)}
     {route?.via_derp ? <p>选路经 DERP 中继 · 路径延迟 {millis(route.latency_ms)}</p> :
       next!=null ? <p>经 {peerName(network,readings,next)} 中继</p> :
-      !channels.length && <p>未上报直连通道</p>}
+      <p>{routeLabel(route,channels.length)}{!channels.length && ' · 未上报直连通道'}</p>}
   </div>
 }
 
@@ -89,22 +89,25 @@ export function Matrix({network,readings,inspect,metric,setMetric}:{
             const {channels,route,next} = lookup(to.ip,readings.get(to.id)?.stats?.peer_id)
             const {minLatency,maxLoss,protocols}=channelSummary(channels)
             const degraded=maxLoss!=null && maxLoss>lossLimit
-            const relay=route?.via_derp ? 'DERP 中继' : '经中继'
+            const selected=routeLabel(route,channels.length)
+            const relay=next!=null || !!route?.via_derp
             const value=metric==='延迟' ? millis(minLatency) : metric==='丢包' ? percent(maxLoss) :
-              [next!=null && relay,protocols.join(' / ')].filter(Boolean).join(' · ')
-            const fallback=next!=null ? relay : metric==='协议' && route ? '直连方式未知' : missing
+              protocols.join(' / ')
+            const fallback=route ? selected : missing
             const description=channels.length ? [
-              channels.length+' 条通道',metricLabels[metric]+(value===missing?'未测':value),
+              selected,channels.length+' 条通道',metricLabels[metric]+(value===missing?'未测':value),
               degraded && metric!=='丢包' && '最高丢包率'+percent(maxLoss),
             ].filter(Boolean).join('，') : fallback===missing?'暂无直连数据':fallback
             const focus=()=>setAxis({from:from.id,to:to.id})
             return <TableCell key={to.id}>
               <TooltipTrigger payload={to.id} onPointerEnter={focus} onFocus={focus} delay={200}
-                render={<Button variant="ghost" data-degraded={degraded} className={channels.length?'ln-connected':''} aria-label={from.name+' 至 '+to.name}
+                render={<Button variant="ghost" data-degraded={degraded} className={channels.length&&!relay?'ln-connected':''} aria-label={from.name+' 至 '+to.name}
                   aria-description={description}
                   onClick={()=>inspect(from.id,to.id)}/>}>
                 {channels.length>1 && <Badge aria-hidden="true" variant="secondary">{channels.length}</Badge>}
-                <span className="ln-matrix-value">{channels.length ? value : fallback}</span>
+                <span className="ln-matrix-value">{channels.length ? value : fallback}
+                  {!!channels.length && relay && <small className="ln-relay-choice">{selected}</small>}
+                </span>
               </TooltipTrigger>
             </TableCell>
           })}

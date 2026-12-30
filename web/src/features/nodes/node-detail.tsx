@@ -1,3 +1,4 @@
+import {directChannel} from '@/lib/connectivity'
 import {nodeApi} from '@/api/nodes'
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import {
@@ -252,7 +253,7 @@ export function NodeDetail({gateway,network,node,showDetail,open,openResource,ro
             <dd className={stats.gateway==='error'?'red':undefined}>{limited?'凭证节点不可用':gatewayLabel(stats.gateway)}</dd>
           </div>}
           <div><dt>直连节点</dt><dd>{direct==null ? '—' : direct+' 个'}</dd></div>
-          <div><dt>直连通道</dt><dd>{stats.peers.length} 条</dd></div>
+          <div><dt>直连通道</dt><dd>{stats.peers.filter(directChannel).length} 条</dd></div>
           <div><dt>UDP NAT</dt><dd>{stats.udp_nat_type || '未知'}</dd></div>
           <div><dt>TCP NAT</dt><dd>{stats.tcp_nat_type || '未知'}</dd></div>
           <div><dt>累计发送</dt><dd className="status blue"><ArrowUp/>{bytes(stats.tx_bytes)}</dd></div>

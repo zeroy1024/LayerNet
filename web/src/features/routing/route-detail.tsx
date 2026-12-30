@@ -1,11 +1,9 @@
 import {useState} from 'react'
 import {ArrowUpRight, Pencil} from 'lucide-react'
-import {serverNowSec} from '@/api'
-import {useTelemetry} from '@/queries/telemetry'
 import type {Route, Policy} from '@/policy'
 import {useOverlay} from '@/hooks/use-overlay'
 import {defaultReceives} from '@/lib/route-assignment'
-import {advertisement, prefixOf, recipients, references} from '@/lib/route-plan'
+import {type advertisement, prefixOf, recipients, references} from '@/lib/route-plan'
 import {
   Button, HelpTip,
   Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle,
@@ -57,19 +55,15 @@ export function RoutePreview({scope,route,draft,remove=false}:{
 }
 
 type DetailProps = {
-  scope:Scope; route:Route; edit:()=>void; dismiss:()=>void
+  scope:Scope; route:Route; reported:ReturnType<typeof advertisement>; edit:()=>void; dismiss:()=>void
   openPath:(from:string,to:string)=>void
 }
 
-export function RouteDetail({scope,route,edit,dismiss,openPath}:DetailProps) {
+export function RouteDetail({scope,route,reported,edit,dismiss,openPath}:DetailProps) {
   const {policy,network}=scope
   const gateway=network.nodes.find(n=>n.id===route.node_id)
   const receivers=recipients(network.nodes,policy,route)
   const {services,rules,networks,devices}=references(policy,route)
-  const enabled=!!gateway?.online && !!receivers.length && !scope.unavailable
-  const telemetry=useTelemetry(network,enabled)
-  const stats=telemetry.data
-  const reported=gateway && advertisement(stats,gateway,route,serverNowSec())
   const [after,setAfter]=useState<()=>void>()
   const {rootProps,close}=useOverlay(after??dismiss)
   const failure = !gateway ? '网关节点已移除' : gateway.revoked ? '网关授权已撤销' :
@@ -97,9 +91,9 @@ export function RouteDetail({scope,route,edit,dismiss,openPath}:DetailProps) {
           </div>
           {!route.enabled ? <p className="hint">路由已停用，重新启用后恢复指定接收。</p> :
             !receivers.length && <p className="hint">当前策略下没有其他托管节点接收此路由。</p>}
-          {!!receivers.length && gateway?.online && telemetry.isError && <p className="notice" role="status">暂时无法读取 ET 路由表，将自动重试。</p>}
+          {!!receivers.length && gateway?.online && !scope.statsPending && !scope.stats && !scope.unavailable && <p className="notice" role="status">暂时无法读取 ET 路由表，将自动重试。</p>}
           {receivers.map(n=><div key={n.id} className="route-recipient">
-            <div><strong>{n.name}</strong><small className="micro">{enabled && telemetry.isPending ? '正在读取路由表…' : reported?.(n)??'暂无上报'}</small></div>
+            <div><strong>{n.name}</strong><small className="micro">{scope.statsPending ? '正在读取路由表…' : reported(n)}</small></div>
             <State node={n}/>
             <Button size="sm" variant="link" aria-label={'查看 '+n.name+' 到 '+gateway?.name+' 的路径'}
               disabled={!gateway} onClick={()=>openPath(n.id,route.node_id)}>查看路径<ArrowUpRight/></Button>

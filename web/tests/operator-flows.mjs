@@ -135,10 +135,44 @@ await withBrowser(async browser=>{
     await go('connections&section=path&focus='+a.id+'&peer='+b.id)
     const path=page.locator('.path-direction')
     await expect(path.first()).toContainText('45 ms')
+    await expect(path.first()).toContainText('单跳')
+    await expect(page.getByRole('table',{name:'客户端路由表'}).locator('[data-label=下一跳]')).toHaveText('单跳')
     await expect(path.last()).toContainText('未上报选路')
     await expect(page.getByRole('table',{name:'双向通道'}).locator('tbody tr')).toHaveCount(1)
     await button('交换起点和终点').click()
     await expect(path.last()).toContainText('45 ms')
+  })
+
+  await scenario('直连通道与中继选路可以共存，矩阵和路径使用同一方向',async({a,b,telemetry,go,page,button,expect})=>{
+    telemetry.nodes[0].stats.routes=[{peer_id:2,next_hop:4,via_derp:true,ip:b.ip,hostname:b.name,cost:2,latency_ms:48,cidrs:[]}]
+    await go('connections&section=matrix')
+    const cell=button(a.name+' 至 '+b.name)
+    await expect(cell).toContainText('DERP 中继')
+    await expect(cell).toContainText('2 ms')
+    await expect(button(b.name+' 至 '+a.name)).not.toContainText('中继')
+    await cell.click()
+    const first=page.locator('.path-direction').first()
+    await expect(first).toContainText('48 ms')
+    await expect(first).toContainText('2 ms')
+    await expect(first).toContainText('有直连通道，当前选路经中继')
+    await expect(page.locator('.path-direction').last()).not.toContainText('DERP')
+  },{width:390,height:844})
+
+  await scenario('列表与详情的通告状态随上报一起失效，未知不会计入未见通告',async({a,b,telemetry,policy,page,dialog,button,go,emit,expect})=>{
+    const route=policy.routes.find(r=>r.node_id===b.id)
+    telemetry.nodes[0].stats.routes=[{peer_id:2,next_hop:2,ip:b.ip,hostname:b.name,cost:1,latency_ms:2,cidrs:[route.cidr]}]
+    await go('routes')
+    const cell=page.getByRole('row').filter({has:button(route.name)}).locator('[data-label=预计接收]')
+    await expect(cell).toContainText('已通告 1 · 未见通告 5 · 未知 1')
+    await button(route.name).click()
+    const source=dialog.locator('.route-recipient').filter({hasText:a.name}).first()
+    await expect(source).toContainText('已通告')
+    telemetry.nodes[0].updated_at-=30
+    await emit('stats')
+    await expect(source).toContainText('暂无上报')
+    await button('关闭详情',dialog).click()
+    await expect(cell).toContainText('未见通告 5 · 未知 2')
+    await expect(cell).not.toContainText('已通告 1')
   })
 
   await scenario('从在线节点打开详情，关闭后仍在同一网络',async({a,page,go,button,network,expect})=>{

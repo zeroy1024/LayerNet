@@ -64,17 +64,42 @@ export function references(policy:Policy,route:Route) {
   return {services,rules,devices,networks}
 }
 
-export function advertisement(stats:Telemetry|undefined, gateway:NetworkNode, route:Route, now:number) {
-  const reports=new Map(stats?.nodes.filter(n=>n.online && n.updated_at>0 && now-n.updated_at<30)
-    .map(n=>[n.id,n.stats]))
-  const owner=reports.get(gateway.id)?.peer_id
-  // ET peers and routes belong to one snapshot. Never infer a gateway from
-  // display names or a stale IP after a session restart.
+// Both the table and the detail panel read the same fresh receiver reports.
+// A report for a different peer or a previous revision is not confirmation.
+export function routeReports(stats:Telemetry|undefined,now:number) {
+  const reports=new Map<string,{peer:number|null;revision:number;prefixes:Map<number,Set<string>>}>()
+  for(const row of stats?.nodes??[]){
+    if(!row.online || !row.stats || !row.updated_at || Math.abs(now-row.updated_at)>=30)continue
+    const prefixes=new Map<number,Set<string>>()
+    for(const route of row.stats.routes) {
+      if(!route.cidrs.length)continue
+      const entries=prefixes.get(route.peer_id)??new Set<string>()
+      for(const cidr of route.cidrs)entries.add(cidr)
+      prefixes.set(route.peer_id,entries)
+    }
+    reports.set(row.id,{peer:row.stats.peer_id,revision:row.revision,prefixes})
+  }
+  return reports
+}
+
+export function advertisement(reports:ReturnType<typeof routeReports>,gateway:NetworkNode|undefined,route:Route) {
+  const report=gateway && reports.get(gateway.id)
+  const owner=report?.peer
+  const ready=route.enabled && gateway?.online && !gateway.observing && !gateway.revoked &&
+    gateway.state==='applied' && gateway.applied_revision===gateway.revision && report?.revision===gateway.revision
   return (source:NetworkNode)=>{
     const reading=reports.get(source.id)
-    if (!route.enabled || !gateway.online || gateway.observing || gateway.revoked ||
-      gateway.state!=='applied' || gateway.applied_revision!==gateway.revision ||
-      !source.online || owner==null || !reading) return '暂无上报'
-    return reading.routes.some(r=>r.peer_id===owner && r.cidrs.includes(prefixOf(route))) ? '已通告' : '未见通告'
+    if(!ready || owner==null || !source.online || !reading || reading.revision!==source.revision)return '暂无上报'
+    return reading.prefixes.get(owner)?.has(prefixOf(route))?'已通告':'未见通告'
   }
+}
+
+export function routeSummary(receivers:NetworkNode[],reported:ReturnType<typeof advertisement>) {
+  let seen=0,missing=0
+  for(const node of receivers){
+    const result=reported(node)
+    if(result==='已通告')seen++
+    else if(result==='未见通告')missing++
+  }
+  return {seen,missing,unknown:receivers.length-seen-missing}
 }

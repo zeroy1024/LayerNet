@@ -1,3 +1,4 @@
+import {directChannel} from './connectivity.ts'
 import type { NetworkNode, Resources } from '../api'
 import type { Policy, Telemetry } from '../policy'
 import {block, expandRefs, resolveObjects} from './firewall.ts'
@@ -96,6 +97,7 @@ export function directCounts(nodes:NetworkNode[],telemetry?:Telemetry) {
   const pairs = new Map(readings.map(n=>[n.id,new Set<string>()]))
   for (const reading of readings) {
     for (const channel of reading.stats.peers) {
+      if (!directChannel(channel)) continue
       const other = owners.get(channel.peer_id)
       if (!other || other===reading.id) continue
       pairs.get(reading.id)?.add(other)
@@ -107,7 +109,7 @@ export function directCounts(nodes:NetworkNode[],telemetry?:Telemetry) {
     const count = pairs.get(id)?.size
     // Peers can report before their counterparts do. An unresolved peer
     // should not make the UI claim that this node has no direct links.
-    if (count!==undefined && (count || !stats.peers.length)) counts.set(id,count)
+    if (count!==undefined && (count || !stats.peers.some(directChannel))) counts.set(id,count)
   }
   return counts
 }

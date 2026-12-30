@@ -53,7 +53,8 @@ export function PolicyPage({network, gateway, view, configure, onSuccess, enroll
     refetchOnWindowFocus: false,
     retry:false,
   })
-  const showStats = (view==='firewall' && !section) || (view==='vpn' && section!=='gateways') ||
+  const watchRoutes=view==='routes' && (section===''||section==='receive') && !!policy.data?.routes.some(r=>r.enabled)
+  const showStats = watchRoutes || (view==='firewall' && !section) || (view==='vpn' && section!=='gateways') ||
     (view==='network' && section==='mesh' && network.nodes.some(n=>n.online && !n.observing))
   const telemetry = useTelemetry(network,showStats)
   // keepPreviousData stops providing a placeholder on error. Preserve the
@@ -80,7 +81,7 @@ export function PolicyPage({network, gateway, view, configure, onSuccess, enroll
   const related = member && !((view==='routes'||view==='services'||view==='firewall')&&section) && view!=='network' && view!=='vpn' ? nodeInfo(network.nodes,data).get(member.id) : undefined
   const matches = related && (view==='firewall' ? related.firewallIds : view==='routes' ? related.routeIds : related.serviceIds)
   const scope: Scope = {
-    network, focus, matches, policy:data, stats:telemetry.data, statsPending:showStats && telemetry.isPending, onSuccess, enroll,
+    network, focus, matches, policy:data, stats:watchRoutes && (unavailable||telemetry.isError)?undefined:telemetry.data, statsPending:showStats && telemetry.isPending, onSuccess, enroll,
     unavailable, retryPolicy:overviewError ? retryOverview : policy.error && !policy.isFetching ? retryPolicy : undefined,
   }
   return <>

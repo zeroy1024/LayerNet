@@ -76,7 +76,7 @@ test('提供出口与使用出口独立，使用列表清除目标后保持顺�
   assert.equal(providesExit(clean,node),false)
 })
 
-import {updateRoute, recipients, references, advertisement} from '../src/lib/route-plan.ts'
+import {updateRoute, recipients, references, advertisement, routeReports, routeSummary} from '../src/lib/route-plan.ts'
 import {routeAssignment,exitAssignment} from '../src/lib/route-assignment.ts'
 
 const receivers=[{id:'gw',ip:'10.1.1.1'},{id:'a',ip:'10.1.1.2'},{id:'b',ip:'10.1.1.3'}]
@@ -169,11 +169,11 @@ test('预计接收排除网关、仅观察、撤权和无 TUN，离线策略仍�
 
 test('ET 通告同时检查上报新鲜度、网关当前 peer ID、回读版本及映射网段',()=>{
   const gateway={id:'gateway',online:true,state:'applied',revision:2,applied_revision:2}
-  const source={id:'receiver',online:true}
-  const check=(peer,cidr,time=90,owner=gateway)=>advertisement({nodes:[
-    {id:source.id,online:true,updated_at:time,stats:{routes:[{peer_id:peer,cidrs:[cidr]}]}},
-    {id:owner.id,online:true,updated_at:90,stats:{peer_id:7}},
-  ]},owner,subnet,100)(source)
+  const source={id:'receiver',online:true,revision:1}
+  const check=(peer,cidr,time=90,owner=gateway)=>advertisement(routeReports({nodes:[
+    {id:source.id,online:true,revision:1,updated_at:time,stats:{routes:[{peer_id:peer,cidrs:[cidr]}]}},
+    {id:owner.id,online:true,revision:2,updated_at:90,stats:{peer_id:7,routes:[]}},
+  ]},100),owner,subnet)(source)
   assert.equal(check(7,subnet.mapped_cidr),'已通告')
   assert.equal(check(7,subnet.cidr),'未见通告')
   assert.equal(check(8,subnet.mapped_cidr),'未见通告')
@@ -240,4 +240,20 @@ test('出口使用统计区分首选和备用，跳过已撤销和仅观察节�
   const {users}=exitUsage(network,setAdvanced(policy,undefined,{exit_nodes:[a.ip,b.ip]}))
   assert.deepEqual(users.get(a.ip),{first:[b,c],backup:[]})
   assert.deepEqual(users.get(b.ip),{first:[a],backup:[c]})
+})
+
+test('通告汇总区分实际观测、未见与未知，过期、离线和旧版上报不冒充故障',()=>{
+  const g={id:'gateway',online:true,state:'applied',revision:3,applied_revision:3}
+  const nodes=['seen','missing','stale','old','offline','absent'].map(id=>({id,revision:3,online:id!=='offline'}))
+  const reports=routeReports({nodes:[g,...nodes.slice(0,-1)].map(({id})=>({
+    id,revision:id==='old'?2:3,updated_at:id==='stale'?70:99,online:true,stats:{
+      peer_id:id==='gateway'?7:42,
+      routes:[{peer_id:7,cidrs:id==='missing'?[subnet.cidr]:[subnet.mapped_cidr]}],
+    },
+  }))},100)
+  assert.deepEqual(routeSummary(nodes,advertisement(reports,g,subnet)),{seen:1,missing:1,unknown:4})
+  for(const gateway of [undefined,{...g,revoked:true},{...g,observing:true},{...g,online:false},
+    {...g,revision:4,applied_revision:4}]){
+    assert.deepEqual(routeSummary(nodes,advertisement(reports,gateway,subnet)),{seen:0,missing:0,unknown:6})
+  }
 })

@@ -1,6 +1,7 @@
 import {Actions, TableAction} from '@/components/table-action'
 import {EnableSwitch} from '@/components/confirm-action'
-import {useState, type ReactNode} from 'react'
+import {serverNowSec} from '@/api'
+import {useMemo,useState, type ReactNode} from 'react'
 import {ArrowRight, ArrowRightLeft, ChevronRight, Plus, Route as RouteIcon, Search, X} from 'lucide-react'
 import {
   Button, Empty, EmptyHeader, EmptyTitle, EmptyMedia, InputGroup, InputGroupAddon, InputGroupButton,
@@ -12,7 +13,7 @@ import {Header} from '@/components/feature-header'
 import {Publish} from '@/components/publish'
 import {RouteDetail, RoutePreview} from './route-detail'
 import {VpnReturnRow} from './vpn-return-route'
-import {prefixOf, recipients} from '@/lib/route-plan'
+import {advertisement,routeReports,routeSummary,prefixOf,recipients} from '@/lib/route-plan'
 import {forwardingIndex, forwardingRows, bindScope, loopback, protocols, type Entry} from './forwarding-index'
 import {entryChange, type EntryChange} from './entry-draft'
 import {EntryEditor} from './entry-editor'
@@ -32,6 +33,7 @@ export function ForwardingList({scope,kind,openPath,openVpnNetwork,settings}:Lis
   const index=forwardingIndex(network,policy)
   const {owners,serviceConflict,targetInfo}=index
   const {routing,label,total,summary,query,rows,systemRows,matched}=forwardingRows(index,kind,search,scope.matches)
+  const reports=useMemo(()=>routeReports(routing?scope.stats:undefined,serverNowSec()),[routing,scope.stats])
   const requestChange=(item:Entry,remove:boolean)=>setAction(entryChange(index,item,remove))
 
   function create() {
@@ -45,6 +47,7 @@ export function ForwardingList({scope,kind,openPath,openVpnNetwork,settings}:Lis
 
   return <>
     <Header title={routing ? '子网路由' : '端口转发'} count={total}
+      help={routing?'预计接收按当前策略计算。已通告和未见通告以接收端最近 30 秒的 ET 路由表为准，缺少有效上报时显示未知。业务连通性需另行验证。':undefined}
       note={query ? '匹配 '+matched+' / '+total : total ? summary : undefined}>
       {total > 0 && <InputGroup className="resource-search">
         <InputGroupAddon align="inline-start"><Search size="var(--icon-sm)" aria-hidden="true"/></InputGroupAddon>
@@ -76,7 +79,10 @@ export function ForwardingList({scope,kind,openPath,openVpnNetwork,settings}:Lis
             const node = owners.get(item.node_id)
             const target = 'target_ip' in item ? targetInfo(item.target_ip) : undefined
             const blocked = serviceConflict(item)
-            const count='cidr' in item ? recipients(network.nodes,policy,item).length : 0
+            const targets='cidr' in item?recipients(network.nodes,policy,item):[]
+            const count=targets.length
+            const observation='cidr' in item && count>0?
+              routeSummary(targets,advertisement(reports,node,item)):undefined
             const owner = <TableCell data-label={routing ? '网关节点' : '监听节点'}>
               <span className="policy-object">{node?.name ?? '节点已移除'}</span><small className="micro mono">{node?.ip}</small>
             </TableCell>
@@ -93,6 +99,13 @@ export function ForwardingList({scope,kind,openPath,openVpnNetwork,settings}:Lis
                 <TableCell data-label="预计接收">
                   {count ? <Button variant="link" onClick={()=>setSelected(item.id)}
                     aria-label={item.name+' 的预计接收节点'}>{count} 台<ChevronRight/></Button> : '0 台'}
+                  {observation && <small className="micro policy-object">
+                    {!node?'网关已移除':node.revoked?'网关已撤销授权':!node.online?'网关离线':scope.statsPending?'正在读取…':<>
+                      {observation.seen>0 && <span>已通告 {observation.seen}</span>}
+                      {observation.missing>0 && <span className="notice">{observation.seen?' · ':''}未见通告 {observation.missing}</span>}
+                      {observation.unknown>0 && <span>{observation.seen||observation.missing?' · ':''}未知 {observation.unknown}</span>}
+                    </>}
+                  </small>}
                 </TableCell>
               </> : <>
                 {owner}
@@ -129,7 +142,7 @@ export function ForwardingList({scope,kind,openPath,openVpnNetwork,settings}:Lis
       </Table>
     </div>}
 
-    {detail && <RouteDetail scope={scope} route={detail} dismiss={()=>setSelected(undefined)}
+    {detail && <RouteDetail scope={scope} route={detail} reported={advertisement(reports,owners.get(detail.node_id),detail)} dismiss={()=>setSelected(undefined)}
       edit={()=>{setSelected(undefined);edit(detail)}} openPath={openPath}/>}
     {action && <Publish scope={scope} {...action} onClose={()=>setAction(undefined)}
       reviewDetails={action.route && <RoutePreview scope={scope} route={action.route} draft={action.draft} remove={action.danger}/>}/>}
