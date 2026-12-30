@@ -132,15 +132,11 @@ def advanced_types(source):
     result = {}
     for group, declarations in zip(("switches", "fields"), matched.groups()):
         for item in re.sub(r"//[^\n]*", "", declarations).strip().rstrip(",").split(","):
-            declaration = re.fullmatch(r"\s*(\w+)\s*:\s*([^\s,]+)\s*", item)
+            pattern = r"\s*(\w+)\s*" if group == "switches" else r"\s*(\w+)\s*:\s*([^\s,]+)\s*"
+            declaration = re.fullmatch(pattern, item)
             if not declaration or declaration[1] in result:
                 raise ValueError(f"invalid or duplicate Advanced field: {item}")
-            key, value = declaration.groups()
-            if group == "switches":
-                if value not in ("true", "false"):
-                    raise ValueError(f"invalid Advanced switch: {key}")
-                value = "bool"
-            result[key] = value
+            result[declaration[1]] = "bool" if group == "switches" else declaration[2]
     return result
 
 

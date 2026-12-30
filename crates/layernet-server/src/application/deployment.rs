@@ -3,7 +3,7 @@
 use crate::{
     control::Control,
     database::Transaction,
-    domain::{Blueprint, ChangePlan, Preview},
+    domain::{Blueprint, ChangePlan},
     error::{ApiError, ApiResult},
 };
 use layernet_core::engine::Impact;
@@ -15,18 +15,17 @@ impl Control {
         &self,
         net: &str,
         revision: i64,
-        next: &Blueprint,
+        next: Blueprint,
         summary: &str,
         save: bool,
-    ) -> ApiResult<Preview> {
+    ) -> ApiResult<ChangePlan> {
         // Compilation can be expensive. Work against a snapshot without holding
         // the single SQLite writer or preventing other networks' heartbeats.
         let (base, old) = self.blueprint(net).await?;
         if base != revision {
             return Err(STALE);
         }
-        let proposed = next.clone();
-        let plan = tokio::task::spawn_blocking(move || ChangePlan::compute(base, old, proposed))
+        let plan = tokio::task::spawn_blocking(move || ChangePlan::compute(base, old, next))
             .await
             .map_err(|_| ApiError::Database)??;
         let (old, next, preview) = (&plan.before, &plan.target, &plan.preview);
@@ -83,7 +82,7 @@ impl Control {
             self.monitor.publish(net, targets);
             self.notifications.deploy(preview.affected.clone());
         }
-        Ok(plan.preview)
+        Ok(plan)
     }
 }
 

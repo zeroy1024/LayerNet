@@ -230,8 +230,14 @@ fn totals_accumulate_surviving_channels_without_replaying_new_or_reset_counters(
 #[test]
 fn empty_et_latency_window_is_unmeasured() {
     let mut info = network(vec![channel(Uuid::new_v4(), 1, 2)]);
-    info.my_node_info.as_mut().unwrap().version = "2.7.2-2d5d1c9e".into();
-    assert!(snapshot(&info, false)["peers"][0]["latency_ms"].is_null());
+    for version in ["", "custom-build", "2.7.20", "2.7.2+other"] {
+        info.my_node_info.as_mut().unwrap().version = version.into();
+        assert_eq!(snapshot(&info, false)["peers"][0]["latency_ms"], 0.0);
+    }
+    for version in ["2.7.2", "2.7.2-2d5d1c9e", "2.7.2-local"] {
+        info.my_node_info.as_mut().unwrap().version = version.into();
+        assert!(snapshot(&info, false)["peers"][0]["latency_ms"].is_null());
+    }
     info.peers[0].conns[0].stats.as_mut().unwrap().latency_us = 5;
     assert_eq!(snapshot(&info, false)["peers"][0]["latency_ms"], 0.005);
 }
@@ -306,8 +312,10 @@ fn distinguishes_punched_channels_from_ordinary_and_incomplete_snapshots() {
     info.peers[0].conns[0] = conn(punched, "quic");
     assert!(status(&info).is_null());
     info.peers[0].conns[0] = conn(punched, "udp");
-    info.my_node_info.as_mut().unwrap().version = "2.7.20".into();
-    assert!(status(&info).is_null());
+    for version in ["", "custom-build", "2.7.20", "2.7.2+other"] {
+        info.my_node_info.as_mut().unwrap().version = version.into();
+        assert!(status(&info).is_null());
+    }
 }
 
 #[test]
@@ -379,8 +387,10 @@ fn derp_ring_is_not_a_direct_channel_and_only_marks_selected_next_hops() {
     info.routes[0].cost = 2;
     no_evidence(&info);
     info.routes[0].cost = 1;
-    info.my_node_info.as_mut().unwrap().version = "2.7.20".into();
-    no_evidence(&info);
+    for version in ["", "custom-build", "2.7.20", "2.7.2+other"] {
+        info.my_node_info.as_mut().unwrap().version = version.into();
+        no_evidence(&info);
+    }
     info.my_node_info.as_mut().unwrap().version = "2.7.2".into();
     info.routes[0].feature_flag = None;
     assert!(snapshot(&info, false).get("derp_overlay").is_none());

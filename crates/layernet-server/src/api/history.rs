@@ -60,11 +60,12 @@ pub(super) async fn restore(
         c.apply(
             &net,
             data.revision,
-            &target,
+            target,
             &format!("恢复配置 v{rev}"),
             true,
         )
-        .await?,
+        .await?
+        .preview,
     ))
 }
 

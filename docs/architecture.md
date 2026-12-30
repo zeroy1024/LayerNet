@@ -75,7 +75,7 @@
 ```
 
 1. [配置命令](../crates/layernet-server/src/application/configuration.rs)先限制编辑范围。网络、单节点和整份策略有不同的权限范围和版本检查。恢复历史版本同样要通过现有成员清单和当前规则的校验。
-2. [ChangePlan](../crates/layernet-server/src/domain/planning.rs)绑定基准版本、前后两份快照和预览。编译在数据库写事务和生命周期写锁之外执行。预览与正式发布分别计算，服务端不信任浏览器提供的影响列表。
+2. [ChangePlan](../crates/layernet-server/src/domain/planning.rs)绑定基准版本、前后两份快照和预览。命令把草稿移入编译任务，发布成功后直接取回目标策略，避免额外复制整份草稿。编译在数据库写事务和生命周期写锁之外执行。预览与正式发布分别计算，服务端不信任浏览器提供的影响列表。
 3. [资源引用](../crates/layernet-core/src/policy/dependencies.rs)从当前快照派生。停用的服务仍有所属节点。ACL 和服务目标中的字面 IP 保留自己的含义。候选筛选要考虑路由接收者、VPN 回程和凭证分发等间接影响。
 4. [编译器](../crates/layernet-easytier/src/compile.rs)比较有效配置。预览只使用 `InstancePlan`，按身份归属判断是否需要重建。实际运行时另行装配凭据。显式覆盖与继承即使值相同也要保存，只有有效配置变化才增加相应节点的运行版本。
 5. [发布事务](../crates/layernet-server/src/application/deployment.rs)重新核对版本、名称和 DERP 身份约束。网络变化、节点版本、历史和变更事件在同一事务内提交。提交后通过内存广播通知受影响的成员，心跳和重连会重新核对数据库。浏览器的 SSE 通知是另一条通道。
@@ -105,8 +105,8 @@
 当前仅提供官方 ET 适配实现。兼容原协议的 Fork 可以共用现有适配层。随着协议出现实际差异，再在以下位置处理。
 
 1. [工作区依赖](../Cargo.toml)固定核心库和协议库来源。服务端链接的库、[联调镜像中的客户端](../deploy/dev/Dockerfile)和用户实际安装的客户端是三个独立输入。更换 Cargo 依赖不会更新后两者。
-2. [兼容性判断](../crates/layernet-easytier/src/compatibility.rs)集中处理心跳能力与特定版本的观测语义。保留加密和配置来源要求。新版本未证明具备相同通道语义时，打洞来源保持未知。修改对外版本标记时也要核对发行脚本和文档。
-3. 新增配置时检查模型、显式覆盖和继承、校验、候选节点、编译、补丁、客户端回读与 UI。涉及新增强制能力时，先定义缺少能力或离线时的行为，避免静默丢失规则。ET 特有类型留在适配层，业务快照只表达可持久化意图。
+2. [兼容性判断](../crates/layernet-easytier/src/compatibility.rs)集中处理心跳能力与特定版本的观测语义。保留加密和配置来源要求。当前按客户端版本第一个 `-` 前的部分识别 `2.7.2`，包括带构建后缀的版本。仅对该版本推断打洞和 DERP 内部通道，并把零延迟理解为尚未采样。其他版本保留上报的延迟值，不推断打洞和 DERP。Fork 若沿用版本号但更改语义，接入前必须提供可区分的标识。修改对外版本标记时也要核对发行脚本和文档。
+3. 新增配置时检查模型、显式覆盖和继承、校验、候选节点、编译、补丁、客户端回读与 UI。涉及新增强制能力时，先定义缺少能力或离线时的行为，避免静默丢失规则。ET 特有类型及[稀疏回读的默认值](../crates/layernet-easytier/src/advanced.rs)留在适配层，业务快照只表达可持久化意图。工作区内使用 `layernet_easytier::policy` 的 `validate_advanced`、`validate_network_options` 和 `impact` 做引擎校验与比较。这三个函数接替原来的两个 `validate` 方法和 `impact_from` 方法。
 4. 独立验证官方客户端、Fork 客户端和混合组网。管理协议可用不能证明身份握手、数据面或中继兼容。确认上游和 Fork 的许可证与重新构建说明仍适用。
 
 ## 验证入口
@@ -115,6 +115,7 @@
 |---|---|
 | 工作区依赖 | `make test-architecture` 通过 Cargo 元数据检查直接依赖，已包含在 `make test-server` |
 | 资源、继承和编译 | `make unit-server CASE=mixed_policy_projections`、`make unit-server CASE=domain::` |
+| 并发预览内存 | `make bench-preview` 对 5 个临时进程分别发起 16 个并发预览，检查影响范围、策略与版本，报告服务端峰值常驻内存中位数。相同构建和并发条件下比较。 |
 | 会话、发布和旧回报 | `make unit-server CASE=control::`、`make unit-server CASE=reconcile::` |
 | 管理接口、导入和恢复 | `make test-api` |
 | 客户端协议和 Gateway | `make test-client`、`make test-gateway`、`make test-secure`、`make test-derp` |

@@ -91,7 +91,7 @@ async fn failed_role_change_resamples_the_authorized_identity_after_rollback() {
     sqlx::query("CREATE TRIGGER fail_history BEFORE INSERT ON revisions BEGIN SELECT RAISE(ABORT,'rollback'); END;")
             .execute(c.db.test_pool()).await.unwrap();
     assert!(matches!(
-        c.apply("a", revision, &next, "role", true).await,
+        c.apply("a", revision, next.clone(), "role", true).await,
         Err(ApiError::Database)
     ));
     assert!(c.sessions.lock().await[&session].cached.is_none());
@@ -104,14 +104,16 @@ async fn failed_role_change_resamples_the_authorized_identity_after_rollback() {
         .execute(c.db.test_pool())
         .await
         .unwrap();
-    c.apply("a", revision, &next, "role", true).await.unwrap();
+    c.apply("a", revision, next.clone(), "role", true)
+        .await
+        .unwrap();
     let limited = c
         .desired(&token, machine, session, "2.7.2", None)
         .await
         .unwrap();
     assert!(!limited.identity_keys.contains_key(&format!("node/{id}")));
     next.policy.network_options.credentials.clear();
-    c.apply("a", revision + 1, &next, "promote", true)
+    c.apply("a", revision + 1, next, "promote", true)
         .await
         .unwrap();
     let promoted = c
@@ -133,14 +135,14 @@ async fn derp_checks_the_staged_identity_before_preview_or_commit() {
         .unwrap(),
     );
     // The display name is independent of a migrated ET network name.
-    assert!(c.apply("a", rev, &next, "", false).await.is_ok());
+    assert!(c.apply("a", rev, next.clone(), "", false).await.is_ok());
     sqlx::query("UPDATE networks SET et_name=$1 WHERE id='a'")
         .bind("default")
         .execute(c.db.test_pool())
         .await
         .unwrap();
     for save in [false, true] {
-        assert!(matches!(c.apply("a",rev,&next,"DERP",save).await,
+        assert!(matches!(c.apply("a",rev,next.clone(),"DERP",save).await,
                 Err(ApiError::Invalid(reason)) if reason.contains("DERP")));
     }
     let (current, stored) = c.blueprint("a").await.unwrap();
@@ -179,25 +181,42 @@ async fn only_committed_effective_changes_wake_members() {
     let (rev, mut draft) = c.blueprint("a").await.unwrap();
     let seed = "tcp://seed.invalid:11010".to_string();
     draft.policy.peer_owners.insert(seed.clone(), id.clone());
-    assert!(c.apply("a", rev, &draft, "orphan", true).await.is_err());
+    assert!(
+        c.apply("a", rev, draft.clone(), "orphan", true)
+            .await
+            .is_err()
+    );
     draft.policy.peers.push(seed.clone());
     draft
         .policy
         .peer_owners
         .insert(seed.clone(), Uuid::new_v4().to_string());
-    assert!(c.apply("a", rev, &draft, "foreign", true).await.is_err());
+    assert!(
+        c.apply("a", rev, draft.clone(), "foreign", true)
+            .await
+            .is_err()
+    );
     draft.policy.peer_owners.insert(seed, id.clone());
-    let preview = c.apply("a", rev, &draft, "self", true).await.unwrap();
+    let preview = c
+        .apply("a", rev, draft.clone(), "self", true)
+        .await
+        .unwrap()
+        .preview;
     assert!(preview.affected.is_empty());
     draft.policy.peer_owners.clear();
     let preview = c
-        .apply("a", rev + 1, &draft, "external", false)
+        .apply("a", rev + 1, draft.clone(), "external", false)
         .await
-        .unwrap();
+        .unwrap()
+        .preview;
     assert_eq!(preview.affected, std::slice::from_ref(&id));
-    assert!(c.apply("a", rev, &draft, "stale", true).await.is_err());
+    assert!(
+        c.apply("a", rev, draft.clone(), "stale", true)
+            .await
+            .is_err()
+    );
     assert!(changes.try_recv().is_err());
-    c.apply("a", rev + 1, &draft, "external", true)
+    c.apply("a", rev + 1, draft, "external", true)
         .await
         .unwrap();
     assert_eq!(changes.try_recv().unwrap().as_ref(), &[id]);
@@ -492,8 +511,8 @@ async fn concurrent_saves_from_same_revision_commit_exactly_once() {
     first.mtu = 1300;
     second.mtu = 1320;
     let (a, b) = tokio::join!(
-        c.apply("a", rev, &first, "first", true),
-        c.apply("a", rev, &second, "second", true)
+        c.apply("a", rev, first.clone(), "first", true),
+        c.apply("a", rev, second.clone(), "second", true)
     );
     let (current, stored) = c.blueprint("a").await.unwrap();
     assert_eq!(current, rev + 1);
@@ -658,7 +677,9 @@ async fn refresh_keeps_the_original_transport_shutdown_handle() {
     .unwrap();
     let (revision, mut draft) = c.blueprint("a").await.unwrap();
     draft.mtu += 10;
-    c.apply("a", revision, &draft, "mtu", true).await.unwrap();
+    c.apply("a", revision, draft.clone(), "mtu", true)
+        .await
+        .unwrap();
     for _ in 0..2 {
         let updated = c
             .authenticate(&token, machine, session, "2.7.2", || {

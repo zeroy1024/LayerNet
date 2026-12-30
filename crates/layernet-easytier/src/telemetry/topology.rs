@@ -45,10 +45,7 @@ fn channel_id(node: &MyNodeInfo, peer: &PeerInfo, conn: &PeerConnInfo) -> Option
 // ET 2.7.2 Peer::get_directly_connections explicitly excludes TcpHolePunch
 // and UdpHolePunch. Foreign peers can also have an empty list because their
 // default and direct IDs are looked up in the local peer map only.
-fn hole_punched(node: &MyNodeInfo, peer: &PeerInfo, conn: &PeerConnInfo, id: Uuid) -> Option<bool> {
-    if !crate::compatibility::reports_direct_connections(&node.version) {
-        return None;
-    }
+fn hole_punched(peer: &PeerInfo, conn: &PeerConnInfo, id: Uuid) -> Option<bool> {
     if peer.directly_connected_conns.contains(&id.into()) {
         return Some(false);
     }
@@ -111,6 +108,9 @@ pub(super) fn topology(
     verified: bool,
 ) -> Value {
     let node = info.my_node_info.as_ref();
+    let semantics = node
+        .map(|n| crate::compatibility::telemetry(&n.version))
+        .unwrap_or_default();
     let peer_id = node.map(|n| n.peer_id);
     let interval = channels
         .previous
@@ -195,7 +195,7 @@ pub(super) fn topology(
             let protocol = conn.tunnel.as_ref().map_or("", |t| t.tunnel_type.as_str());
             if (conn.tunnel.is_none() || protocol == "ring")
                 && let Some(n) = node
-                && n.version.split('-').next() == Some("2.7.2")
+                && semantics.derp_ring
                 && conn.my_peer_id == n.peer_id
                 && conn.peer_id == peer.peer_id
                 && overlays.get(&peer.peer_id) == Some(&true)
@@ -209,19 +209,16 @@ pub(super) fn topology(
             if overlays.contains_key(&peer.peer_id) {
                 continue;
             }
-            let punched = node
-                .zip(id)
-                .and_then(|(n, id)| hole_punched(n, peer, conn, id));
+            let punched = id
+                .filter(|_| semantics.direct_connection_ids)
+                .and_then(|id| hole_punched(peer, conn, id));
             let (rx_rate, tx_rate) = delta
                 .zip(elapsed)
                 .and_then(|((rx, tx), seconds)| Some((rx? as f64 / seconds, tx? as f64 / seconds)))
                 .unzip();
             // ET 2.7.2 reports 0 while the RTT window is still empty.
             let latency = metrics
-                .filter(|m| {
-                    m.latency_us != 0
-                        || node.is_none_or(|n| n.version.split('-').next() != Some("2.7.2"))
-                })
+                .filter(|m| m.latency_us != 0 || !semantics.zero_latency_is_unmeasured)
                 .map(|m| m.latency_us as f64 / 1000.0);
             peers.push(json!({
                 "peer_id":peer.peer_id,

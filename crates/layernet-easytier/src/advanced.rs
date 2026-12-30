@@ -21,13 +21,27 @@ use layernet_core::policy::Advanced;
 
 type Outcome<T> = Result<T, &'static str>;
 
+// Omitted fields in the ET readback have protocol-specific meanings.
+// These are independent of the policy defaults chosen by LayerNet.
+macro_rules! readback_default {
+    (multi_thread) => {
+        true
+    };
+    (bind_device) => {
+        true
+    };
+    ($other:ident) => {
+        false
+    };
+}
+
 macro_rules! et_switches {
-    ($($switch:ident: $default:literal,)*) => {
+    ($($switch:ident,)*) => {
         fn apply_switches(a: &Advanced, c: &mut NetworkConfig) {
             $(c.$switch = a.$switch.or(c.$switch);)*
         }
         fn switches_changed(c: &NetworkConfig, t: &NetworkConfig) -> bool {
-            $(c.$switch.unwrap_or($default) != t.$switch.unwrap_or($default))||*
+            $(c.$switch.unwrap_or(readback_default!($switch)) != t.$switch.unwrap_or(readback_default!($switch)))||*
         }
     };
 }
@@ -345,4 +359,41 @@ pub(super) fn patch(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn omitted_switches_keep_et_defaults_in_both_directions() {
+        let missing = NetworkConfig::default();
+        let defaults = NetworkConfig {
+            multi_thread: Some(true),
+            bind_device: Some(true),
+            disable_ipv6: Some(false),
+            ..Default::default()
+        };
+        assert!(!switches_changed(&missing, &defaults));
+        assert!(!switches_changed(&defaults, &missing));
+        for changed in [
+            Advanced {
+                multi_thread: Some(false),
+                ..Default::default()
+            },
+            Advanced {
+                bind_device: Some(false),
+                ..Default::default()
+            },
+            Advanced {
+                disable_ipv6: Some(true),
+                ..Default::default()
+            },
+        ] {
+            let mut config = NetworkConfig::default();
+            apply_switches(&changed, &mut config);
+            assert!(switches_changed(&missing, &config));
+            assert!(switches_changed(&config, &missing));
+        }
+    }
 }

@@ -1,9 +1,9 @@
 //! Sparse options distinguish absence from false, zero and empty collections.
 use serde::{Deserialize, Serialize};
 
-// Emit the switch list once for the adapter's readback comparison and mapping.
+// Share the switch names so storage, inheritance and adapters cover the same set.
 macro_rules! advanced_fields {
-    (switches { $($switch:ident: $default:literal,)* }
+    (switches { $($switch:ident,)* }
      fields { $($field:ident: $ty:ty,)* }) => {
         #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
         #[serde(deny_unknown_fields)]
@@ -37,7 +37,7 @@ macro_rules! advanced_fields {
         #[macro_export]
         macro_rules! visit_advanced_switches {
             ($visitor:ident) => {
-                $visitor! { $($switch: $default,)* }
+                $visitor! { $($switch,)* }
             };
         }
     };
@@ -45,30 +45,30 @@ macro_rules! advanced_fields {
 
 advanced_fields! {
     switches {
-        disable_ipv6: false,
-        enable_exit_node: false,
-        no_tun: false,
-        use_smoltcp: false,
-        disable_p2p: false,
-        relay_all_peer_rpc: false,
-        multi_thread: true,
-        bind_device: true,
-        enable_kcp_proxy: false,
-        disable_kcp_input: false,
-        proxy_forward_by_system: false,
-        enable_private_mode: false,
-        enable_quic_proxy: false,
-        disable_quic_input: false,
-        disable_sym_hole_punching: false,
-        p2p_only: false,
-        lazy_p2p: false,
-        need_p2p: false,
-        disable_upnp: false,
-        enable_udp_broadcast_relay: false,
-        enable_udp_fec: false,
-        enable_udp_fec_kcp: false,
-        enable_udp_fec_quic: false,
-        dhcpv6: false,
+        disable_ipv6,
+        enable_exit_node,
+        no_tun,
+        use_smoltcp,
+        disable_p2p,
+        relay_all_peer_rpc,
+        multi_thread,
+        bind_device,
+        enable_kcp_proxy,
+        disable_kcp_input,
+        proxy_forward_by_system,
+        enable_private_mode,
+        enable_quic_proxy,
+        disable_quic_input,
+        disable_sym_hole_punching,
+        p2p_only,
+        lazy_p2p,
+        need_p2p,
+        disable_upnp,
+        enable_udp_broadcast_relay,
+        enable_udp_fec,
+        enable_udp_fec_kcp,
+        enable_udp_fec_quic,
+        dhcpv6,
     }
     fields {
         prefer_peer_relay: bool,

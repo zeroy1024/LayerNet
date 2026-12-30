@@ -84,7 +84,7 @@ impl Settings {
 }
 
 impl Policy {
-    /// Resolve LayerNet route references on a copy for ET 2.7.2. Never write
+    /// Resolve LayerNet route references on a copy. Never write
     /// generated CIDRs back into the policy or its historical snapshots.
     pub fn resolved_settings(&self, node: Option<&str>) -> Result<Settings, &'static str> {
         let own = node.and_then(|id| self.overrides.get(id));

@@ -651,7 +651,7 @@ mod tests {
             .unwrap();
         let (rev, mut draft) = c.blueprint("a").await.unwrap();
         draft.mtu = 1300;
-        c.apply("a", rev, &draft, "test", true).await.unwrap();
+        c.apply("a", rev, draft, "test", true).await.unwrap();
         assert_eq!(c.monitor.lock().publish.len(), 1);
         c.report(
             session,

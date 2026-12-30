@@ -48,7 +48,9 @@ pub(crate) async fn edit_network(
         }
         draft.policy = policy;
     }
-    c.apply(net, rev, &draft, "更新网络设置", save).await
+    Ok(c.apply(net, rev, draft, "更新网络设置", save)
+        .await?
+        .preview)
 }
 
 #[derive(Deserialize)]
@@ -97,7 +99,7 @@ pub(crate) async fn edit_node(
         n.ip = ip;
     }
     let message = format!("更新节点 {}", n.name);
-    c.apply(net, rev, &draft, &message, save).await
+    Ok(c.apply(net, rev, draft, &message, save).await?.preview)
 }
 
 #[derive(Deserialize)]
@@ -183,7 +185,7 @@ pub(crate) async fn preview(c: &Control, net: &str, d: PreviewChange) -> ApiResu
             }
             draft.reset_mtu(&d.reset_mtu)?;
             draft.policy = d.policy;
-            c.apply(net, d.revision, &draft, "", false).await?
+            c.apply(net, d.revision, draft, "", false).await?.preview
         }
     };
     Ok(result)
@@ -238,13 +240,14 @@ pub(crate) async fn publish(c: &Control, net: &str, d: Change) -> ApiResult<Poli
         parts.push("VPN")
     }
     draft.policy = d.policy;
-    c.apply(
-        net,
-        d.revision,
-        &draft,
-        &format!("发布{}", parts.join("、")),
-        true,
-    )
-    .await?;
-    Ok(draft.policy)
+    let plan = c
+        .apply(
+            net,
+            d.revision,
+            draft,
+            &format!("发布{}", parts.join("、")),
+            true,
+        )
+        .await?;
+    Ok(plan.target.policy)
 }
