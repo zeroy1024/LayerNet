@@ -1,75 +1,17 @@
 import {ReviewChanges} from '@/components/review'
 import {EnableSwitch} from '@/components/confirm-action'
 import {useState} from 'react'
-import {Pencil, Plus, ShieldCheck, Trash2} from 'lucide-react'
-import {serverNowMs} from '@/api'
-import {dnsKinds,type Dns,type Zone,type DnsRecord} from '@/api/network-options'
-import {formatGrantDate,withOptions} from '@/lib/network-options'
-import {Button, HelpLabel, Field, FieldLabel, Input, Select, SelectTrigger, SelectValue, SelectContent, SelectItem,
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow} from '@/components/ui'
+import {Pencil, Plus, Trash2} from 'lucide-react'
+import {dnsKinds, type Zone, type DnsRecord} from '@/api/network-options'
+import {
+  Button, HelpLabel, Field, FieldLabel, Input, Select, SelectTrigger, SelectValue, SelectContent,
+  SelectItem, Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+} from '@/components/ui'
 import type {Scope} from '@/components/policy-scope'
 import {Header} from '@/components/feature-header'
 import {Publish} from '@/components/publish'
 import {SettingsGroup} from '@/components/settings-controls'
-
-export function NetworkSecurity({scope,showDetail,openMesh}:{scope:Scope;showDetail:(id:string)=>void;openMesh?:()=>void}) {
-  const {network,policy}=scope
-  const options=policy.network_options??{}
-  const grants=options.credentials??{}
-  const peerKeys=options.peer_keys??{}
-  const limited=network.nodes.filter(node=>grants[node.id]).length
-  const pins=Object.keys(peerKeys).length
-  const peerUrls=[...new Set([...policy.peers,...Object.keys(peerKeys)])]
-
-  return <>
-    <Header title="接入安全"/>
-    <div className="access-summary split-line">
-      <span className="status"><ShieldCheck className="green"/>托管网络强制启用安全模式</span>
-      <div className="flex flex-wrap gap-4">
-        <span>正式节点 <strong>{network.nodes.length-limited}</strong></span>
-        <span>凭证节点 <strong>{limited}</strong></span>
-      </div>
-    </div>
-    <SettingsGroup title="节点接入身份" count={network.nodes.length}
-      help="正式节点持有网络密钥，可使用 Gateway 和 DERP 中继。凭证节点仅能发布分配的子网，到期后无法新建连接。">
-      {network.nodes.length>0?<div className="table-wrap">
-        <Table aria-label="节点接入身份">
-          <TableHeader><TableRow>
-            <TableHead>节点</TableHead><TableHead>身份</TableHead><TableHead>有效期</TableHead>
-            {!!limited && <TableHead>凭证权限</TableHead>}
-          </TableRow></TableHeader>
-          <TableBody>{network.nodes.map(node=>{
-            const g=grants[node.id]
-            return <TableRow key={node.id}>
-              <TableCell data-kind="title" data-label="节点">
-                <div className="flex flex-wrap items-center gap-x-3">
-                  <Button variant="link" className="row-label" aria-label={'查看节点 '+node.name} onClick={()=>showDetail(node.id)}><strong>{node.name}</strong></Button>
-                  <small className="mono">{node.ip}</small>
-                </div>
-              </TableCell>
-              <TableCell data-label="身份"><span className={'pill '+(g?'orange':'blue')}>{g?'凭证节点':'正式节点'}</span></TableCell>
-              <TableCell data-label="有效期">{node.revoked?<span className="notice">已撤销授权</span>:g?<span className={g.expiry_unix*1000<=serverNowMs()?'notice':''}>
-                {formatGrantDate(g.expiry_unix)}{g.expiry_unix*1000<=serverNowMs()?' · 已过期':''}</span>:'长期'}</TableCell>
-              {!!limited && <TableCell data-label="凭证权限">{g?(g.allow_relay?'允许中继':'禁止中继')+(g.reusable?' · 可复用':' · 单次使用'):'—'}</TableCell>}
-            </TableRow>
-          })}</TableBody>
-        </Table>
-      </div>:<p className="hint">接入节点后可在此查看身份和凭证。</p>}
-    </SettingsGroup>
-
-    {peerUrls.length>0 && <SettingsGroup title="手动对端（Peers）"
-      actions={openMesh && <Button type="button" variant="link" onClick={openMesh}>组网与中继</Button>}>
-      <div className="settings-row">
-        <span>已绑定公钥</span><span>{pins} / {peerUrls.length}</span>
-      </div>
-    </SettingsGroup>}
-  </>
-}
-
-type DnsEdit =
-  | {kind:'magic';enabled:boolean}
-  | {kind:'domain';value:string}
-  | {kind:'zone';zone:Zone;index:number;remove?:boolean}
+import {dnsChange, type DnsEdit} from './dns-draft'
 
 const recordHints:Record<DnsRecord['kind'],string>={
   A:'例如 10.42.0.5',
@@ -106,34 +48,7 @@ export function NetworkDns({scope,configure}:{scope:Scope;configure?:(id?:string
   const enabled=network.nodes.filter(n=>policy.overrides[n.id]?.magic_dns??magicDefault)
   const synced=enabled.filter(n=>n.online && !n.observing && !n.revoked && n.state==='applied' && n.applied_revision===n.revision)
   const [edit,setEdit]=useState<DnsEdit>()
-  const zone=edit?.kind==='zone'?edit:undefined
-  const next:Dns={...dns}
-  let title='编辑默认域名'
-  let description=''
-  let draft=policy
-  let publishDisabled=false
-  if (edit?.kind==='magic') {
-    title=edit.enabled?'启用网络默认 Magic DNS':'停用网络默认 Magic DNS'
-    description=edit.enabled
-      ? '继承默认配置的节点将启用 Magic DNS，自动解析网络主机名与下方自定义 DNS 区域。'
-      : '继承默认配置的节点将关闭 Magic DNS；已独立设置的节点不受影响。'
-    draft={...policy,defaults:{...policy.defaults,magic_dns:edit.enabled}}
-    publishDisabled=edit.enabled===magicDefault
-  } else if (edit?.kind==='domain') {
-    next.domain=edit.value.trim()||undefined
-    description='应用于启用 Magic DNS 的节点。'
-    draft=withOptions(scope.policy,{...options,dns:next.domain||next.zones?next:undefined})
-    publishDisabled=JSON.stringify(next)===JSON.stringify(dns)
-  } else if (zone) {
-    const updatedZones=[...zones]
-    if(zone.remove) updatedZones.splice(zone.index,1)
-    else updatedZones[zone.index]=zone.zone
-    next.zones=updatedZones.length?updatedZones:undefined
-    title=zone.remove?'删除 DNS 区域':zone.index===zones.length?'新增 DNS 区域':'编辑 DNS 区域'
-    description=zone.remove?'区域内的解析记录将一并移除。':'将按以下记录更新解析配置。'
-    draft=withOptions(scope.policy,{...options,dns:next.domain||next.zones?next:undefined})
-    publishDisabled=JSON.stringify(next)===JSON.stringify(dns)
-  }
+  const {zone,next,title,description,draft,publishDisabled}=dnsChange(policy,edit)
   function update(change:Partial<Zone>){
     if(zone)setEdit({...zone,zone:{...zone.zone,...change}})
   }

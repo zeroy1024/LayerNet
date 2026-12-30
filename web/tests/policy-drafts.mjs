@@ -1,3 +1,4 @@
+import {dnsChange} from '../src/features/network/dns-draft.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {readFileSync} from 'node:fs'
@@ -65,4 +66,22 @@ test('仅观察接管与正式节点重试互斥，离线时均不可用',()=>{
   assert.deepEqual(nodeActions({...node,state:'applied'}),{canActivate:true,canRetry:false})
   assert.deepEqual(nodeActions({...node,observing:false}),{canActivate:false,canRetry:true})
   assert.deepEqual(nodeActions({...node,online:false,state:'applied'}),{canActivate:false,canRetry:false})
+})
+
+test('DNS 默认开关、域名和区域更新互不覆盖，继承和显式零 TTL 保留',()=>{
+  const zone={origin:'lab.test',ttl:0,records:[{name:'host',kind:'A',value:'10.2.3.4'}]}
+  const policy={defaults:{magic_dns:true},overrides:{one:{magic_dns:false}},network_options:{dns:{zones:[zone]}}}
+  const on=dnsChange(policy,{kind:'magic',enabled:true})
+  assert.equal(on.publishDisabled,true)
+  const off=dnsChange(policy,{kind:'magic',enabled:false}).draft
+  assert.deepEqual(off,{...policy,defaults:{magic_dns:false}})
+  const named=dnsChange(policy,{kind:'domain',value:'  demo.test  '}).draft
+  assert.deepEqual(named.network_options.dns,{domain:'demo.test',zones:[zone]})
+  const cleared=dnsChange(named,{kind:'domain',value:'   '}).draft
+  assert.equal(cleared.network_options.dns.domain,undefined)
+  assert.deepEqual(cleared.network_options.dns.zones,[zone])
+  const edit={kind:'zone',index:0,zone,remove:true}
+  assert.equal(dnsChange(named,edit).draft.network_options.dns.domain,'demo.test')
+  assert.equal(dnsChange(policy,edit).draft.network_options,undefined)
+  assert.equal(policy.network_options.dns.zones[0].ttl,0)
 })
