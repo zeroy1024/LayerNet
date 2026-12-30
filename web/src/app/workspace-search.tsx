@@ -15,6 +15,7 @@ type Destination = {
   key:string
   label:string
   hint:string
+  keywords?:string
   icon:LucideIcon
   visit:()=>void
 }
@@ -57,12 +58,13 @@ export function WorkspaceSearch({network,networks,go,inspect,openVpnNetwork}:{
       for (const r of routes) items.push({key:'route-'+r.id,label:r.name,hint:'路由 · '+r.cidr+(r.mapped_cidr?' → '+r.mapped_cidr:'')+' · '+owner(r.node_id),icon:Route,
         visit:()=>go('routes',network.id,undefined,r.id)})
       for (const s of services) items.push({key:'service-'+s.id,label:s.name,icon:ArrowRightLeft,
-        hint:'服务 · '+owner(s.node_id)+' · '+s.protocol.toUpperCase()+' '+s.bind_port+' → '+s.target_ip+':'+s.target_port,
+        hint:'服务 · '+owner(s.node_id)+' · '+s.protocol.toUpperCase()+' '+s.bind_ip+':'+s.bind_port+' → '+s.target_ip+':'+s.target_port,
         visit:()=>go('services',network.id,undefined,s.id)})
       for (const obj of firewall.objects ?? []) items.push({key:'object-'+obj.id,label:obj.name,icon:ShieldCheck,
-        hint:'地址对象 · '+[...(obj.entries??[]),...((obj.children??[]).length?[(obj.children??[]).length+' 个子对象']:[])].slice(0,3).join('、'),
+        keywords:obj.entries?.join(' '),hint:'地址对象 · '+[...(obj.entries??[]),...((obj.children??[]).length?[(obj.children??[]).length+' 个子对象']:[])].slice(0,3).join('、'),
         visit:()=>go('firewall',network.id,'objects',obj.id)})
       for (const rule of firewall.rules) items.push({key:'rule-'+rule.id,label:rule.name,icon:ShieldCheck,
+        keywords:[...rule.sources,...rule.destinations].filter(text=>!text.startsWith('object:')).join(' '),
         hint:'防火墙 · '+(rule.enabled?rule.action==='allow'?'允许':'拒绝':'停用')+' · '+transport(rule),visit:()=>go('firewall',network.id,undefined,rule.id)})
       for (const v of policy.data.vpn_networks??[]) {
         items.push({key:'vpn-network-'+v.id,label:v.name,hint:'VPN 网络 · '+v.cidr,icon:KeyRound,visit:()=>openVpnNetwork(v.id)})
@@ -78,7 +80,7 @@ export function WorkspaceSearch({network,networks,go,inspect,openVpnNetwork}:{
     }
   }
   return <Combobox<Destination> items={items} value={null} open={open} onOpenChange={setOpen}
-    autoHighlight itemToStringValue={item=>item.key} itemToStringLabel={item=>item.label+' '+item.hint}
+    autoHighlight itemToStringValue={item=>item.key} itemToStringLabel={item=>item.label+' '+item.hint+(item.keywords?' '+item.keywords:'')}
     onValueChange={item=>{if (item) {setOpen(false);item.visit()}}}>
     <Tooltip disabled={open}>
       <TooltipTrigger render={<ComboboxTrigger aria-label="全局搜索" aria-keyshortcuts="Meta+k Control+k"

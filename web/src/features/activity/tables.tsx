@@ -1,3 +1,4 @@
+import {useEffect,useRef} from 'react'
 import {TableAction} from '@/components/table-action'
 import type {Network, NetworkNode, NetworkEvent} from '@/api'
 import type {Revision} from '@/api/history'
@@ -6,12 +7,16 @@ import {Badge, Button, Table, TableHeader, TableHead, TableBody, TableRow, Table
 import {State} from '@/components/status'
 import {labels} from './filter'
 
-export function VersionTable({network,revisions,compare}:{
-  network:Network; revisions:Revision[]; compare:(revision:number)=>void
+export function VersionTable({network,revisions,compare,target}:{
+  network:Network; revisions:Revision[]; compare:(revision:number)=>void; target?:number
 }){
+  const row=useRef<HTMLTableRowElement>(null)
+  const visible=revisions.some(v=>v.revision===target)
+  useEffect(()=>{if(visible)row.current?.scrollIntoView({block:'center'})},[target,visible])
   return <div className="table-wrap"><Table aria-label="配置版本">
     <TableHeader><TableRow><TableHead>版本</TableHead><TableHead>提交时间</TableHead><TableHead>变更</TableHead><TableHead>操作</TableHead></TableRow></TableHeader>
-    <TableBody>{revisions.map(v=><TableRow key={v.revision}>
+    <TableBody>{revisions.map(v=><TableRow key={v.revision}
+      data-result={v.revision===target || undefined} ref={v.revision===target?row:undefined}>
       <TableCell data-label="版本" data-kind="title"><strong className="mono">v{v.revision}</strong> {v.revision===network.revision&&<Badge variant="secondary" className="tag">当前</Badge>}</TableCell>
       <TableCell data-label="提交时间" className="sub">{time(v.at)}</TableCell><TableCell data-label="变更" className="ln-wrap">{v.summary}</TableCell>
       <TableCell data-label="操作" data-kind="actions">

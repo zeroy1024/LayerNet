@@ -1,6 +1,7 @@
 import {useState} from 'react'
 import {ArrowUpRight, Pencil} from 'lucide-react'
 import type {Route, Policy} from '@/policy'
+import type {ListProps} from './forwarding-list'
 import {useOverlay} from '@/hooks/use-overlay'
 import {defaultReceives} from '@/lib/route-assignment'
 import {type advertisement, prefixOf, recipients, references} from '@/lib/route-plan'
@@ -56,11 +57,12 @@ export function RoutePreview({scope,route,draft,remove=false}:{
 
 type DetailProps = {
   scope:Scope; route:Route; reported:ReturnType<typeof advertisement>; edit:()=>void; dismiss:()=>void
-  openPath:(from:string,to:string)=>void
+  links:ListProps['links']
 }
 
-export function RouteDetail({scope,route,reported,edit,dismiss,openPath}:DetailProps) {
+export function RouteDetail({scope,route,reported,edit,dismiss,links}:DetailProps) {
   const {policy,network}=scope
+  const {go,openPath,openVpnNetwork,showDetail}=links
   const gateway=network.nodes.find(n=>n.id===route.node_id)
   const receivers=recipients(network.nodes,policy,route)
   const {services,rules,networks,devices}=references(policy,route)
@@ -80,7 +82,8 @@ export function RouteDetail({scope,route,reported,edit,dismiss,openPath}:DetailP
           <dl>
             <div><dt>通告网段</dt><dd className="mono">{prefixOf(route)}</dd></div>
             {route.mapped_cidr && <div><dt>实际网段</dt><dd className="mono">{route.cidr}</dd></div>}
-            <div><dt>网关节点</dt><dd>{gateway?.name??'已移除'}</dd></div>
+            <div><dt>网关节点</dt><dd>{gateway?<Button variant="link" className="resource-link"
+              onClick={()=>showDetail(gateway.id)}>{gateway.name}<ArrowUpRight/></Button>:'已移除'}</dd></div>
             {gateway && <div><dt>网关同步</dt><dd><State node={gateway}/></dd></div>}
           </dl>
           {failure && <p className="notice">{failure}</p>}
@@ -99,21 +102,32 @@ export function RouteDetail({scope,route,reported,edit,dismiss,openPath}:DetailP
               disabled={!gateway} onClick={()=>openPath(n.id,route.node_id)}>查看路径<ArrowUpRight/></Button>
           </div>)}
         </section>
-        <section>
+        {!!(services.length+rules.length+networks.length+devices.length) && <section>
           <div className="help-caption"><h3>关联配置</h3>
             <HelpTip label="关联配置">按通告网段匹配服务目标、防火墙规则中的 IP 或网段，以及 VPN 设备的路由范围。</HelpTip>
           </div>
           <dl>
-            {services.map(s=><div key={s.id}><dt>端口转发</dt><dd>{s.name}{!s.enabled&&'（停用）'}<small className="micro">{s.target_ip}:{s.target_port}</small></dd></div>)}
-            {rules.map(r=><div key={r.id}><dt>防火墙</dt><dd>{r.name} · {r.action==='allow'?'允许':'拒绝'}{!r.enabled&&'（停用）'}</dd></div>)}
-            {networks.map(n=><div key={n.id}><dt>VPN 网络</dt><dd>{n.name}{!n.enabled&&'（停用）'}</dd></div>)}
+            {services.map(s=><div key={s.id}><dt>端口转发</dt><dd>
+              <Button className="resource-link" variant="link" onClick={()=>go('services',network.id,undefined,s.id)}>
+                {s.name}<ArrowUpRight/>
+              </Button>{!s.enabled&&'（停用）'}<small className="micro">{s.target_ip}:{s.target_port}</small></dd></div>)}
+            {rules.map(r=><div key={r.id}><dt>防火墙</dt><dd>
+              <Button className="resource-link" variant="link" onClick={()=>go('firewall',network.id,undefined,r.id)}>
+                {r.name}<ArrowUpRight/>
+              </Button> · {r.action==='allow'?'允许':'拒绝'}{!r.enabled&&'（停用）'}</dd></div>)}
+            {networks.map(n=><div key={n.id}><dt>VPN 网络</dt><dd>
+              <Button className="resource-link" variant="link" onClick={()=>openVpnNetwork(n.id)}>
+                {n.name}<ArrowUpRight/>
+              </Button>{!n.enabled&&'（停用）'}</dd></div>)}
           </dl>
           {devices.length>0 && <section>
             <h3>VPN 设备 · {devices.length} 台</h3>
-            <dl>{devices.map(d=><div key={d.id}><dt>{d.source}</dt><dd>{d.name}{!d.active&&'（停用）'}</dd></div>)}</dl>
+            <dl>{devices.map(d=><div key={d.id}><dt>{d.source}</dt><dd>
+              <Button className="resource-link" variant="link" onClick={()=>openVpnNetwork(d.networkId,d.id)}>
+                {d.name}<ArrowUpRight/>
+              </Button>{!d.active&&'（停用）'}</dd></div>)}</dl>
           </section>}
-          {!services.length && !rules.length && !networks.length && !devices.length && <p className="hint mt-3">暂无关联配置</p>}
-        </section>
+        </section>}
       </ScrollPanel>
       <SheetFooter><Button variant="secondary" onClick={close}>关闭详情</Button>
         <Button disabled={!!scope.unavailable} onClick={()=>{setAfter(()=>edit);close()}}><Pencil/>编辑路由</Button>

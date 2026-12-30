@@ -1,4 +1,6 @@
 import {useState} from 'react'
+import {useQuery} from '@tanstack/react-query'
+import {eventsOptions} from '@/queries/networks'
 import {ArrowUpRight,Pencil} from 'lucide-react'
 import {serverNowSec} from '@/api'
 import type {Service} from '@/policy'
@@ -22,6 +24,7 @@ export function ServiceDetail({scope,service,index,links,dismiss,edit}:Pick<List
   const {network,policy}=scope
   const {go,showDetail,openPath,openVpnNetwork}=links
   const {gateway:owner,entrance,bindStatus,conflict}=entryDraft(index,service)
+  const events=useQuery({...eventsOptions(network),enabled:!!owner && !scope.unavailable})
   const {node,route,vpn}=index.serviceTarget(service.target_ip)
   const gateway=route?index.owners.get(route.node_id):vpn?index.owners.get(vpn.portal.node_id):undefined
   const peer=node??gateway
@@ -52,6 +55,10 @@ export function ServiceDetail({scope,service,index,links,dismiss,edit}:Pick<List
               onClick={()=>showDetail(owner.id)}>{owner.name}<ArrowUpRight/></Button>:'节点已移除'}</dd></div>
             {owner && <div><dt>配置回读</dt><dd><State node={owner}/></dd></div>}
           </dl>
+          {owner && events.isSuccess && events.data.events.some(e=>e.node_id===owner.id) &&
+            <Button variant="link" size="sm" onClick={()=>go('activity',network.id,'events',owner.id)}>
+              查看监听节点事件<ArrowUpRight/>
+            </Button>}
           {conflict && <p className="notice">{conflict}</p>}
           {service.bind_ip===wildcard && <p className="notice">监听所有 IPv4 接口，可能包含公网接口。</p>}
           {(!entrance || service.bind_ip===wildcard) && <p className="hint">宿主机直连流量不经过 ET 防火墙。请在宿主机限制入口来源。</p>}
@@ -92,6 +99,8 @@ export function ServiceDetail({scope,service,index,links,dismiss,edit}:Pick<List
             <HelpTip label="虚拟网入口规则">按入口地址、协议和目标端口筛选已启用的候选规则。实际匹配还取决于来源和规则顺序。</HelpTip>
           </div>
           <p className="hint">{owner.ip}:{service.bind_port} · 默认{policy.firewall.default_action==='allow'?'允许':'拒绝'}</p>
+          {service.enabled && <Button variant="link" size="sm" disabled={!!scope.unavailable}
+            onClick={()=>go('firewall',network.id,'check',service.id)}>检查入口规则<ArrowUpRight/></Button>}
           {entrance.map(rule=><div className="setting-line" key={rule.id}>
             <Button variant="link" className="resource-link" onClick={()=>go('firewall',network.id,undefined,rule.id)}>
               {rule.name}<ArrowUpRight/>

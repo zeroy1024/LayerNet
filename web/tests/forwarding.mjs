@@ -1,3 +1,4 @@
+import {virtualEntrance} from '../src/lib/firewall.ts'
 import {forwardingIndex,forwardingRows} from '../src/features/routing/forwarding-index.ts'
 import {entryChange,entryDraft} from '../src/features/routing/entry-draft.ts'
 import {exitUsage} from '../src/features/routing/exit-order.ts'
@@ -10,6 +11,24 @@ const defaults = {
   routes:['10.1.0.0/24'],enable_manual_routes:true,exit_nodes:['10.8.0.2','10.8.0.1'],enable_exit_node:true,socks5_port:1080,
 }
 const policy = {defaults:{advanced:defaults},overrides:{n:{relay:true,advanced:{disable_quic_input:true}}}}
+
+test('端口转发入口只匹配监听节点的虚拟地址，继承和显式 TUN 设置与后端一致',()=>{
+  const ip='10.42.0.1'
+  const service={node_id:'n',protocol:'udp',bind_ip:ip,bind_port:8091}
+  const ingress={destination:ip,protocol:'udp',port:8091}
+  const disabled=setAdvanced(policy,undefined,{no_tun:true})
+  const enabled=setAdvanced(disabled,'n',{no_tun:false})
+  for(const bind_ip of [ip,'0.0.0.0']){
+    const input={...service,bind_ip}
+    assert.deepEqual(virtualEntrance(policy,input,ip),ingress)
+    assert.deepEqual(virtualEntrance(enabled,input,ip),ingress)
+    assert.equal(virtualEntrance(disabled,input,ip),undefined)
+  }
+  assert.equal(virtualEntrance(policy,service),undefined)
+  for(const bind_ip of ['127.0.0.1','10.42.0.2','192.168.1.1']){
+    assert.equal(virtualEntrance(policy,{...service,bind_ip},ip),undefined)
+  }
+})
 
 test('集中页按字段覆盖，显式空列表、关闭和端口 0 都不会恢复继承',()=>{
   const manual = setAdvanced(policy,'n',forwardingPatch('manual',undefined,[],0))

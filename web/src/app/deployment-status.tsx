@@ -107,7 +107,7 @@ function DeploymentDetails({recent,network,unavailable,versions,links,dismiss}:P
       </ScrollPanel>
       <SheetFooter>
         <Button variant="ghost" onClick={close}>关闭详情</Button>
-        {!versions && <Button variant="secondary" onClick={()=>{close();links.go('activity',network.id,'versions')}}>查看配置版本</Button>}
+        {!versions && <Button variant="secondary" onClick={()=>{close();links.go('activity',network.id,'versions','v'+delivery.revision)}}>查看配置版本</Button>}
       </SheetFooter>
     </SheetContent>
   </Sheet>

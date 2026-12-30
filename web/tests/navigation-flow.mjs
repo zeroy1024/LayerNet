@@ -45,6 +45,16 @@ await withBrowser(async browser=>{
     assert.deepEqual(params(),{view:'vpn',network:state.network.id,vpn_network:id(6),focus:id(7)})
     await page.getByRole('tab',{name:'VPN 网络'}).click()
     await expect.poll(params).toEqual({view:'vpn',network:state.network.id})
+    for(const [query,label,target] of [
+      [state.network.nodes[0].ip+':8080','HTTP',id(2)],
+      [state.network.nodes[1].ip,'工作站访问',id(4)],
+    ]) {
+      await page.keyboard.press('Control+k')
+      await page.getByLabel('搜索网络、节点或功能',{exact:true}).fill(query)
+      await page.getByRole('option',{name:new RegExp(label)}).click()
+      await expect(page.locator('main [data-result=true]')).toContainText(label)
+      assert.equal(params().focus,target)
+    }
     await page.goto(origin+'/#/?view=nodes&network='+id(999))
     await page.getByText(/所选网络不存在或已删除/).waitFor()
     await page.getByRole('button',{name:'查看全部网络',exact:true}).click()

@@ -1,6 +1,6 @@
 import {useId, useState, type FormEvent} from 'react'
 import {addressNumber} from '@/lib/network-fields'
-import {transport, type AddressLookup as Lookup} from '@/lib/firewall'
+import {transport, virtualEntrance, type AddressLookup as Lookup} from '@/lib/firewall'
 import {preventRepeat} from '@/hooks/use-review-step'
 import {CircleAlert, ListChecks} from 'lucide-react'
 import {message} from '@/api'
@@ -35,10 +35,24 @@ function HostAddressField({label, example, text, change, lookup}: {
 
 const emptyFlow: TestFlow = {source: '', destination: '', protocol: 'tcp', source_port: 0, port: 443}
 
-export function FlowTester({scope, lookup, objects, create}: {
-  scope: Scope; lookup: Lookup; objects: AddressObject[]; create: (flow: TestFlow, before: string | null, action?: Action) => void
+function serviceEntrance({network,policy,focus}:Scope) {
+  if (!focus) return
+  const service=policy.services.find(s=>s.enabled && s.id===focus)
+  if (!service) return
+  const node=network.nodes.find(n=>n.id===service.node_id)
+  const fields=virtualEntrance(policy,service,node?.ip)
+  if (fields) return {name:service.name,nodeId:service.node_id,fields}
+}
+
+export function FlowTester({scope, lookup, objects, create, manual}: {
+  manual:()=>void; scope: Scope; lookup: Lookup; objects: AddressObject[]; create: (flow: TestFlow, before: string | null, action?: Action) => void
 }) {
-  const [flow, setFlow] = useState<TestFlow>(emptyFlow)
+  const linked=serviceEntrance(scope)
+  const [origin,setOrigin]=useState(linked)
+  const [flow, setFlow] = useState<TestFlow>(()=>({...emptyFlow,...origin?.fields}))
+  const sameEndpoint=(value:Pick<TestFlow,'protocol'|'destination'|'port'>)=>linked &&
+    value.destination===linked.fields.destination && value.port===linked.fields.port && value.protocol===linked.fields.protocol
+  const changed=scope.focus && (!origin || origin.nodeId!==linked?.nodeId || !sameEndpoint(origin.fields))
   const [result, setResult] = useState<Decision>()
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
@@ -52,7 +66,7 @@ export function FlowTester({scope, lookup, objects, create}: {
   }
   async function run(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (invalid || pending || scope.unavailable) return
+    if (invalid || pending || changed || scope.unavailable) return
     setResult(undefined)
     setError('')
     setPending(true)
@@ -64,7 +78,14 @@ export function FlowTester({scope, lookup, objects, create}: {
   return <section className="flow-test">
     <Header title="访问检查" note={'模拟检查 · v' + scope.network.revision + ' · 默认' + describe(scope.policy.firewall.default_action)}
       helpId="flow-help" help={'按已发布规则的顺序推演新连接，不向目标发包。' + (flow.protocol === 'icmp' ? '' : '源端口填写发起连接时使用的端口。')}/>
-    <form autoComplete="off" onSubmit={run} onKeyDown={preventRepeat} aria-busy={pending}
+    {scope.focus && <div className="related-scope">
+      <span role="status">{!linked?'所选服务已移除、停用或没有虚拟网入口。':changed?'服务入口已变更，请重新载入。':
+        sameEndpoint(flow)?'虚拟网入口 · '+linked.name:'已修改检查目标，当前值与服务入口不同。'}</span>
+      {linked && (changed || !sameEndpoint(flow)) &&
+        <Button variant="link" disabled={pending} onClick={()=>{setOrigin(linked);update(linked.fields)}}>载入服务入口</Button>}
+      <Button variant="link" disabled={pending} onClick={manual}>手动检查</Button>
+    </div>}
+    {!changed && <form autoComplete="off" onSubmit={run} onKeyDown={preventRepeat} aria-busy={pending}
       aria-describedby={error && !scope.unavailable ? 'flow-error' : undefined}>
       <div className="flow-fields">
         <FieldSet className="note-stack" disabled={pending || !!scope.unavailable} aria-describedby="flow-help">
@@ -90,7 +111,7 @@ export function FlowTester({scope, lookup, objects, create}: {
         </FieldSet>
         <div className="split-line">
           <Button type="submit" disabled={invalid || pending || !!scope.unavailable}><ListChecks/>{pending ? '正在检查…' : '检查匹配'}</Button>
-          <Button variant="ghost" type="button" disabled={pending} onClick={() => update(emptyFlow)}>重置</Button>
+          <Button variant="ghost" type="button" disabled={pending} onClick={() => update({...emptyFlow,...origin?.fields})}>重置</Button>
         </div>
         {scope.unavailable ? (scope.retryPolicy ? <Alert variant="destructive"><CircleAlert/><AlertDescription>{scope.unavailable}
           <Button variant="link" disabled={pending} onClick={scope.retryPolicy}>重试</Button>
@@ -124,6 +145,6 @@ export function FlowTester({scope, lookup, objects, create}: {
           <Button variant="link" type="button" onClick={() => create(flow, result.rule_id)}>从检查结果添加规则</Button>
         </div>}
       </div>
-    </form>
+    </form>}
   </section>
 }

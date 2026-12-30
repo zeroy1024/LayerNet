@@ -1,6 +1,7 @@
 import type { Network } from '../api'
 import type { AddressObject, Policy, Protocol, Rule, Service } from '../policy'
 import { addressNumber, routeCidrError } from './network-fields.ts'
+import { effectiveSettings } from './engine/inheritance.ts'
 import { activeBinding, vpnBindings } from './vpn.ts'
 
 export const OBJECT_PREFIX = 'object:'
@@ -386,6 +387,14 @@ function matchesDestination(
     const [start, end = start] = part.split('-').map(Number)
     return start <= port && port <= end
   })
+}
+
+// Mirror the control plane's flow decision. A wildcard socket has an ET
+// ingress only on the listener's own virtual IP and only with a TUN.
+export function virtualEntrance(policy:Policy,service:Service,virtualIp?:string) {
+  if (!virtualIp || !service.bind_port || ![virtualIp,'0.0.0.0'].includes(service.bind_ip.trim()) ||
+      effectiveSettings(policy,service.node_id).advanced?.no_tun) return
+  return {destination:virtualIp,protocol:service.protocol,port:service.bind_port}
 }
 
 export function entranceRules(rules: Rule[], service: Service, virtualIp: string, objects?: AddressSource) {

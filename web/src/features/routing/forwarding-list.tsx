@@ -29,7 +29,7 @@ export type ListProps = {
 export function ForwardingList({scope,kind,links,settings}:ListProps & {settings?:ReactNode}) {
   const [selected,setSelected]=useState<string>()
   const detail=scope.policy[kind].find(r=>r.id===selected)
-  const {openPath,openVpnNetwork}=links
+  const {openVpnNetwork}=links
   const {network, policy, enroll} = scope
   const [entry,edit]=useState<Entry>()
   const [action,setAction]=useState<EntryChange>()
@@ -149,7 +149,7 @@ export function ForwardingList({scope,kind,links,settings}:ListProps & {settings
     {detail && 'target_ip' in detail && <ServiceDetail scope={scope} service={detail} index={index} links={links}
       dismiss={()=>setSelected(undefined)} edit={()=>{setSelected(undefined);edit(detail)}}/>}
     {detail && 'cidr' in detail && <RouteDetail scope={scope} route={detail} reported={advertisement(reports,owners.get(detail.node_id),detail)} dismiss={()=>setSelected(undefined)}
-      edit={()=>{setSelected(undefined);edit(detail)}} openPath={openPath}/>}
+      edit={()=>{setSelected(undefined);edit(detail)}} links={links}/>}
     {action && <Publish scope={scope} {...action} onClose={()=>setAction(undefined)}
       reviewDetails={action.route && <RoutePreview scope={scope} route={action.route} draft={action.draft} remove={action.danger}/>}/>}
     {entry && <EntryEditor key={entry.id} scope={scope} index={index} initial={entry} onClose={()=>edit(undefined)}/>}

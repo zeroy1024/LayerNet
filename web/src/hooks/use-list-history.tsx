@@ -95,7 +95,7 @@ export function ListHistory({search,network,children}:{
   const previous=useRef<string>(undefined)
   useLayoutEffect(()=>{
     const keep=(search.view==='nodes' && previous.current===page) ||
-      (!!search.focus && search.view!=='connections')
+      (!!search.focus && search.view!=='connections' && search.view!=='activity')
     previous.current=page
     history.delete(id)
     history.set(id,entry)

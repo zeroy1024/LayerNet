@@ -81,8 +81,10 @@ await withBrowser(async browser=>{
     console.log('✓ '+width+'px 回读只计入发布目标，待接管、离线、已替代及失败状态可定位，网络与会话隔离')
   },{width,height:width===320?640:900,theme:width===320?'dark':'light'})
 
-  await scenario(async({network,policy,page,go,button,dialog,handlers,path,writes,expect,status})=>{
+  await scenario(async({network,policy,page,go,button,dialog,handlers,path,writes,expect,status,responses})=>{
     const node=network.nodes[0]
+    const versions=responses[path+'/history'].versions
+    versions.unshift({...versions[0],revision:11,summary:'修改 MTU'})
     const changes={affected:[node.id],impacts:{[node.id]:'patch'},warnings:[]}
     handlers.set('POST '+path+'/preview',reply=>reply(changes))
     handlers.set('PATCH '+path,reply=>{
@@ -110,6 +112,8 @@ await withBrowser(async browser=>{
     await button('查看进度').click()
     await button('查看配置版本',dialog).click()
     await dialog.waitFor({state:'hidden'})
+    await expect(page.locator('main [data-result=true]')).toContainText('修改 MTU')
+    await expect(page.locator('.related-scope')).toContainText('已标出 v11')
     await page.getByRole('row').filter({hasText:'v9'}).getByRole('button',{name:'比较与恢复'}).click()
     await button('确认恢复',dialog).click()
     await dialog.waitFor({state:'hidden'})

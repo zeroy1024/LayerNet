@@ -315,7 +315,10 @@ async function exercise(width) {
     await expect(dialog).toContainText('未见通告')
     const help=dialog.getByLabel('预计接收说明',{exact:true})
     const tip=page.locator('[data-slot=tooltip-content]').filter({hasText:'接收端实时路由表'})
-    await expect(dialog.getByLabel('关联配置说明',{exact:true})).toBeVisible()
+    // This fixture contains no service, rule or VPN references. The
+    // corresponding help and actions are exercised in service-detail.mjs.
+    await expect(dialog.getByLabel('关联配置说明',{exact:true})).toHaveCount(0)
+    await expect(dialog.getByRole('heading',{name:'关联配置'})).toHaveCount(0)
     await expect(dialog).not.toContainText('接收端实时路由表')
     await expect(tip).toBeHidden()
     if (mobile) {

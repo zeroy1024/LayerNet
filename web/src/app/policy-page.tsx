@@ -81,6 +81,10 @@ export function PolicyPage({network, gateway, view, configure, onSuccess, enroll
   const member = focus && network.nodes.find(n=>n.id===focus)
   const related = member && !((view==='routes'||view==='services'||view==='firewall')&&section) && view!=='network' && view!=='vpn' ? nodeInfo(network.nodes,data).get(member.id) : undefined
   const matches = related && (view==='firewall' ? related.firewallIds : view==='routes' ? related.routeIds : related.serviceIds)
+  const resources=view==='firewall' && section==='objects'?data.firewall.objects??[]:
+    section?undefined:view==='firewall'?data.firewall.rules:
+    view==='routes'||view==='services'?data[view]:undefined
+  const missing=focus && !matches && resources && !resources.some(item=>item.id===focus)
   const scope: Scope = {
     network, focus, matches, policy:data, stats:watchRoutes && (unavailable||telemetry.isError)?undefined:telemetry.data, statsPending:showStats && telemetry.isPending, onSuccess, enroll,
     unavailable, retryPolicy:overviewError ? retryOverview : policy.error && !policy.isFetching ? retryPolicy : undefined,
@@ -88,6 +92,10 @@ export function PolicyPage({network, gateway, view, configure, onSuccess, enroll
   return <>
     {feedback}
     <div inert={!!unavailable} aria-busy={policy.isFetching}>
+      {missing && !unavailable && <div className="related-scope">
+        <span role="status">所选对象不存在或已移除。</span>
+        <Button variant="link" onClick={()=>links.go(view,network.id,section||undefined)}>查看全部</Button>
+      </div>}
       {member && matches && <div className="related-scope">
         <span>{member.name} · 关联 {matches.length} 条{view==='firewall'?'规则，已在完整匹配顺序中标出':''}</span>
         <Button variant="link" onClick={()=>links.go(view)}>{view==='firewall'?'取消标记':'查看全部'}</Button>

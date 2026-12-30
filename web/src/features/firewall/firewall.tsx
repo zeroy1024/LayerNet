@@ -80,7 +80,7 @@ export function Firewall({scope, section, openSection}: {scope: Scope; section: 
   }
 
   return <>
-    {section === 'check' ? <FlowTester scope={scope} lookup={lookup} objects={objects} create={newRule}/> : <>
+    {section === 'check' ? <FlowTester manual={()=>openSection('check')} scope={scope} lookup={lookup} objects={objects} create={newRule}/> : <>
       <Header title="访问规则" count={activeRules.length}
         note={'已启用 ' + rules.filter(r=>r.enabled).length + (order.published?' · 调整后 '+activeRules.filter(r=>r.enabled).length:'')}
         help="新连接按顺序匹配，首条命中即生效。未命中时使用默认策略。启停与排序先暂存，预览并发布后生效。">

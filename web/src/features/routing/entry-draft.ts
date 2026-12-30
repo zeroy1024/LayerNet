@@ -3,7 +3,7 @@ import type {Change} from '@/components/publish'
 import type {Network} from '../../api/networks.ts'
 import type {Policy,Route} from '../../api/policy.ts'
 import {addressNumber as ipv4,privateOrSharedAddress,routeCidrError,routeMappingError} from '../../lib/network-fields.ts'
-import {entranceRules} from '../../lib/firewall.ts'
+import {entranceRules,virtualEntrance} from '../../lib/firewall.ts'
 import {lookup,upsert} from '../../lib/policy/resources.ts'
 import {routeAssignment,type Assignment} from '../../lib/route-assignment.ts'
 import {updateRoute} from '../../lib/route-plan.ts'
@@ -50,7 +50,7 @@ export function facts(network:Network,item:Entry, before?:Entry):ReviewFact[] {
 }
 
 export function entryDraft(index:ForwardingIndex,entry:Entry,assignment?:Assignment){
-  const {network,policy,allowsVirtual,serviceConflict,virtualRange}=index
+  const {network,policy,serviceConflict,virtualRange}=index
   const original='cidr' in entry ? policy.routes.find(r=>r.id===entry.id) : policy.services.find(s=>s.id===entry.id)
   const allocation='cidr' in entry ?
     routeAssignment(updateRoute(policy,{...entry,name:entry.name.trim()}),entry,network.nodes,assignment) : undefined
@@ -76,8 +76,7 @@ export function entryDraft(index:ForwardingIndex,entry:Entry,assignment?:Assignm
   const conflict = service && !bindError && serviceConflict(service)
   const bindValue = service?.bind_ip.trim() ?? ''
   const bindStatus = bindValue && bindScope(bindValue,virtualIp)
-  const entrance = service && virtualIp && !bindError && !conflict && service.bind_port &&
-    allowsVirtual(service.node_id) && (bindValue===wildcard || bindValue===virtualIp)
+  const entrance = service && virtualIp && !bindError && !conflict && virtualEntrance(policy,service,virtualIp)
     ? entranceRules(policy.firewall.rules,service,virtualIp,policy.firewall.objects) : null
   const bindNotice = !service || bindError || conflict || !bindValue ? '' :
     bindValue===wildcard ? '将监听所有 IPv4 接口，可能包含公网接口。请在宿主机防火墙中限制访问来源。' :

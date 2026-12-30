@@ -15,6 +15,40 @@ await withBrowser(async browser=>{
     } finally {await ui.cleanup()}
   }
 
+  await scenario('入口变更后阻止检查旧目标，重新载入保留来源，停用后不再发起检查',async({
+    policy,network,a,b,page,button,go,handlers,path,emit,expect,
+  })=>{
+    const [service]=policy.services
+    const key=path+'/check'
+    handlers.set('POST '+key,reply=>reply({revision:network.revision,action:'allow',rule_id:null,reason:'测试允许'}))
+    await go('firewall&section=check&focus='+service.id)
+    const field=name=>page.getByLabel(name,{exact:true})
+    await expect(field('目标 IP')).toHaveValue(a.ip)
+    await field('源 IP').fill(b.ip)
+    await field('源端口').fill('50000')
+    const old={source:b.ip,source_port:50000,destination:a.ip,port:service.bind_port,protocol:'tcp'}
+    await button('检查匹配').click()
+    await expect(page.getByText('测试允许')).toBeVisible()
+    Object.assign(service,{protocol:'udp',bind_port:8011})
+    network.revision++
+    await emit('node')
+    await expect(page.locator('.related-scope')).toContainText('入口已变更')
+    await expect(page.getByText('测试允许')).toHaveCount(0)
+    await expect(button('检查匹配')).toHaveCount(0)
+    await button('载入服务入口').click()
+    await expect(field('目标端口')).toHaveValue('8011')
+    await expect(field('源 IP')).toHaveValue(b.ip)
+    await expect(field('源端口')).toHaveValue('50000')
+    await button('检查匹配').click()
+    await expect(page.getByText('测试允许')).toBeVisible()
+    service.enabled=false
+    network.revision++
+    await emit('node')
+    await expect(page.locator('.related-scope')).toContainText('停用')
+    await expect(button('检查匹配')).toHaveCount(0)
+    return [old,{...old,port:8011,protocol:'udp'}].map(data=>({key,method:'POST',data}))
+  })
+
   await scenario('规则开关与撤销不发布，已上报的命中计数可回读',async({page,go,telemetry,button,expect})=>{
     telemetry.summary.firewall[id(4)]={packets:73,reporting:1}
     await go('firewall')

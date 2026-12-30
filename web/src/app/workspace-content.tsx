@@ -81,10 +81,11 @@ export function WorkspaceContent({search,location,links,data,isFetching,isPendin
             initialNode={search.focus} initialPeer={search.peer} section={section} openPath={openPath}
             selectNode={replaceTopologyFocus}/>}
           {network && view==='activity' && (section==='incidents' ? <SystemEvents key={network.id}/> :
-            <Activity key={network.id+(section==='versions'?'versions':'events')} network={network}
+            <Activity key={network.id+(section==='versions'?'versions':'events')+(search.focus??'')} network={network}
+              focus={search.focus} clearFocus={()=>go('activity',network.id,search.section)}
               section={section} refresh={refresh} showDetail={showDetail} openPath={openPath} stale={!!overviewError}
               eventFilter={search.section==='alerts'?'alerts':search.section==='audit'?'audit':'events'}
-              onEventFilter={next=>go('activity',network.id,next)}/>)}
+              onEventFilter={next=>go('activity',network.id,next,search.focus)}/>)}
           {view==='import' && <ImportPage key={view} importSession={importSession}/>}
           {view==='system' && <SystemPage key={view} section={section} gateway={gateway}
             viewEvents={network?()=>go('activity',network.id,'incidents'):undefined}/>}

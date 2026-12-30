@@ -58,7 +58,7 @@ export function references(policy:Policy,route:Route) {
     if (allowed?.length ? !allowed.some(touches) : !route.enabled) return []
     const source=client.allowed_ips?.length ? '设备指定' : network.allowed_ips?.length ? 'VPN 网络指定' :
       '默认路由范围'
-    return [{id:client.id,name:client.name,active:activeBinding(binding),source}]
+    return [{id:client.id,networkId:network.id,name:client.name,active:activeBinding(binding),source}]
   })
   const networks=(policy.vpn_networks??[]).filter(n=>n.allowed_ips?.some(touches))
   return {services,rules,devices,networks}

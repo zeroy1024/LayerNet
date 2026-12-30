@@ -78,6 +78,17 @@ export async function serviceBindings(page,dialog) {
   await button('检查匹配').click()
   await main.locator('p').filter({hasText:'虚拟网入口 10.245.67.1:28880 · 拒绝 · 入口限制'}).waitFor()
   console.log('✓ 通过后端检查定位虚拟网入口，发布拒绝规则并复查命中')
+  await page.getByRole('navigation',{name:'控制面'}).getByRole('button',{name:'服务',exact:true}).click()
+  await row.getByRole('button',{name:'Web',exact:true}).click()
+  await dialog.getByRole('button',{name:'检查入口规则'}).click()
+  await expectValue(main.getByLabel('目标 IP'),'10.245.67.1')
+  await expectValue(main.getByLabel('目标端口'),'28880')
+  await expectValue(main.getByLabel('源 IP'),'')
+  await main.getByLabel('源 IP').fill('10.245.67.2')
+  await main.getByLabel('源端口').fill('50000')
+  await button('检查匹配').click()
+  await main.getByText(/命中第 1 条 · 入口限制/).waitFor()
+  console.log('✓ 由已发布服务进入访问检查，入口地址与端口正确，命中同一条规则')
 }
 
 async function checkRuleDrag(page, table, dialog) {

@@ -19,6 +19,8 @@ const Restore=deferred(async()=>(await import('./restore')).Restore,props=>props
 
 type Props={
   network:Network
+  focus?:string
+  clearFocus:()=>void
   section:string
   refresh:(delivery?:Deployment)=>void
   eventFilter:EventFilter
@@ -34,7 +36,7 @@ const eventFilters:{value:EventFilter;label:string}[]=[
   {value:'audit',label:'操作记录'},
 ]
 
-export function Activity({network,refresh,section,eventFilter,onEventFilter,showDetail,openPath,stale}:Props){
+export function Activity({network,refresh,section,focus,clearFocus,eventFilter,onEventFilter,showDetail,openPath,stale}:Props){
   const [rev,setRev]=useState<number>()
   const [notice,setNotice]=useState('')
   const [search,setSearch]=useListState('query','')
@@ -45,15 +47,18 @@ export function Activity({network,refresh,section,eventFilter,onEventFilter,show
   const history=useQuery({...historyOptions(network),enabled:versions})
   const query=versions?history:events
   const needle=search.trim().toLowerCase()
-  const {byId,rows,alertCount}=eventRows(network,events.data?.events??[],tab,needle)
-  const revisions=versionRows(history.data?.versions??[],needle)
+  const records=events.data?.events??[]
+  const {byId,rows,alertCount}=eventRows(network,focus?records.filter(e=>e.node_id===focus):records,tab,needle)
+  const snapshots=history.data?.versions??[]
+  const revisions=versionRows(snapshots,needle)
+  const target=versions && focus?snapshots.find(v=>'v'+v.revision===focus):undefined
   const count=versions?revisions.length:rows.length
   const title=versions?'配置版本':alerts?'异常与恢复记录':tab==='audit'?'操作记录':'事件与日志'
   const help=versions?'保留最近 200 个版本，可比较变更后恢复。':
     alerts?'最近 300 条事件中的掉线、失败、丢包超限与恢复记录，节点状态按当前数据展示':
     tab==='audit'?'最近 300 条事件中的配置变更和管理操作':'最近 300 条网络事件与管理日志，按发生时间倒序排列'
   return <>
-    {!versions && tab!=='audit' && <NetworkAttention network={network} events={events.data?.events}
+    {!focus && !versions && tab!=='audit' && <NetworkAttention network={network} events={events.data?.events}
       showDetail={showDetail} openPath={openPath} stale={stale}/>}
     <Header title={title} count={query.data?count:undefined} note={versions?'当前 v'+network.revision:undefined} help={help}>
       {!versions && <ToggleGroup className="select-group" aria-label="事件类型" value={[tab]} spacing={1}
@@ -69,6 +74,12 @@ export function Activity({network,refresh,section,eventFilter,onEventFilter,show
         {search && <InputGroupAddon align="inline-end"><InputGroupButton size="icon-sm" aria-label="清除搜索" onClick={()=>setSearch('')}><X/></InputGroupButton></InputGroupAddon>}
       </InputGroup>}
     </Header>
+    {focus && query.data && <div className="related-scope">
+      <span role="status">{!versions?'关联节点 · '+(byId.get(focus)?.name??'节点已移除或不存在'):
+        !target?'所选版本已不在最近的配置记录中。':revisions.includes(target)?'已标出 v'+target.revision:
+          '当前筛选未包含 v'+target.revision}</span>
+      <Button variant="link" onClick={clearFocus}>{versions?'取消标记':'查看全部节点'}</Button>
+    </div>}
     {notice&&<p role="status" className="notice-row">{notice}</p>}
     <div id="activity-list" aria-busy={query.isFetching}>
       {query.error&&<Alert variant="destructive"><CircleAlert/><AlertDescription>
@@ -76,7 +87,7 @@ export function Activity({network,refresh,section,eventFilter,onEventFilter,show
         <Button variant="link" disabled={query.isFetching} onClick={()=>void query.refetch()}>重试</Button>
       </AlertDescription></Alert>}
       {query.isPending?<p role="status">正在读取{versions?'版本':'事件'}…</p>:
-      versions&&revisions.length?<VersionTable network={network} revisions={revisions} compare={setRev}/>:!versions&&rows.length?
+      versions&&revisions.length?<VersionTable network={network} revisions={revisions} target={target?.revision} compare={setRev}/>:!versions&&rows.length?
         <EventTable network={network} rows={rows} byId={byId} alerts={alerts} showDetail={showDetail}/>:
         !query.error&&<Empty><EmptyHeader><EmptyMedia variant="icon"><ActivityIcon/></EmptyMedia>
           <EmptyTitle>{needle?'没有匹配的记录':'暂无'+title}</EmptyTitle></EmptyHeader>
