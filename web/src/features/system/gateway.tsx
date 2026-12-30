@@ -1,3 +1,4 @@
+import {useSubmission} from '@/hooks/use-submission'
 import {ReviewFields, ReviewWarnings} from '@/components/review'
 import {useState} from 'react'
 import {useQuery, useQueryClient} from '@tanstack/react-query'
@@ -18,9 +19,8 @@ export function GatewaySettings(){
   const query=useQuery(gatewayOptions)
   const [draft,setDraft]=useState<Settings>()
   const [review,setReview]=useState(false)
-  const [saving,setSaving]=useState(false)
+  const {pending:saving,error,setError,begin,release}=useSubmission<'save'>()
   const [saved,setSaved]=useState(false)
-  const [error,setError]=useState('')
   const data=query.data
   if(!data) return query.error ? <Alert variant="destructive"><CircleAlert/><AlertDescription>
     {message(query.error)} <Button variant="secondary" onClick={()=>void query.refetch()}>重试</Button>
@@ -40,8 +40,7 @@ export function GatewaySettings(){
   }
   async function save(){
     if(saving||!dirty||stale||value.enabled&&!address)return
-    setSaving(true)
-    setError('')
+    if(!begin('save'))return
     try {
       const result=await systemApi.saveGateway({...value,address})
       cache.setQueryData(gatewayOptions.queryKey,result)
@@ -52,7 +51,7 @@ export function GatewaySettings(){
     } catch(e){
       setError(message(e))
       void query.refetch()
-    } finally {setSaving(false)}
+    } finally {release()}
   }
   const needsReview = current.enabled || value.enabled
   const title = !value.enabled?'停用 Gateway':current.enabled?'更新 Gateway':'启用 Gateway'

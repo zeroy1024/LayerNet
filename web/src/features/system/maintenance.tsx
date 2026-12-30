@@ -1,3 +1,4 @@
+import {useSubmission} from '@/hooks/use-submission'
 import {expireSession} from '@/api/client'
 import {maintenanceApi,type BackupPolicy as Policy,type Schedule,type Snapshot} from '@/api/maintenance'
 import {maintenanceOptions,sessionOptions} from '@/queries/system'
@@ -57,20 +58,17 @@ export function Account(){
 
 type Job={source:Snapshot}
 function SnapshotConfirm({job,done,cancel}:{job:Job;done:(id:string)=>void;cancel:()=>void}){
-  const [pending,setPending]=useState(false)
-  const [error,setError]=useState('')
+  const {pending,error,begin,fail}=useSubmission<'copy'>()
   const {rootProps,close}=useOverlay(cancel,pending)
   const {source}=job
   const title='生成恢复副本'
   async function submit(){
-    if(pending || !rootProps.open)return
-    setPending(true)
-    setError('')
+    if(pending || !rootProps.open || !begin('copy'))return
     try{
       const result=await maintenanceApi.restore(source.id)
       done(result.id)
       close()
-    }catch(e){setError(message(e));setPending(false)}
+    }catch(e){fail(e)}
   }
   return <AlertDialog {...rootProps}>
     <AlertDialogContent onKeyDownCapture={preventRepeat}>
@@ -97,8 +95,7 @@ const counts=[7,14,30,60].map(value=>({value,label:`${value} 份`}))
 
 function BackupSettings({schedule,refresh}:{schedule:Schedule;refresh:()=>Promise<unknown>}){
   const [draft,setDraft]=useState<Policy>()
-  const [saving,setSaving]=useState(false)
-  const [error,setError]=useState('')
+  const {pending:saving,error,setError,begin,release}=useSubmission<'save'>()
   const [saved,setSaved]=useState(false)
   const current=schedule.policy
   const value=draft??current
@@ -111,14 +108,13 @@ function BackupSettings({schedule,refresh}:{schedule:Schedule;refresh:()=>Promis
   }
   async function save(){
     if(!dirty||saving||stale)return
-    setSaving(true)
-    setError('')
+    if(!begin('save'))return
     try {
       await maintenanceApi.save(value)
       setDraft(undefined)
       setSaved(true)
     }catch(e){setError(message(e))}
-    finally{await refresh();setSaving(false)}
+    finally{try{await refresh()}finally{release()}}
   }
   return <>
     <SettingsGroup title="自动备份" help="所有网络共用一份计划。间隔从最近一次手动或自动备份算起，首次从初始化策略时算起。到期未运行会在启动后补做一次。"
@@ -159,23 +155,21 @@ async function downloadBackup(file:Snapshot){
 
 export function MaintenancePage(){
   const state=useMaintenance()
-  const [creating,setCreating]=useState(false)
-  const [backupError,setBackupError]=useState('')
+  const {pending:creating,error:backupError,setError:setBackupError,begin,release}=useSubmission<'create'>()
   const [job,setJob]=useState<Job>()
   const [completed,setCompleted]=useState<string>()
   const [downloading,setDownloading]=useState<string>()
   const [downloadError,setDownloadError]=useState('')
   async function createBackup(){
     if (creating || !state.isSuccess || downloading || job) return
-    setCreating(true)
-    setBackupError('')
+    if(!begin('create'))return
     setCompleted(undefined)
     try {
       const result=await maintenanceApi.create()
       setCompleted(result.id)
       await state.refetch()
     } catch(e) {setBackupError(message(e))}
-    finally {setCreating(false)}
+    finally {release()}
   }
   async function download(file:Snapshot){
     setDownloading(file.id)

@@ -1,3 +1,4 @@
+import {useSubmission} from '@/hooks/use-submission'
 import {TableAction} from '@/components/table-action'
 import {useTheme, setTheme, type Theme} from '@/hooks/use-theme'
 import {useState, useEffect, useRef} from 'react'
@@ -88,10 +89,8 @@ function Compare({data,rev,network}:{data:Diff;rev:number;network:Network}){
 }
 
 function Restore({network,rev,onClosed}:{network:Network;rev:number;onClosed:(restored:boolean)=>void}){
-  const [error,setError]=useState('')
-  const [saving,setSaving]=useState(false)
+  const {pending:saving,error,setError,begin,fail}=useSubmission<'restore'>()
   const [base]=useState(network.revision)
-  const submitted=useRef(false)
   const restored=useRef(false)
   const {rootProps,close}=useOverlay(()=>onClosed(restored.current),saving)
   const comparison=useQuery(diffOptions(network,rev,base))
@@ -102,17 +101,13 @@ function Restore({network,rev,onClosed}:{network:Network;rev:number;onClosed:(re
     && !saving && !stale && !error && rev<base && data?.blocked===null && !!data.preview
     && JSON.stringify(data.snapshot)!==JSON.stringify(data.current)
   async function restore(){
-    if(!allowed||!data||submitted.current)return
-    submitted.current=true
-    setSaving(true)
+    if(!allowed||!data||!begin('restore'))return
     try{
       await historyApi.restore(network,rev,data.revision)
       restored.current=true
       close()
     }catch(e){
-      submitted.current=false
-      setError(message(e))
-      setSaving(false)
+      fail(e)
     }
   }
   return <Sheet {...rootProps}>
@@ -383,9 +378,10 @@ function ImportDialog({review,importSession}:{review:CheckedImport;importSession
   const {replace,setReview,chooseFile,reviewButton}=importSession
   const cache=useQueryClient()
   const [result,setResult]=useState<Imported>()
-  const [error,setError]=useState('')
-  const [saving,setSaving]=useState(false)
+  const {pending:saving,error,setError,begin,release}=useSubmission<'import'>()
   const [saved,setSaved]=useState(false)
+  // A failed import may already have created the network. This confirmation
+  // remains single-use even after the submission lock is released.
   const posted=useRef(false)
   const {canConfirm,titleRef}=useReviewStep(true)
   const {rootProps,close}=useOverlay(()=>{
@@ -402,16 +398,15 @@ function ImportDialog({review,importSession}:{review:CheckedImport;importSession
   useCredentialWarning(saving || (!!result?.enrollments.length && !saved))
 
   async function create(){
-    if(!rootProps.open||posted.current||!canConfirm||result||saving||error)return
+    if(!rootProps.open||posted.current||!canConfirm||result||saving||error||!begin('import'))return
     posted.current=true
-    setSaving(true)
     try{
       const imported=await importApi.create(payload)
       setResult(imported)
       inventoryChanged(cache)
     }catch(e){
       setError(message(e))
-    }finally{setSaving(false)}
+    }finally{release()}
   }
 
   // A fast validation can open this dialog under the second pointer press.
