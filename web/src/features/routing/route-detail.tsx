@@ -3,7 +3,7 @@ import {ArrowUpRight, Pencil} from 'lucide-react'
 import {serverNowSec} from '@/api'
 import {useTelemetry} from '@/queries/telemetry'
 import type {Route, Policy} from '@/policy'
-import {useOverlay} from '@/lib/use-overlay'
+import {useOverlay} from '@/hooks/use-overlay'
 import {defaultReceives} from '@/lib/route-assignment'
 import {advertisement, prefixOf, recipients, references} from '@/lib/route-plan'
 import {

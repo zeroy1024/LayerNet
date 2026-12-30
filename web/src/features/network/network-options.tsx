@@ -2,68 +2,13 @@ import {ReviewChanges} from '@/components/review'
 import {EnableSwitch} from '@/components/confirm-action'
 import {useState} from 'react'
 import {Pencil, Plus, ShieldCheck, Trash2} from 'lucide-react'
-import {serverNowMs, type NetworkNode} from '@/api'
-import {dnsKinds, type Dns, type Zone, type DnsRecord, type Grant, type NetworkOptions} from '@/lib/network-options'
-import {Button, HelpLabel, Field, FieldLabel, Input, Label, Select, SelectTrigger, SelectValue, SelectContent, SelectItem, Checkbox,
+import {serverNowMs} from '@/api'
+import {dnsKinds,type Dns,type Zone,type DnsRecord} from '@/api/network-options'
+import {formatGrantDate,withOptions} from '@/lib/network-options'
+import {Button, HelpLabel, Field, FieldLabel, Input, Select, SelectTrigger, SelectValue, SelectContent, SelectItem,
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow} from '@/components/ui'
 import {Header, Publish, type Scope} from '@/components/publish'
 import {SettingsGroup} from '@/components/settings-controls'
-
-export const formatGrantDate = (epoch:number)=>new Date(epoch*1000).toLocaleString('zh-CN',{hour12:false})
-function dateField(epoch:number){
-  const d=new Date(epoch*1000)
-  return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,19)
-}
-
-function withOptions({policy}:Scope,options:NetworkOptions) {
-  return {...policy,network_options:Object.values(options).some(Boolean)?options:undefined}
-}
-
-export function NodeIdentityEditor({scope,node,onClose}:{scope:Scope;node:NetworkNode;onClose:()=>void}) {
-  const {network,policy}=scope
-  const options=policy.network_options??{}
-  const grants=options.credentials??{}
-  const existing=grants[node.id]
-  const initial=existing??{allow_relay:false,reusable:false,expiry_unix:Math.floor(serverNowMs()/1000)+86400}
-  const [limited,setLimited]=useState(!!existing)
-  const [expiry,setExpiry]=useState(dateField(initial.expiry_unix))
-  const [grant,setGrant]=useState<Grant>(initial)
-
-  const parsedExpiry=Math.floor(Date.parse(expiry)/1000)
-  const expiryUnix=Number.isSafeInteger(parsedExpiry)?parsedExpiry:NaN
-  const changed={...grants}
-  if (limited) changed[node.id]={...grant,expiry_unix:expiryUnix}
-  else delete changed[node.id]
-
-  const usesDerp=!!options.derp?.enabled
-  const hasEnabledVpn=limited && policy.vpn.some(v=>v.enabled && v.node_id===node.id)
-  const wouldExhaustAdmins=limited && Object.keys(changed).length>=network.nodes.length
-  const expired=limited && (!Number.isFinite(expiryUnix) || expiryUnix<=serverNowMs()/1000 || expiryUnix>253402300799)
-  const next:NetworkOptions={...options,credentials:Object.keys(changed).length?changed:undefined}
-  let description=node.name+' · '+(limited
-    ? '使用限时凭证，有效期至 '+formatGrantDate(expiryUnix)+(grant.allow_relay?'，允许中继':'，不允许中继')+(grant.reusable?'，可复用':'，单次使用')
-    :'改为正式节点，接收网络密钥。')
-  if(usesDerp) description+=limited?' 该节点将不接收 DERP 地址。':' 该节点将接收已启用的 DERP 地址。'
-  const publishDisabled=!!expired || hasEnabledVpn || wouldExhaustAdmins || JSON.stringify(changed)===JSON.stringify(grants)
-
-  return <Publish scope={scope} title="编辑节点身份" description={description} draft={withOptions(scope,next)}
-    onClose={onClose} danger={!limited} disabled={publishDisabled}>
-    <section className="grid gap-4">
-      <h3>{node.name}</h3>
-      <Label className="split-line">使用限时凭证<Checkbox checked={limited} onCheckedChange={setLimited}/></Label>
-      {hasEnabledVpn&&<p role="alert" className="notice">此节点已启用 WireGuard 接入网关，不能改为凭证节点。请先停用对应网关或改用正式节点。</p>}
-      {wouldExhaustAdmins&&<p role="alert" className="notice">每个网络至少需要保留一个持有网络密钥的正式节点。</p>}
-      {limited?<><Field><FieldLabel><span>到期时间（本地时间）</span>
-        <Input type="datetime-local" step={1} required value={expiry} aria-invalid={!!expired} onChange={e=>setExpiry(e.target.value)}/>
-      </FieldLabel></Field>
-      {expired&&<p role="alert" className="notice">请选择有效且不超过 9999 年的未来到期时间。</p>}
-      <Label className="split-line">允许中继<Checkbox checked={grant.allow_relay} onCheckedChange={allow_relay=>setGrant({...grant,allow_relay})}/></Label>
-      <Label className="split-line">允许重复使用凭证<Checkbox checked={grant.reusable} onCheckedChange={reusable=>setGrant({...grant,reusable})}/></Label>
-      <p className="hint">限时凭证到期后无法新建连接。凭证节点无法使用 Gateway，请确保有可达的手动对端。切换身份不会撤销该节点已取得的网络密钥。</p></>:
-        <p className="hint">正式节点会收到网络密钥，可验证凭证节点。请仅将可信节点设为正式节点。</p>}
-    </section>
-  </Publish>
-}
 
 export function NetworkSecurity({scope,showDetail,openMesh}:{scope:Scope;showDetail:(id:string)=>void;openMesh?:()=>void}) {
   const {network,policy}=scope
@@ -175,7 +120,7 @@ export function NetworkDns({scope,configure}:{scope:Scope;configure?:(id?:string
   } else if (edit?.kind==='domain') {
     next.domain=edit.value.trim()||undefined
     description='应用于启用 Magic DNS 的节点。'
-    draft=withOptions(scope,{...options,dns:next.domain||next.zones?next:undefined})
+    draft=withOptions(scope.policy,{...options,dns:next.domain||next.zones?next:undefined})
     publishDisabled=JSON.stringify(next)===JSON.stringify(dns)
   } else if (zone) {
     const updatedZones=[...zones]
@@ -184,7 +129,7 @@ export function NetworkDns({scope,configure}:{scope:Scope;configure?:(id?:string
     next.zones=updatedZones.length?updatedZones:undefined
     title=zone.remove?'删除 DNS 区域':zone.index===zones.length?'新增 DNS 区域':'编辑 DNS 区域'
     description=zone.remove?'区域内的解析记录将一并移除。':'将按以下记录更新解析配置。'
-    draft=withOptions(scope,{...options,dns:next.domain||next.zones?next:undefined})
+    draft=withOptions(scope.policy,{...options,dns:next.domain||next.zones?next:undefined})
     publishDisabled=JSON.stringify(next)===JSON.stringify(dns)
   }
   function update(change:Partial<Zone>){

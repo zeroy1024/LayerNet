@@ -3,7 +3,7 @@ import {Box, ChevronRight, Plus, X} from 'lucide-react'
 import {
   entryError, objectReferences, parseAddresses, quickFillChoices, resolveObjects, wouldCycle,
 } from '@/lib/firewall'
-import {useOverlay} from '@/lib/use-overlay'
+import {useOverlay} from '@/hooks/use-overlay'
 import type {AddressObject} from '@/policy'
 import {Actions, Header, Publish, upsert, type Change, type Scope} from '@/components/publish'
 import {

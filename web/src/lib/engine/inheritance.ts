@@ -1,4 +1,6 @@
-import type {Advanced,Policy,Settings} from '../policy'
+import type {Advanced} from '../../api/engine.ts'
+import type {Policy,Settings} from '../../api/policy.ts'
+import {advancedOptions} from './fields.ts'
 
 // Only undefined means "inherit". Empty lists, zero and false are explicit.
 export function effectiveSettings(policy:Policy,id:string):Settings {
@@ -42,4 +44,23 @@ export function setAdvanced(policy:Policy,id:string|undefined,patch:Advanced):Po
   if (Object.keys(entry).length) overrides[id]=entry
   else delete overrides[id]
   return {...policy,overrides}
+}
+
+export function restoreInherited(settings:Partial<Settings>) {
+  const advanced={...settings.advanced}
+  for (const {id} of advancedOptions) delete advanced[id]
+  return Object.keys(advanced).length ? {advanced} : {}
+}
+
+// Preserve blank lines while typing. Preview and publish both use the same
+// cleaned arrays, including an explicit [] when the list is cleared.
+export function normalizeSettings(values:Partial<Settings>) {
+  if (!values.advanced) return values
+  const advanced={...values.advanced}
+  for (const option of advancedOptions) {
+    if (option.kind==='lines' && advanced[option.id]) {
+      advanced[option.id]=advanced[option.id]!.map(item=>item.trim()).filter(Boolean)
+    }
+  }
+  return {...values,advanced}
 }

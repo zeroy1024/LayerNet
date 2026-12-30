@@ -1,7 +1,7 @@
 import type {Advanced} from './engine.ts'
 import {read,request} from './client.ts'
 import {pathOf,type Configuration,type Network} from './networks.ts'
-import type {DerpMap} from '../lib/derp.ts'
+import type {DerpMap,NetworkOptions} from './network-options.ts'
 
 export type Settings = {
   latency_first: boolean
@@ -51,7 +51,7 @@ export type Rule = {
   action: Action
 }
 export type Policy = {
-  network_options?: import('../lib/network-options.ts').NetworkOptions
+  network_options?: NetworkOptions
   defaults: Settings
   overrides: Record<string, Partial<Settings>>
   peers: string[]

@@ -1,8 +1,8 @@
 import {TableAction} from '@/components/table-action'
-import {useTheme, setTheme, type Theme} from '@/lib/theme'
+import {useTheme, setTheme, type Theme} from '@/hooks/use-theme'
 import {useState, useEffect, useRef} from 'react'
-import {preventRepeat,useReviewStep} from '@/lib/use-review-step'
-import {useCredentialWarning,useOverlay} from '@/lib/use-overlay'
+import {preventRepeat,useReviewStep} from '@/hooks/use-review-step'
+import {useCredentialWarning,useOverlay} from '@/hooks/use-overlay'
 import {useQuery, useQueryClient} from '@tanstack/react-query'
 import {
   CircleAlert, Activity as ActivityIcon, Check, ChevronRight, Copy, RotateCcw,
@@ -12,13 +12,11 @@ import {clientCommand,message,type Gateway,type Enrollment,type Network} from '@
 import {historyApi,importApi,type Snapshot,type Diff,type Imported} from '@/api/history'
 import {eventsOptions,historyOptions,diffOptions} from '@/queries/networks'
 import {inventoryChanged} from '@/queries/invalidation'
-import type {Advanced,Policy,Preview,Settings} from '@/policy'
-import {advancedErrors,advancedName,advancedText,options} from '@/components/config-options'
-import {addressListError, allowsPorts, entryError, objectIdOf, portsError, protocolsError, resolveObjects, sortProtocols, transport} from '@/lib/firewall'
-import {dnsKinds} from '@/lib/network-options'
+import type {Preview} from '@/policy'
+import {snapshotLines as lines, routeRange, time} from '@/lib/policy/snapshot'
+import {maxImportSize,maxImportFileSize,validName,parseDraft} from '@/features/import/import-schema'
 import {networkHints} from '@/lib/network-fields'
-import {vpnBindings, vpnDeviceLimit, vpnNetworkLimit} from '@/lib/vpn'
-import {derpLimit,normalizeDerpUrl,regionError} from '@/lib/derp'
+import {vpnBindings} from '@/lib/vpn'
 import {
   Alert, Badge, Button, Checkbox, Collapsible, CollapsibleTrigger, CollapsibleContent, Dialog,
   DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, Empty, EmptyHeader,
@@ -37,7 +35,8 @@ import {GatewaySettings} from './gateway'
 import {ControllerStatus,SystemEvents} from './controller'
 import {Account, MaintenancePage} from './maintenance'
 import {State} from '@/components/status'
-import {PeerSettings, ownerName, peerRows, peerPlan, type PeerRow} from '@/features/network/peers'
+import {PeerSettings} from '@/components/configuration/peer-settings'
+import {peerRows,peerPlan,type PeerRow} from '@/lib/policy/peers'
 
 type ImportSession = ReturnType<typeof useImportSession>
 export type EventFilter = 'events'|'alerts'|'audit'
@@ -53,99 +52,7 @@ type Props = {
   refresh:()=>void
   importSession:ImportSession
 }
-const time=(v:number)=>new Date(v*1000).toLocaleString('zh-CN',{hour12:false})
 const labels:Record<string,string>={online:'上线',offline:'断开',loss:'丢包超限',recovered:'链路恢复',change:'变更',applied:'同步',error:'失败',audit:'操作'}
-
-function lines(s:Snapshot){
-  const rows=new Map<string,{label:string;detail:string}>()
-  const add=(key:string,label:string,detail:string)=>rows.set(key,{label,detail})
-  const names=new Map(s.nodes.map(n=>[n.id,n.name]))
-  for (const vpn of s.policy.vpn_networks??[]) names.set(vpn.id,vpn.name+' · '+vpn.cidr)
-  for (const {client,network} of vpnBindings(s.policy)) names.set(client.id,network.name+' · '+client.name)
-  const node=(key:string)=>names.get(key) || (key==='*'?'所有地址':key)
-  const flags=(obj:Partial<Settings>)=>options.filter(({id})=>obj[id]!==undefined)
-    .map(({id,name})=>name+' '+(obj[id]?'开':'关')).join(' · ')
-  const routeNames=new Map(s.policy.routes.map(r=>[r.id,r.name+' · '+(r.mapped_cidr??r.cidr)]))
-  const advanced=(scope:string,label:string,obj:Partial<Settings>)=>{
-    for(const [key,value] of Object.entries(obj.advanced??{})){
-      add('advanced:'+scope+':'+key,label+' · '+advancedName(key),advancedText(key,
-        (key==='route_ids'||key==='excluded_route_ids') && Array.isArray(value)?value.map(id=>routeNames.get(id)??'路由已移除'):value))
-    }
-  }
-  add('name','网络名称',s.name)
-  add('cidr','地址范围',s.cidr)
-  add('default','默认 MTU',s.mtu+' B')
-  add('settings','节点默认配置',flags(s.policy.defaults))
-  advanced('network','网络默认',s.policy.defaults)
-  const intent=s.policy.network_options
-  if(intent?.derp) {
-    add('derp','DERP 中继',intent.derp.enabled?'开启':'关闭')
-    for(const entry of intent.derp.endpoints){
-      add('derp:'+entry.url,'DERP · '+entry.url,[entry.region,entry.enabled?'启用':'停用'].filter(Boolean).join(' · '))
-    }
-  }
-  for(const [id,grant] of Object.entries(intent?.credentials??{})){
-    add('grant:'+id,'节点凭证 · '+node(id),[
-      '到期 '+time(grant.expiry_unix),grant.allow_relay?'允许中继':'禁止中继',grant.reusable?'可复用':'不可复用',
-    ].join(' · '))
-  }
-  const dns=intent?.dns
-  if(dns?.domain)add('dns:domain','DNS 域名',dns.domain)
-  for(const zone of dns?.zones??[]){
-    add('dns:zone:'+zone.origin,'DNS 区域 · '+zone.origin,zone.ttl===undefined?'默认 TTL':'TTL '+zone.ttl+' 秒')
-    const positions=new Map<string,number>()
-    for(const record of zone.records){
-      // One name and record type may have multiple values. Keep changes to
-      // unrelated records out of the diff when a new name is inserted.
-      const key=JSON.stringify([zone.origin,record.name,record.kind])
-      const index=(positions.get(key)??0)+1
-      positions.set(key,index)
-      add('dns:record:'+key+':'+index,'DNS 记录 · '+zone.origin+' · '+record.name+' '+record.kind+(index>1?' #'+index:''),
-        record.value+' · '+(record.ttl===undefined?'继承 TTL':'TTL '+record.ttl+' 秒'))
-    }
-  }
-  const pool=s.policy.ipv4_pool
-  add('pool','节点地址分配',pool?(pool.automatic?'自动 · ':'手动 · 保留 ')+pool.start+' – '+pool.end:'全网段自动分配')
-  add('listener','组网端口',String(s.policy.listen_port??11010))
-  peerRows(s.policy).forEach(({url,owner},i)=>add('peer:'+url,'手动对端（Peers） · '+url,
-    (i+1)+' · '+ownerName(owner,s.nodes)+(owner?'（不向自身下发）':'（全部节点）')))
-  for(const [url,key] of Object.entries(intent?.peer_keys??{}))add('key:'+url,'对端公钥 · '+url,key)
-  for(const n of s.nodes){
-    const overrides=s.policy.overrides[n.id]??{}
-    add(n.id,'节点 · '+n.name,[n.name,n.ip,n.mtu_override===null?'继承 MTU':n.mtu_override+' B',flags(overrides)].filter(Boolean).join(' · '))
-    advanced(n.id,n.name,overrides)
-  }
-  const on=(v:boolean)=>v?'启用':'停用'
-  for(const r of s.policy.routes)add(r.id,'路由 · '+r.name,[r.name,node(r.node_id),routeRange(r),on(r.enabled)].join(' · '))
-  for(const r of s.policy.services)add(r.id,'服务 · '+r.name,[r.name,node(r.node_id),r.protocol,r.bind_ip+':'+r.bind_port+' → '+r.target_ip+':'+r.target_port,on(r.enabled)].join(' · '))
-  add('fallback','防火墙默认策略',s.policy.firewall.default_action==='allow'?'允许':'拒绝')
-  const objectNames = new Map((s.policy.firewall.objects ?? []).map(o=>[o.id, o.name]))
-  const formatEndpoint = (v:string) => {
-    const id = objectIdOf(v)
-    return id ? '对象「'+(objectNames.get(id) ?? id)+'」' : v==='*' ? '任意' : v
-  }
-  for (const obj of s.policy.firewall.objects ?? []) {
-    const parts = [...(obj.entries ?? []), ...(obj.children ?? []).map(id=>'对象「'+(objectNames.get(id) ?? id)+'」')]
-    add(obj.id,'地址对象 · '+obj.name, [obj.name, parts.join('、')].filter(Boolean).join(' · '))
-  }
-  s.policy.firewall.rules.forEach((r,i)=>add(r.id,'防火墙 · '+r.name, [i+1,r.name,r.sources.map(formatEndpoint).join('、')+' → '+r.destinations.map(formatEndpoint).join('、'),transport(r),r.action==='allow'?'允许':'拒绝',on(r.enabled)].join(' · ')))
-  for(const v of s.policy.vpn){
-    add(v.id,'VPN · '+v.name,[v.name,node(v.node_id),'UDP '+v.listen_port,v.endpoint??'入口地址未指定',on(v.enabled)].join(' · '))
-  }
-  const portals=new Map(s.policy.vpn.map(p=>[p.id,p.name+'（'+node(p.node_id)+'）']))
-  const portal=(id:string)=>portals.get(id)??id
-  for(const v of s.policy.vpn_networks??[]){
-    add(v.id,'VPN 网络 · '+v.name,[v.name,v.cidr,v.portal_ids.map(portal).join('、')||'未关联入口',
-      v.allowed_ips?.join(', ')||'自动路由',on(v.enabled)].join(' · '))
-    for(const c of v.clients)add(c.id,'VPN 设备 · '+c.name,[c.name,v.name,c.ip,portal(c.portal_id),
-      c.allowed_ips?.join(', ')||'继承网络路由',on(c.enabled)].join(' · '))
-  }
-  return rows
-}
-
-function routeRange(route:Policy['routes'][number]){
-  return route.mapped_cidr ? route.cidr+' → '+route.mapped_cidr : route.cidr
-}
 
 function SnapshotRows({rows}:{rows:ReturnType<typeof lines>}) {
   return <dl className="ln-snapshot wrap-anywhere">
@@ -331,147 +238,6 @@ function Activity({network,refresh,section,eventFilter='events',onEventFilter,sh
       if(restored){setNotice('已恢复 v'+rev+' 的设置，正在同步新版本。');refresh()}
     }}/>}
   </>
-}
-
-const maxImportSize=1024*1024
-const maxImportFileSize=2*1024*1024
-const validName=(name:string)=>name===name.trim() && name.length>0 && [...name].length<=48 && !/\p{Cc}/u.test(name)
-
-// Only convert a strict draft. Credential policy is allowed, but never private
-// keys, issued credentials or ET configuration. Cross-resource checks run in preview.
-async function parseDraft(raw:unknown):Promise<Snapshot>{
-  const {z}=await import('zod')
-  const opt=<T extends import('zod').ZodType>(schema:T)=>schema.nullable().optional().transform(v=>v===null?undefined:v)
-  const id=z.guid().refine(value=>value===value.toLowerCase() && value!=='00000000-0000-0000-0000-000000000000')
-  const name=z.string().refine(validName)
-  const mtu=z.int().min(576).max(9000)
-  const port=z.int().min(1).max(65535)
-  const enabled=z.boolean()
-  const prefix=z.union([z.literal(''),z.cidrv6()])
-  const listeners=z.array(z.string().min(1).max(260)).max(128)
-  const advanced=z.strictObject({
-    disable_ipv6:opt(enabled),enable_exit_node:opt(enabled),no_tun:opt(enabled),
-    use_smoltcp:opt(enabled),disable_p2p:opt(enabled),relay_all_peer_rpc:opt(enabled),multi_thread:opt(enabled),
-    bind_device:opt(enabled),enable_kcp_proxy:opt(enabled),disable_kcp_input:opt(enabled),proxy_forward_by_system:opt(enabled),
-    enable_private_mode:opt(enabled),enable_quic_proxy:opt(enabled),disable_quic_input:opt(enabled),disable_sym_hole_punching:opt(enabled),
-    p2p_only:opt(enabled),lazy_p2p:opt(enabled),need_p2p:opt(enabled),disable_upnp:opt(enabled),enable_udp_broadcast_relay:opt(enabled),
-    prefer_peer_relay:opt(enabled),enable_udp_fec:opt(enabled),enable_udp_fec_kcp:opt(enabled),enable_udp_fec_quic:opt(enabled),
-    ipv6_public_addr_auto:opt(enabled),ipv6_public_addr_provider:opt(enabled),ipv6_public_addr_prefix:opt(prefix),
-    dhcpv6:opt(enabled),dhcp_ipv6_cidr:opt(prefix),dev_name:opt(z.string().max(64)),socket_mark:opt(z.uint32()),
-    listener_urls:opt(listeners),mapped_listeners:opt(listeners),relay_network_whitelist:opt(z.array(z.string().min(1).max(128)).max(128)),
-    data_compress_algo:opt(z.enum(['none','zstd','lzo'])),encryption_algorithm:opt(z.enum(['aes-gcm','aes-256-gcm','chacha20'])),
-    instance_recv_bps_limit:opt(z.string().max(20)),socks5_port:opt(z.int().min(0).max(65535)),
-    enable_manual_routes:opt(enabled),route_ids:opt(z.array(id).max(128)),excluded_route_ids:opt(z.array(id).max(128)),routes:opt(z.array(z.cidrv4()).max(128)),exit_nodes:opt(z.array(z.ipv4()).max(128)),
-  } satisfies Record<keyof Advanced,unknown>)
-    .transform(obj=>Object.fromEntries(Object.entries(obj).filter(([,v])=>v!==undefined)) as Advanced)
-    .refine(value=>!Object.keys(advancedErrors({advanced:value})).length)
-  const flags=z.strictObject({
-    latency_first:z.boolean(),magic_dns:z.boolean(),relay:z.boolean(),udp_punch:z.boolean(),tcp_punch:z.boolean(),
-    advanced:opt(advanced),
-  })
-  const overrideFlags=z.strictObject({
-    latency_first:opt(z.boolean()),magic_dns:opt(z.boolean()),relay:opt(z.boolean()),udp_punch:opt(z.boolean()),tcp_punch:opt(z.boolean()),
-    advanced:opt(advanced),
-  }).transform(obj=>Object.fromEntries(Object.entries(obj).filter(([,v])=>v!==undefined)) as Partial<Settings>)
-  const dnsName=z.string().min(1).max(255).refine(value=>value.trim()===value && !/\p{Cc}/u.test(value))
-  const ttl=opt(z.uint32())
-  const record=z.strictObject({
-    name:dnsName,kind:z.enum(dnsKinds),ttl,
-    value:z.string().min(1).refine(value=>new TextEncoder().encode(value).length<=4096),
-  })
-  const zone=z.strictObject({origin:dnsName,ttl,records:z.array(record).max(1024)})
-  const dns=z.strictObject({domain:opt(dnsName),zones:opt(z.array(zone).max(64))})
-    .refine(value=>!!value.domain || !!value.zones?.length)
-    .refine(value=>(value.zones??[]).reduce((sum,zone)=>sum+zone.records.length,0)<=1024)
-  const grant=z.strictObject({expiry_unix:z.int().min(1).max(253402300799),allow_relay:enabled,reusable:enabled})
-  const peer=z.string().max(260).regex(/^(tcp|udp|quic|wss?):\/\/[^\s/?#@]+\/?$/i)
-  const publicKey=z.base64().regex(/^[A-Za-z0-9+/]{43}=$/)
-  const endpoint=z.strictObject({
-    url:z.string().refine(value=>!!normalizeDerpUrl(value)),region:opt(z.string().refine(value=>!regionError(value))),enabled,
-  })
-  const networkOptions=z.strictObject({
-    derp:opt(z.strictObject({enabled,endpoints:z.array(endpoint).max(derpLimit)})),
-    dns:opt(dns),
-    peer_keys:opt(z.record(peer,publicKey)),credentials:opt(z.record(id,grant)),
-  })
-  const gateway={id,name,node_id:id,enabled}
-  const action=z.enum(['allow','deny'])
-  const proto=z.enum(['any','tcp','udp','icmp'])
-  const entry=z.string().min(1).refine(value=>!entryError(value))
-  const addressObject=z.strictObject({
-    id,name,
-    entries:opt(z.array(entry).max(128)),
-    children:opt(z.array(id).max(64)),
-  })
-  const rawAddresses=z.array(z.string().min(1)).max(128)
-  const ports=z.string().max(512).refine(value=>!portsError(value))
-  const allowed_ips=opt(z.array(z.cidrv4()).max(128))
-  const device=z.strictObject({id,name,ip:z.ipv4(),allowed_ips,enabled,portal_id:id})
-  const input=z.strictObject({
-    name,cidr:z.cidrv4(),mtu,
-    nodes:z.array(z.strictObject({
-      id,name:z.string().max(32).regex(/^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$/),
-      ip:z.ipv4(),mtu_override:mtu.nullable().optional().transform(v=>v??null),
-    })).max(512),
-    policy:z.strictObject({
-      defaults:flags,overrides:z.record(id,overrideFlags),
-      network_options:opt(networkOptions),
-      peers:z.array(z.string().max(260)).max(32),peer_owners:opt(z.record(z.string().max(260),id)),
-      listen_port:opt(port),ipv4_pool:opt(z.strictObject({automatic:z.boolean(),start:z.ipv4(),end:z.ipv4()})),
-      routes:z.array(z.strictObject({...gateway,cidr:z.cidrv4(),mapped_cidr:opt(z.cidrv4())})).max(512),
-      services:z.array(z.strictObject({
-        ...gateway,protocol:z.enum(['udp','tcp']),bind_ip:z.ipv4(),bind_port:port,target_ip:z.ipv4(),target_port:port,
-      })).max(512),
-      firewall:z.strictObject({
-        default_action:action,
-        objects:opt(z.array(addressObject).max(256)),
-        rules:z.array(z.strictObject({
-          id,name,enabled,sources:rawAddresses,destinations:rawAddresses,
-          protocols:z.array(proto).min(1).max(4).refine(values=>!protocolsError(values)).transform(sortProtocols),
-          source_ports:ports.optional(),ports,action,
-        }).refine(r=>allowsPorts(r.protocols)||(!r.ports&&!r.source_ports))).max(512),
-      }).refine(fw=>{
-        const objs = fw.objects ?? []
-        if (resolveObjects(objs).error) return false
-        return fw.rules.every(r=>!addressListError(r.sources, objs) && !addressListError(r.destinations, objs))
-      }),
-      vpn:z.array(z.strictObject({
-        ...gateway,listen_port:port,endpoint:opt(z.string().max(260)),
-      })).max(128),
-      vpn_networks:opt(z.array(z.strictObject({
-        id,name,cidr:z.cidrv4(),enabled,portal_ids:z.array(id).max(128),allowed_ips,
-        clients:z.array(device).max(vpnDeviceLimit),
-      })).max(vpnNetworkLimit)),
-    }),
-  })
-  const result=input.safeParse(raw)
-  if(!result.success)throw Error('草稿格式或字段无效。请使用离线转换工具生成 JSON，不要选择 ET 原始配置。')
-  const draft:Snapshot=result.data
-  const nodes=draft.nodes
-  const prefixes=new Map(draft.policy.routes.map(route=>[route.id,route]))
-  for (const [owner, settings] of [['',draft.policy.defaults] as const,...Object.entries(draft.policy.overrides)]) {
-    const {route_ids:ids=[],excluded_route_ids:excluded=[],routes=[]}=settings.advanced??{}
-    if (ids.length+routes.length>128 || new Set(ids).size!==ids.length || new Set(excluded).size!==excluded.length)
-      throw Error('路由接收最多 128 项，不能重复选择。')
-    if ([...ids,...excluded].some(id=>!prefixes.has(id) || prefixes.get(id)?.node_id===owner))
-      throw Error('路由接收中存在未知路由或节点自身发布的路由。')
-  }
-  const intent=draft.policy.network_options
-  if(intent?.derp){
-    const {enabled,endpoints}=intent.derp
-    if(enabled && !endpoints.some(e=>e.enabled)) throw Error('开启 DERP 至少需要一个启用的中继地址。')
-    if(new Set(endpoints.map(e=>normalizeDerpUrl(e.url))).size!==endpoints.length) throw Error('DERP 中继地址重复。')
-  }
-  const grants=Object.keys(intent?.credentials??{})
-  const keys=Object.keys(intent?.peer_keys??{})
-  if(keys.some(url=>!draft.policy.peers.includes(url)))
-    throw Error('对端公钥必须对应草稿中已有的对端地址。')
-  if(grants.length && (grants.length>=nodes.length || grants.some(id=>!nodes.some(n=>n.id===id))))
-    throw Error('凭证需绑定已有节点，并至少保留一个使用网络身份的正式节点。')
-  if(new Set(nodes.map(n=>n.id)).size!==nodes.length || new Set(nodes.map(n=>n.ip)).size!==nodes.length ||
-    new Set(nodes.map(n=>n.name.toLowerCase())).size!==nodes.length)
-    throw Error('节点 ID、节点名或虚拟 IP 重复，请核对草稿。')
-  return draft
 }
 
 type CheckedImport={payload:Snapshot;preview:Preview}

@@ -1,6 +1,6 @@
 import type {NetworkNode} from '../api'
 import type {Advanced,Policy,Route} from '../policy'
-import {effectiveSettings,setAdvanced,withAdvanced} from './advanced.ts'
+import {effectiveSettings,setAdvanced,withAdvanced} from './engine/inheritance.ts'
 import {exitOrder,receives} from './route-selection.ts'
 
 export type Assignment = {mode:'all'|'selected'|'none'; ids:string[]}

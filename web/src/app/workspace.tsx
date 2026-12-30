@@ -1,7 +1,7 @@
 import {expireSession, sessionGeneration} from '@/api/client'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useTheme } from '@/lib/theme'
+import { useTheme } from '@/hooks/use-theme'
 import { Circle, CircleAlert, Ellipsis, Layers, LogOut, Moon, PanelLeftClose, PanelLeftOpen, Sun } from 'lucide-react'
 import { locationFor, navigation, pageKey, standalone, type Page, type View } from '@/lib/navigation'
 import { NetworkSwitcher } from '@/components/network-switcher'

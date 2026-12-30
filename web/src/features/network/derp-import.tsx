@@ -8,7 +8,7 @@ import {
 } from '@/components/ui'
 import {message, type Network} from '@/api'
 import {derpCandidates, derpLimit, matchEndpoint, sourceError, sourceLimit} from '@/lib/derp'
-import type {DerpEndpoint} from '@/lib/network-options'
+import type {DerpEndpoint} from '@/api/network-options'
 
 // Stored by the editor so returning from Publish's preview preserves the exact
 // set of selected addresses and never fetches a different map automatically.

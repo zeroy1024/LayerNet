@@ -8,7 +8,7 @@ import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui'
 import {derpDraft, derpLimit, derpReports, matchEndpoint, normalizeDerpUrl, regionError} from '@/lib/derp'
-import type {DerpEndpoint} from '@/lib/network-options'
+import type {DerpEndpoint} from '@/api/network-options'
 import {Publish, type Scope} from '@/components/publish'
 import {SettingsGroup, SettingsSearch} from '@/components/settings-controls'
 import {State} from '@/components/status'

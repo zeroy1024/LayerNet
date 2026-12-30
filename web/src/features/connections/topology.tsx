@@ -9,7 +9,7 @@ import {
   Tooltip, TooltipContent, TooltipTrigger,
   ScrollPanel,
 } from '@/components/ui'
-import {useOverlay} from '@/lib/use-overlay'
+import {useOverlay} from '@/hooks/use-overlay'
 import {linkReading, lossLimit, type Link} from '@/lib/connectivity'
 import {labelPositions, linkCurve, type LabelBox} from '@/lib/topology-layout'
 import {linkIntensity, linkTraffic, packetInterval, type LinkRates} from '@/lib/link-traffic'

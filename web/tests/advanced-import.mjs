@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import sample from '../src/example.json' with {type:'json'}
-import {advancedOptions} from '../src/components/config-options.ts'
+import {advancedOptions} from '../src/lib/engine/index.ts'
 
 // Only run in the managed UI fixture with /import/preview intercepted. This
 // exercises the file reader, strict schema, peer plan and immutable preview.

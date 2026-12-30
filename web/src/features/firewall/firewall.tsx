@@ -8,7 +8,7 @@ import {
   parseAddresses, portsError, PROTOCOL_LABELS, protocolLabel, protocolsError, resolveObjects,
   ruleProtocols, sortProtocols, transport, uncoveredEntrances,
 } from '@/lib/firewall'
-import {preventRepeat} from '@/lib/use-review-step'
+import {preventRepeat} from '@/hooks/use-review-step'
 import {DndContext, closestCenter, KeyboardSensor, PointerSensor, useDndContext, useSensor, useSensors} from '@dnd-kit/core'
 import {SortableContext, arrayMove, useSortable, sortableKeyboardCoordinates, verticalListSortingStrategy} from '@dnd-kit/sortable'
 import {CSS} from '@dnd-kit/utilities'

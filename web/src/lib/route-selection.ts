@@ -1,6 +1,6 @@
 import type {NetworkNode} from '../api'
 import type {Advanced,Policy,Route} from '../policy'
-import {effectiveSettings, setAdvanced} from './advanced.ts'
+import {effectiveSettings, setAdvanced} from './engine/inheritance.ts'
 import {forwardingPatch, forwardingValues} from './forwarding.ts'
 
 export const receiveLabels = {inherit:'继承网络默认',all:'全部接收',except:'全部接收，排除指定路由',selected:'指定接收',none:'不接收'}

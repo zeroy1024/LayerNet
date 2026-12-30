@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {effectiveSettings, setAdvanced} from '../src/lib/advanced.ts'
+import {effectiveSettings, setAdvanced} from '../src/lib/engine/inheritance.ts'
 import {forwardingPatch, forwardingSource, forwardingValues} from '../src/lib/forwarding.ts'
 
 const defaults = {

@@ -1,6 +1,6 @@
 import {useState} from 'react'
 import {useBlocker} from '@tanstack/react-router'
-import {useOverlay} from '@/lib/use-overlay'
+import {useOverlay} from '@/hooks/use-overlay'
 import {ConfirmAction} from './confirm-action'
 
 export function DiscardPrompt({cancel,discard,description}:{cancel:()=>void;discard:()=>void;description?:string}) {

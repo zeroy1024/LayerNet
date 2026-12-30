@@ -8,10 +8,10 @@ import {gatewayOptions} from '@/queries/system'
 import {inventoryChanged} from '@/queries/invalidation'
 import {Alert, AlertDescription, Button, Field, HelpLabel, Input} from '@/components/ui'
 import {ConfirmAction} from '@/components/confirm-action'
-import {useOverlay} from '@/lib/use-overlay'
+import {useOverlay} from '@/hooks/use-overlay'
 import {Header} from '@/components/publish'
 import {SettingsGroup, SettingsSaveBar, SettingsSwitch} from '@/components/settings-controls'
-import {preventRepeat} from '@/lib/use-review-step'
+import {preventRepeat} from '@/hooks/use-review-step'
 
 export function GatewaySettings(){
   const cache=useQueryClient()

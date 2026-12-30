@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from 'react'
-import {useOverlay} from '@/lib/use-overlay'
+import {useOverlay} from '@/hooks/use-overlay'
 import {Check, CircleAlert, Copy, Download, Eye, EyeOff, KeyRound} from 'lucide-react'
 import {message} from '@/api'
 import {policyApi, type Portal, type VpnClient, type VpnNetwork} from '@/policy'

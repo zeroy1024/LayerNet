@@ -1,10 +1,9 @@
 import type {NetworkNode} from '../api'
 import type {Policy,Telemetry} from '../policy'
-import type {Derp,DerpEndpoint} from './network-options'
+import type {Derp,DerpEndpoint,DerpMap} from '../api/network-options.ts'
 
 export const derpLimit=256
 export const sourceLimit=1024*1024
-export type DerpMap = {endpoints:DerpEndpoint[];skipped:number}
 
 export function sourceError(value:string,file=false) {
   if (new TextEncoder().encode(value).length>sourceLimit) return 'DERP Map 原文不能超过 1 MiB。'

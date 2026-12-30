@@ -16,10 +16,12 @@ import {
   Tooltip, TooltipTrigger, TooltipContent, HelpTip,
   ScrollPanel,
 } from '@/components/ui'
-import { useOverlay } from '@/lib/use-overlay'
+import { useOverlay } from '@/hooks/use-overlay'
 import { Readback } from './node-readback'
 import { State } from '@/components/status'
-import { formatGrantDate, NodeIdentityEditor } from '@/features/network/network-options'
+import {NodeIdentityEditor} from './identity'
+import {formatGrantDate} from '@/lib/network-options'
+import {nodeActions} from '@/lib/engine/admission'
 import type { Scope } from '@/components/publish'
 import type { NodesProps } from './lists'
 
@@ -143,8 +145,7 @@ export function NodeDetail({gateway,network,node,showDetail,open,openResource,ro
   const waiting = node.state==='waiting'
   const showGateway = node.online && !waiting && !node.observing && !!gateway
   const limited = !!policy?.network_options?.credentials?.[node.id]
-  const canRetry = !node.observing && node.online && node.state==='error'
-  const canActivate = node.observing && node.online && (node.state==='applied' || !!node.error?.startsWith('仅观察'))
+  const {canRetry,canActivate}=nodeActions(node)
 
   async function retryNode() {
     if (!node || retrying || !canRetry) return

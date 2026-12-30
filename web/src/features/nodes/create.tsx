@@ -20,8 +20,8 @@ import {
   ScrollPanel, ScrollArea,
 } from '@/components/ui'
 import {useDraftOverlay} from '@/components/draft-guard'
-import { useCredentialWarning, useOverlay } from '@/lib/use-overlay'
-import { preventRepeat } from '@/lib/use-review-step'
+import { useCredentialWarning, useOverlay } from '@/hooks/use-overlay'
+import { preventRepeat } from '@/hooks/use-review-step'
 import { State, OverviewNotice, type OverviewStatus } from '@/components/status'
 
 interface CreationProps {

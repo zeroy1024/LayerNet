@@ -2,7 +2,7 @@ import {useState} from 'react'
 import {ArrowUpRight, ChevronRight, Circle} from 'lucide-react'
 import type {NetworkNode} from '@/api'
 import type {Portal, VpnNetwork} from '@/policy'
-import {useOverlay} from '@/lib/use-overlay'
+import {useOverlay} from '@/hooks/use-overlay'
 import {TableAction} from '@/components/table-action'
 import {
   Button, HelpTip, ScrollPanel, Sheet, SheetContent, SheetDescription, SheetFooter,

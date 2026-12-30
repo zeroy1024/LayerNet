@@ -14,7 +14,7 @@ import {
 import {AffectedNodes, ReviewFields, ReviewWarnings, type ReviewFact} from './review'
 import {ConfirmAction} from './confirm-action'
 import {useDraftOverlay} from './draft-guard'
-import {preventRepeat, useReviewStep} from '@/lib/use-review-step'
+import {preventRepeat, useReviewStep} from '@/hooks/use-review-step'
 
 export interface Scope {
   focus?:string

@@ -10,9 +10,10 @@ import { useQuery } from '@tanstack/react-query'
 import { ArrowUpRight, CircleAlert, Pencil } from 'lucide-react'
 import {
   advancedChanges, advancedErrors, advancedOptions, flagText, meshOptions, normalizeSettings,
-} from '@/components/config-options'
-import { AdvancedSettings } from '@/features/nodes/config-advanced'
-import { ConfigFlags, policyDraft, subnetError, type Flags } from '@/features/nodes/config'
+} from '@/lib/engine/index'
+import {AdvancedSettings} from '@/components/configuration/advanced-settings'
+import {ConfigFlags} from '@/components/configuration/config-flags'
+import {policyDraft,subnetError,type Flags} from '@/lib/policy/configuration'
 import {
   Alert, AlertDescription, Button, Checkbox, Field, HelpTip, HelpLabel, FieldLabel, FieldDescription, FieldError,
   Input, Label, Progress,
@@ -20,14 +21,15 @@ import {
   Table, TableHeader, TableHead, TableBody, TableRow, TableCell,
   ScrollPanel,
 } from '@/components/ui'
-import { PeerSettings, peerChanges, peerPlan, peerRows, type PeerRow } from './peers'
+import {PeerSettings} from '@/components/configuration/peer-settings'
+import {peerChanges,peerPlan,peerRows,type PeerRow} from '@/lib/policy/peers'
 import {AffectedNodes, ReviewChanges, ReviewWarnings} from '@/components/review'
 import { Publish, Header, type Scope } from '@/components/publish'
 import { NetworkDns, NetworkSecurity } from './network-options'
 import { DerpPage } from './derp'
 import { policyApi, type Policy } from '@/policy'
-import { useOverlay } from '@/lib/use-overlay'
-import { preventRepeat, useReviewStep } from '@/lib/use-review-step'
+import { useOverlay } from '@/hooks/use-overlay'
+import { preventRepeat, useReviewStep } from '@/hooks/use-review-step'
 import { SettingsSaveBar, SettingsChanges, SettingsGroup, SettingsSearch } from '@/components/settings-controls'
 
 const ipNumber = (value:string) => addressNumber(value) ?? NaN

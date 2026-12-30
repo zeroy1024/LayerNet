@@ -1,11 +1,11 @@
 import {strict as assert} from 'node:assert'
 import test from 'node:test'
-import {effectiveSettings,setAdvanced,withAdvanced} from '../src/lib/advanced.ts'
+import {effectiveSettings,setAdvanced,withAdvanced} from '../src/lib/engine/inheritance.ts'
 import {nodeInfo} from '../src/lib/node-info.ts'
 import {
   advancedChanges,advancedErrors,advancedName,advancedOptions,advancedText,customNames,
   implicitValue,normalizeSettings,restoreInherited,togglePolarity,
-} from '../src/components/config-options.ts'
+} from '../src/lib/engine/index.ts'
 
 const defaults={latency_first:false,magic_dns:false,relay:false,udp_punch:false,tcp_punch:false}
 const base={defaults,overrides:{}}

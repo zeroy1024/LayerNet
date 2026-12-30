@@ -2,7 +2,7 @@ import type { NetworkNode, Resources } from '../api'
 import type { Policy, Telemetry } from '../policy'
 import { block, expandRefs } from './firewall.ts'
 import { addressNumber } from './network-fields.ts'
-import { advancedOptions, customNames, options } from '../components/config-options.ts'
+import { advancedOptions, customNames, options } from './engine/fields.ts'
 import { vpnBindings } from './vpn.ts'
 
 export interface NodeInfo {

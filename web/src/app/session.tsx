@@ -11,7 +11,7 @@ import {
   Alert, AlertDescription, Button, Field, FieldError, FieldLabel, InputGroup, InputGroupAddon, InputGroupInput,
   Toaster, Tooltip, TooltipContent, TooltipTrigger,
 } from '@/components/ui'
-import { useTheme } from '@/lib/theme'
+import { useTheme } from '@/hooks/use-theme'
 
 type Login = {token:string}
 

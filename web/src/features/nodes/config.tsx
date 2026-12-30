@@ -1,3 +1,4 @@
+import {nodeActions} from '@/lib/engine/admission'
 import {nodeApi} from '@/api/nodes'
 import {keys} from '@/queries/keys'
 import {policyOptions} from '@/queries/policy'
@@ -5,23 +6,24 @@ import { useId, useRef, useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { CircleAlert, ArrowUpRight, RotateCcw } from 'lucide-react'
 import { api, message, type Configuration, type Network, type NetworkNode } from '@/api'
-import { policyApi, type Policy, type Settings } from '@/policy'
+import { policyApi } from '@/policy'
 import {
   Alert, AlertDescription, Button, Field, FieldLabel, HelpLabel, FieldDescription, FieldError, Input,
   Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription, SheetFooter,
-  Select, SelectTrigger, SelectValue, SelectContent, SelectItem,
   ScrollPanel,
 } from '@/components/ui'
 import { State, OverviewNotice, type OverviewStatus } from '@/components/status'
-import { addressError, addressNumber, cidrError, nameError, mtuLimits, mtuError, networkHints, networkPool, occupiedAddresses, portLimits } from '@/lib/network-fields'
-import { vpnOverlapError } from '@/lib/vpn'
+import { addressError, nameError, mtuLimits, mtuError, networkHints, portLimits } from '@/lib/network-fields'
 import {AffectedNodes, ReviewChanges, ReviewWarnings} from '@/components/review'
 import { Readback } from './node-readback'
-import { advancedChanges, advancedErrors, customNames, flagText, normalizeSettings, options, restoreInherited } from '@/components/config-options'
-import { AdvancedSettings } from './config-advanced'
-import { PeerSettings, peerChanges, peerPlan, peerRows, type PeerRow } from '@/features/network/peers'
+import { advancedChanges, advancedErrors, customNames, flagText, normalizeSettings, options, restoreInherited } from '@/lib/engine/index'
+import {AdvancedSettings} from '@/components/configuration/advanced-settings'
+import {ConfigFlags} from '@/components/configuration/config-flags'
+import {policyDraft,subnetError,type Flags} from '@/lib/policy/configuration'
+import {PeerSettings} from '@/components/configuration/peer-settings'
+import {peerChanges,peerPlan,peerRows,type PeerRow} from '@/lib/policy/peers'
 import {useDraftOverlay} from '@/components/draft-guard'
-import { preventRepeat, useReviewStep } from '@/lib/use-review-step'
+import { preventRepeat, useReviewStep } from '@/hooks/use-review-step'
 import '@/components/settings.css'
 
 interface Props extends OverviewStatus {
@@ -29,87 +31,6 @@ interface Props extends OverviewStatus {
   node?: NetworkNode
   onClose: () => void
   onSuccess: (message: string) => void
-}
-
-export type Flags = Partial<Settings>
-type FlagProps = {
-  defaults: Settings
-  values: Flags
-  member: boolean
-  disabled: boolean
-  change: (next:Flags)=>void
-  items?: typeof options
-  overrides?: Partial<Record<Exclude<keyof Settings,'advanced'>, NetworkNode[]>>
-  onConfigureNode?: (id:string)=>void
-}
-
-export function ConfigFlags({defaults,values,member,disabled,change,items=options,overrides,onConfigureNode}:FlagProps) {
-  const uid = useId()
-  return <div className="config-flags">
-    {items.map(({id,name,note})=>{
-      const custom = member && values[id]!==undefined
-      const overridden = !member ? overrides?.[id] : undefined
-      const field = uid+'-'+id
-      const choices = [{value:'true',label:'开启'}, {value:'false',label:'关闭'}]
-      if (member) choices.unshift({value:'inherit',label:'继承 · '+flagText(defaults[id])})
-      return <Field key={id} className="setting-line" orientation="horizontal">
-        <div>
-          <HelpLabel htmlFor={field} label={name} help={note} descriptionId={field+'-help'}/>
-          {(custom || !!overridden?.length) && <FieldDescription id={field+'-source'}>
-            {custom && <span className="block blue">网络默认 · {flagText(defaults[id])}</span>}
-            {!!overridden?.length && onConfigureNode && <span className="override-inline">
-              独立配置：
-              {overridden.map(n=><Button key={n.id} type="button" variant="link" onClick={()=>onConfigureNode(n.id)}>{n.name}</Button>)}
-            </span>}
-          </FieldDescription>}
-        </div>
-        <Select items={choices} value={String(values[id]??'inherit')} disabled={disabled}
-          onValueChange={value=>{
-            if (!value || disabled) return
-            const next = {...values}
-            if (value==='inherit') delete next[id]
-            else next[id] = value==='true'
-            change(next)
-          }}>
-          <SelectTrigger id={field} aria-label={name} aria-describedby={field+'-help'+(custom || overridden?.length?' '+field+'-source':'')} className={custom?'flag-select':undefined}>
-            <SelectValue/>
-          </SelectTrigger>
-          <SelectContent>{choices.map(choice=>
-            <SelectItem value={choice.value} key={choice.value}>{choice.label}</SelectItem>
-          )}</SelectContent>
-        </Select>
-      </Field>
-    })}
-  </div>
-}
-
-export function subnetError(cidr:string,network:Network,policy:Policy|undefined) {
-  const error=cidrError(cidr)
-  if (error || !policy || cidr===network.cidr) return error
-  const conflict=vpnOverlapError(policy,cidr)
-  if (conflict) return conflict
-  const limits=networkPool({cidr})
-  const start=addressNumber(limits.start)!, end=addressNumber(limits.end)!
-  const outside=(ip:string)=>{
-    const value=addressNumber(ip)
-    return value===undefined || value<start || value>end
-  }
-  const address=[...occupiedAddresses(network)].find(outside)
-  if(address) return '新网段无法容纳已分配的 '+address+'。请先调整对应节点的地址。'
-  const pool=policy.ipv4_pool
-  return pool && (outside(pool.start)||outside(pool.end)) ?
-    '现有地址池超出新网段。请先在地址管理中调整地址池，或恢复全网段自动分配。' : ''
-}
-
-export function policyDraft(policy:Policy,member:NetworkNode|undefined,values:Flags,port:number) {
-  if (!member) return {
-    ...policy,defaults:{...policy.defaults,...values,advanced:values.advanced},
-    listen_port:port===(policy.listen_port??11010)?policy.listen_port:port,
-  }
-  const overrides={...policy.overrides}
-  if(Object.keys(values).length) overrides[member.id]=values
-  else delete overrides[member.id]
-  return {...policy,overrides}
 }
 
 export function EditConfig({network,node,onClose,onSuccess,unavailable,retryOverview}:Props) {
@@ -199,8 +120,7 @@ export function EditConfig({network,node,onClose,onSuccess,unavailable,retryOver
   const checking = review.fetchStatus!=='idle'
   const confirmable = preview && canConfirm && canReview && !invalidName && !invalidIp && !invalidRange && !invalidMtu &&
     !checking && review.isSuccess
-  const canActivate = node?.observing && node.online && (node.state==='applied' || node.error?.startsWith('仅观察'))
-  const canRetry = node && !node.observing && node.online && node.state==='error'
+  const {canRetry, canActivate} = node ? nodeActions(node) : {canRetry:false, canActivate:false}
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()

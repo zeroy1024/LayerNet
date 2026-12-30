@@ -2,12 +2,12 @@ import {useId, useState} from 'react'
 import {ChevronRight, RotateCcw} from 'lucide-react'
 import type {NetworkNode} from '@/api'
 import type {Advanced,Settings} from '@/policy'
-import {withAdvanced} from '@/lib/advanced'
+import {withAdvanced} from '@/lib/engine/inheritance'
 import {
   Button, Collapsible, CollapsibleContent, CollapsibleTrigger, Field, FieldDescription, FieldError,
   HelpLabel, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Textarea,
 } from '@/components/ui'
-import {advancedText, groups, implicitValue, togglePolarity, type AdvancedOption, type advancedErrors} from '@/components/config-options'
+import {advancedText, groups, implicitValue, togglePolarity, type AdvancedOption, type advancedErrors} from '@/lib/engine/index'
 
 type Props={
   defaults:Settings

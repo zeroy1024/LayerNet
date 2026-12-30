@@ -3,8 +3,8 @@ import {
   AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
   Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Label, ScrollPanel, Switch,
 } from '@/components/ui'
-import type {useOverlay} from '@/lib/use-overlay'
-import {preventRepeat, useReviewStep} from '@/lib/use-review-step'
+import type {useOverlay} from '@/hooks/use-overlay'
+import {preventRepeat, useReviewStep} from '@/hooks/use-review-step'
 
 // The published value stays visible while the user reviews the proposed change.
 export function EnableSwitch({enabled, name, disabled, onChange, id, describedBy, hint, children}:{
