@@ -26,6 +26,8 @@ help:
 	  'make traffic / traffic-stop    开关预览流量' \
 	  'make status / logs / login     状态、开发日志、本机管理员凭据' \
 	  'make stop / reset        停止保留数据 / 显式清空开发环境' \
+	  'make capture-web / compare-web   采集或逐像素核对本地前端基准' \
+	  'make bench-web           固定样本的前端性能测量' \
 	  'make review-ui           在临时八节点容器中审查界面' \
 	  'make test-architecture   检查 Rust 工作区的引擎依赖边界' \
 	  'make check               TypeScript 与 Rust 静态检查' \

@@ -173,7 +173,18 @@ async function form(page, action, label, touch) {
   await expectValue(field,input)
   await page.keyboard.press('Tab')
   assert.ok(await dialog.evaluate(el=>el.contains(document.activeElement)), '键盘焦点离开弹层')
-  await activate(button(dialog,action==='编辑网络配置'||action==='节点配置'?'关闭':'取消'),touch)
+  if (action==='节点配置') {
+    // Closing a dirty sheet asks for confirmation. Cancel once to check the
+    // input survived, then discard explicitly before leaving the inspector.
+    const prompt=page.getByRole('alertdialog',{name:'放弃未保存的修改？'})
+    await activate(close,touch)
+    await activate(button(prompt,'取消'),touch)
+    await prompt.waitFor({state:'hidden'})
+    await expectValue(field,input)
+    await activate(close,touch)
+    await activate(button(prompt,'放弃修改'),touch)
+    await prompt.waitFor({state:'hidden'})
+  } else await activate(button(dialog,'取消'),touch)
   await dialog.waitFor({state:'hidden'})
 }
 

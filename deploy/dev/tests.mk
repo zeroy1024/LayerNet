@@ -67,11 +67,21 @@ test-postgres: test-debug image-browser
 test-client: test-debug image-browser
 	@$(BROWSER) sh -ec 'for case in smoke test_resources test_observe test_loopback; do python3 -m scripts.tests.$$case; done'
 
+.PHONY: capture-web compare-web bench-web
+# PNGs stay in the current worktree, outside Git and the application bundle.
+capture-web compare-web: test-dist image-browser
+	@mkdir -p .local/web-baseline
+	@$(TEST) -v "$(CURDIR)/.local/web-baseline:/work/visual" browser node web/tests/equivalence.mjs $@ "$(WEB_CASE)"
+
+bench-web: test-dist image-browser
+	@$(BROWSER) node web/tests/bench-web.mjs
+
 .PHONY: review-ui
 review-ui: test-dist test-debug image-browser
 	@$(BROWSER) env LAYERNET_REDUCED_MOTION="$(LAYERNET_REDUCED_MOTION)" LAYERNET_INTERACTIONS="$(LAYERNET_INTERACTIONS)" python3 -B -m scripts.tests.lab --review
 
 test-browser: test-dist test-debug image-browser
+	@$(BROWSER) node web/tests/publication.mjs
 	@$(BROWSER) node web/tests/boundaries.mjs
 	@$(BROWSER) node web/tests/routes.mjs
 	@$(BROWSER) sh -ec 'for mode in BROWSER_ET RESOURCES SERVICE_BINDS OPS; do env LAYERNET_$$mode=1 node web/tests/smoke.mjs; done'
