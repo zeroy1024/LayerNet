@@ -1,3 +1,6 @@
+import {forwardingIndex,forwardingRows} from '../src/features/routing/forwarding-index.ts'
+import {entryChange,entryDraft} from '../src/features/routing/entry-draft.ts'
+import {exitUsage} from '../src/features/routing/exit-order.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {effectiveSettings, setAdvanced} from '../src/lib/engine/inheritance.ts'
@@ -193,4 +196,48 @@ test('关联项基于有效通告网段，排除任意地址、原网段和被�
   assert.deepEqual(found.rules,[input.firewall.rules[1]])
   assert.deepEqual(found.devices.map(c=>c.id),['inherits'])
   assert.equal(found.networks.length,1)
+})
+
+function forwardingFixture(){
+  const gateway={id:'gw',name:'Gateway',ip:'10.42.0.1',state:'applied'}
+  const network={nodes:[gateway,{id:'b',name:'Peer',ip:'10.42.0.2'}],cidr:'10.42.0.0/24'}
+  const route={id:'r',node_id:'gw',name:'Lab',cidr:'192.168.1.0/24',mapped_cidr:'100.64.5.0/24',enabled:true}
+  const service={id:'s',node_id:'gw',name:'Web',bind_ip:gateway.ip,bind_port:8080,target_ip:'100.64.5.1',target_port:80,protocol:'tcp',enabled:true}
+  const policy={defaults:{},overrides:{},routes:[route],services:[service],firewall:{rules:[]},
+    vpn:[{id:'v',enabled:true,node_id:'b'}],vpn_networks:[{id:'pool',name:'Mobile',enabled:true,cidr:'10.88.0.0/24',portal_ids:['v'],
+      clients:[{enabled:true,portal_id:'v',name:'Client',ip:'10.88.0.9'}]}]}
+  return {network,policy,service,route,index:forwardingIndex(network,policy)}
+}
+test('搜索匹配实际与映射网段，服务只匹配通告范围，节点关联排除自动回程',()=>{
+  const {index,route}=forwardingFixture()
+  for(const ip of ['192.168.1.20','100.64.5.20'])assert.deepEqual(forwardingRows(index,'routes',ip).rows,[route])
+  assert.equal(forwardingRows(index,'routes','10.88.0.9').systemRows.length,1)
+  assert.equal(forwardingRows(index,'routes','',['r']).systemRows.length,0)
+  assert.equal(index.targetInfo('192.168.1.20'),'')
+  assert.equal(index.targetInfo('100.64.5.20'),'路由 · Lab 经 Gateway')
+  assert.equal(index.targetInfo('10.88.0.9'),'VPN 设备 · Client')
+  assert.match(entryChange(index,route,true).description,/关联 1 个服务/)
+})
+test('路由地址映射、VPN 冲突与监听节点 TUN 校验相互独立',()=>{
+  const {index,route,service,policy,network}=forwardingFixture()
+  assert.equal(entryDraft(index,route).mappingError,'')
+  assert.match(entryDraft(index,{...route,mapped_cidr:'100.64.5.0/25'}).mappingError,/前缀/)
+  assert.match(entryDraft(index,{...route,mapped_cidr:'10.88.0.0/24'}).mappingError,/重叠/)
+  assert.equal(entryDraft(index,{...route,enabled:false,mapped_cidr:'10.88.0.0/24'}).mappingError,'')
+  assert.match(entryDraft(index,{...service,bind_ip:'10.42.0.2'}).bindError,/自己的虚拟 IP/)
+  assert.equal(entryDraft(index,service).error,'')
+  const noTun=forwardingIndex(network,setAdvanced(policy,'gw',{no_tun:true}))
+  assert.match(entryDraft(noTun,service).conflict,/TUN/)
+  assert.equal(entryDraft(noTun,{...service,bind_ip:'127.0.0.1'}).conflict,'')
+  assert.equal(entryChange(index,service,false).draft.services[0].enabled,false)
+  assert.equal(policy.services[0].enabled,true)
+})
+test('出口使用统计区分首选和备用，跳过已撤销和仅观察节点',()=>{
+  const {network,policy}=forwardingFixture()
+  const [a,b]=network.nodes
+  const c={id:'c',ip:'10.42.0.3'}
+  network.nodes.push(c,{id:'d',revoked:true},{id:'e',observing:true})
+  const {users}=exitUsage(network,setAdvanced(policy,undefined,{exit_nodes:[a.ip,b.ip]}))
+  assert.deepEqual(users.get(a.ip),{first:[b,c],backup:[]})
+  assert.deepEqual(users.get(b.ip),{first:[a],backup:[c]})
 })

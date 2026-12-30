@@ -1,0 +1,138 @@
+import {Actions, TableAction} from '@/components/table-action'
+import {EnableSwitch} from '@/components/confirm-action'
+import {useState, type ReactNode} from 'react'
+import {ArrowRight, ArrowRightLeft, ChevronRight, Plus, Route as RouteIcon, Search, X} from 'lucide-react'
+import {
+  Button, Empty, EmptyHeader, EmptyTitle, EmptyMedia, InputGroup, InputGroupAddon, InputGroupButton,
+  InputGroupInput, Table, TableHeader, TableHead, TableBody, TableRow, TableCell,
+} from '@/components/ui'
+import {State} from '@/components/status'
+import type {Scope} from '@/components/policy-scope'
+import {Header} from '@/components/feature-header'
+import {Publish} from '@/components/publish'
+import {RouteDetail, RoutePreview} from './route-detail'
+import {VpnReturnRow} from './vpn-return-route'
+import {prefixOf, recipients} from '@/lib/route-plan'
+import {forwardingIndex, forwardingRows, bindScope, loopback, protocols, type Entry} from './forwarding-index'
+import {entryChange, type EntryChange} from './entry-draft'
+import {EntryEditor} from './entry-editor'
+
+export type ListProps = {
+  scope:Scope;kind:'routes'|'services';openPath:(from:string,to:string)=>void
+  openVpnNetwork:(id:string)=>void
+}
+
+export function ForwardingList({scope,kind,openPath,openVpnNetwork,settings}:ListProps & {settings?:ReactNode}) {
+  const [selected,setSelected]=useState<string>()
+  const detail=scope.policy.routes.find(r=>r.id===selected)
+  const {network, policy, enroll} = scope
+  const [entry,edit]=useState<Entry>()
+  const [action,setAction]=useState<EntryChange>()
+  const [search,setSearch]=useState('')
+  const index=forwardingIndex(network,policy)
+  const {owners,serviceConflict,targetInfo}=index
+  const {routing,label,total,summary,query,rows,systemRows,matched}=forwardingRows(index,kind,search,scope.matches)
+  const requestChange=(item:Entry,remove:boolean)=>setAction(entryChange(index,item,remove))
+
+  function create() {
+    const base = {
+      id: crypto.randomUUID(), name:'', enabled:true, node_id:network.nodes[0].id,
+    }
+    edit(routing ? {...base, cidr:''} : {
+      ...base, protocol:'tcp', bind_ip:loopback, bind_port:0, target_ip:'', target_port:0,
+    })
+  }
+
+  return <>
+    <Header title={routing ? '子网路由' : '端口转发'} count={total}
+      note={query ? '匹配 '+matched+' / '+total : total ? summary : undefined}>
+      {total > 0 && <InputGroup className="resource-search">
+        <InputGroupAddon align="inline-start"><Search size="var(--icon-sm)" aria-hidden="true"/></InputGroupAddon>
+        <InputGroupInput aria-label={'搜索'+label} value={search} onChange={e=>setSearch(e.target.value)}
+          placeholder={routing ? '路由、网关、网段或目标 IP' : '服务、节点、协议、地址或端口'} />
+        {search && <InputGroupAddon align="inline-end"><InputGroupButton
+          size="icon-sm" aria-label="清除搜索" onClick={()=>setSearch('')}><X/></InputGroupButton></InputGroupAddon>}
+      </InputGroup>}
+      {settings}
+      <Button disabled={!network.nodes.length} variant="default" onClick={create}>
+        <Plus />{routing ? '新增路由' : '发布服务'}
+      </Button>
+    </Header>
+    {total === 0 ? <Empty><EmptyHeader><EmptyMedia variant="icon">{routing ? <RouteIcon/> : <ArrowRightLeft/>}</EmptyMedia><EmptyTitle>{scope.matches ? '此节点没有关联'+label : '尚未配置' + label}</EmptyTitle></EmptyHeader>
+      {!network.nodes.length ? <>
+        <p>请先接入一个节点。</p><Button variant="secondary" onClick={enroll}><Plus/>接入节点</Button>
+      </> : null}
+    </Empty> : <div className="table-wrap features-table">
+      <Table aria-label={label} className="policy-list">
+        <TableHeader><TableRow>
+          <TableHead>{label}名称</TableHead>
+          {routing ? <TableHead>路由网段</TableHead> : <TableHead>监听节点</TableHead>}
+          {routing ? <><TableHead>网关节点</TableHead><TableHead>预计接收</TableHead></> :
+            <><TableHead>监听地址</TableHead><TableHead>转发目标</TableHead></>}
+          <TableHead>{routing?'网关同步':'节点同步'}</TableHead><TableHead>状态</TableHead><TableHead>操作</TableHead>
+        </TableRow></TableHeader>
+        <TableBody>
+          {rows.map(item => {
+            const node = owners.get(item.node_id)
+            const target = 'target_ip' in item ? targetInfo(item.target_ip) : undefined
+            const blocked = serviceConflict(item)
+            const count='cidr' in item ? recipients(network.nodes,policy,item).length : 0
+            const owner = <TableCell data-label={routing ? '网关节点' : '监听节点'}>
+              <span className="policy-object">{node?.name ?? '节点已移除'}</span><small className="micro mono">{node?.ip}</small>
+            </TableCell>
+            return <TableRow key={item.id} data-result={scope.focus===item.id || undefined} className={item.enabled ? '' : 'muted-row'}>
+              <TableCell data-label={label+'名称'} data-kind="title"><Button variant="ghost" className="row-label" aria-label={item.name} onClick={()=>'cidr' in item?setSelected(item.id):edit(item)}>
+                <span><strong className="resource-name">{item.name}</strong>
+                  {'protocol' in item && <small className="micro"><span className="pill mono">{protocols[item.protocol]}</span></small>}</span>
+              </Button></TableCell>
+              {'cidr' in item ? <>
+                <TableCell data-label="路由网段"><span className="mono">{prefixOf(item)}</span>
+                  {item.mapped_cidr && <small className="micro mono">实际 {item.cidr}</small>}
+                </TableCell>
+                {owner}
+                <TableCell data-label="预计接收">
+                  {count ? <Button variant="link" onClick={()=>setSelected(item.id)}
+                    aria-label={item.name+' 的预计接收节点'}>{count} 台<ChevronRight/></Button> : '0 台'}
+                </TableCell>
+              </> : <>
+                {owner}
+                <TableCell data-label="监听地址"><span className="mono">{item.bind_ip}:{item.bind_port}</span>
+                  <small className="micro">{bindScope(item.bind_ip,node?.ip)}</small>
+                </TableCell>
+                <TableCell data-label="转发目标">
+                  <div className="forward-target"><ArrowRight aria-hidden/>
+                    <div><span className="mono">{item.target_ip}:{item.target_port}</span>
+                      <small className={'micro policy-object'+(target && !blocked?'':' policy-warning')}>
+                        {blocked || target || '未匹配节点或启用的路由'}
+                      </small>
+                    </div>
+                  </div>
+                </TableCell>
+              </>}
+              <TableCell data-label={routing?'网关同步':'节点同步'}>{node ? <State node={node} /> : '—'}</TableCell>
+              <TableCell data-label="状态" data-kind="toggle">
+                <EnableSwitch name={item.name} enabled={item.enabled}
+                  disabled={!!scope.unavailable || (!item.enabled && !!blocked)} hint={!item.enabled && blocked ? blocked : undefined}
+                  onChange={()=>requestChange(item,false)}/>
+              </TableCell>
+              <TableCell data-label="操作" data-kind="actions">
+                <Actions name={item.name} disabled={!!scope.unavailable} edit={()=>edit(item)} remove={()=>requestChange(item,true)}/>
+              </TableCell>
+            </TableRow>
+          })}
+          {systemRows.map(({pool,gateways})=><VpnReturnRow key={'vpn:'+pool.id} pool={pool}
+            gateways={gateways} openVpnNetwork={openVpnNetwork}/>)}
+          {!matched && <TableRow><TableCell colSpan={7}><p className="py-6 text-center muted">
+            <span role="status">未找到匹配项</span> {search && <TableAction action="clearSearch" onClick={()=>setSearch('')}/>}
+          </p></TableCell></TableRow>}
+        </TableBody>
+      </Table>
+    </div>}
+
+    {detail && <RouteDetail scope={scope} route={detail} dismiss={()=>setSelected(undefined)}
+      edit={()=>{setSelected(undefined);edit(detail)}} openPath={openPath}/>}
+    {action && <Publish scope={scope} {...action} onClose={()=>setAction(undefined)}
+      reviewDetails={action.route && <RoutePreview scope={scope} route={action.route} draft={action.draft} remove={action.danger}/>}/>}
+    {entry && <EntryEditor key={entry.id} scope={scope} index={index} initial={entry} onClose={()=>edit(undefined)}/>}
+  </>
+}
