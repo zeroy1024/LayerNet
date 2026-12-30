@@ -1,11 +1,6 @@
-import {staleTarget,draftStatus,directSave,canPublish,requiresConfirmation} from '@/lib/policy/publication'
-import {keys} from '@/queries/keys'
-import type {Scope} from './policy-scope'
-import {useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode} from 'react'
-import {useQuery} from '@tanstack/react-query'
-import {CircleAlert, ArrowUpRight} from 'lucide-react'
-import {message} from '../api'
-import {policyApi, type Policy, type Preview} from '../policy'
+import {useEffect,useId,type ReactNode} from 'react'
+import {CircleAlert,ArrowUpRight} from 'lucide-react'
+import {message} from '@/api/client'
 import {
   Alert, Button, Sheet, SheetContent,
   SheetHeader, SheetTitle, SheetDescription, SheetFooter, AlertDescription,
@@ -13,122 +8,31 @@ import {
 } from '@/components/ui'
 import {AffectedNodes, ReviewFields, ReviewWarnings, type ReviewFact} from './review'
 import {ConfirmAction} from './confirm-action'
-import {useDraftOverlay} from './draft-guard'
-import {preventRepeat, useReviewStep} from '@/hooks/use-review-step'
+import {preventRepeat} from '@/hooks/use-review-step'
+import {usePublication,type Proposal,type PublicationOptions} from './use-publication'
 
-export interface Change {
-  title: string
-  subject?: string
-  facts?: ReviewFact[]
-  description: string
-  draft: Policy
-  danger?: boolean
-  stop?: boolean
-  batch?: boolean
+export interface Change extends Proposal {
+  subject?:string
+  facts?:ReviewFact[]
+  description:string
 }
 
-interface PublishProps extends Change {
-  scope: Scope
-  // Raw inputs that do not yet have a policy representation, e.g. a DERP map.
-  inputDirty?: boolean
-  resetMtu?: string[]
-  reviewDetails?: ReactNode
-  children?: ReactNode
-  onClose: () => void
-  onPublished?: () => void
-  disabled?: boolean
-  direct?: boolean
-  confirmLabel?: string
+interface PublishProps extends Change, PublicationOptions {
+  reviewDetails?:ReactNode
+  children?:ReactNode
+  confirmLabel?:string
 }
 
-function publishedMessage(title: string, preview: Preview) {
-  return preview.affected.length ? title+'已发布 · 涉及 '+preview.affected.length+' 台节点，实际生效以同步状态为准。' : title+'已保存。'
-}
-
-// Opening captures the version. Polling can invalidate an editor but must not
-// change the revision we send or silently apply a draft over newer rules.
-export function Publish({scope, title, subject, facts, description, draft, resetMtu, reviewDetails, children, onClose, onPublished, danger, disabled, direct, batch, stop, confirmLabel, inputDirty}: PublishProps) {
-  const {network, onSuccess, unavailable, retryPolicy} = scope
-  const [base] = useState(network)
-  const compact = !children && !batch
-  const {review:reviewing, startReview, back, canConfirm, titleRef} = useReviewStep(!!batch && !children)
-  const review = compact || reviewing
-  const [prefetched, setPrefetched] = useState<Preview>()
-  const [pending, setPending] = useState(false)
-  const [error, setError] = useState('')
-  const errorId = useId()
-  const proposal = children ? JSON.stringify({draft,resetMtu}) : ''
-  const [initialDraft] = useState(proposal)
-  const overlay = useDraftOverlay(onClose, pending, !!children && (!!inputDirty || initialDraft!==proposal))
-  const {rootProps, close} = overlay
-  const stale = staleTarget(base,network)
-  const {unavailableDraft,blocked}=draftStatus({open:rootProps.open,disabled,stale,unavailable,pending})
-  // A direct save spans two requests. A changed proposal, stale base,
-  // loss of availability or unmount invalidates the pending preview.
-  const previewEpoch = useRef(0)
-  useLayoutEffect(()=>()=>{previewEpoch.current++},[unavailableDraft, proposal])
-  const saveDirectly = directSave({direct,danger,stop,batch})
-  const preview = useQuery({
-    queryKey: keys.policyPreview(base,review ? {draft,resetMtu} : null),
-    queryFn: () => policyApi.preview(base, draft, undefined, resetMtu),
-    retry: false,
-    gcTime: 0,
-    enabled: review && !unavailableDraft && !prefetched,
-    refetchOnWindowFocus: false,
-  })
-  const previewData = prefetched ?? preview.data
-  const checking = !prefetched && preview.fetchStatus !== 'idle'
-  const confirmable = canPublish({review,canConfirm:compact||canConfirm,blocked,checking,
-    success:!!previewData,error:preview.error})
-
-  async function commit(checked:Preview) {
-    await policyApi.save(base, draft, resetMtu)
-    onPublished?.()
-    onSuccess(publishedMessage(title, checked))
-    close()
-  }
-
-  async function submitEdit() {
-    if (review || blocked) return
-    setError('')
-    if (!saveDirectly) {
-      setPrefetched(undefined)
-      startReview()
-      return
-    }
-    setPending(true)
-    try {
-      const epoch = previewEpoch.current
-      const res = await policyApi.preview(base, draft, undefined, resetMtu)
-      if (epoch !== previewEpoch.current) {
-        setPending(false)
-        return
-      }
-      if (requiresConfirmation(res)) {
-        setPrefetched(res)
-        setPending(false)
-        startReview()
-        return
-      }
-      await commit(res)
-    } catch (e) {
-      setError(message(e))
-      setPending(false)
-    }
-  }
-
-  async function confirm() {
-    if (!confirmable || !previewData) return
-    setPending(true)
-    setError('')
-    try {
-      await commit(previewData)
-    } catch (e) {
-      setError(message(e))
-      setPending(false)
-    }
-  }
-
+export function Publish(props:PublishProps) {
+  const {scope,title,subject,facts,description,reviewDetails,children,danger,stop,confirmLabel}=props
+  const {network,unavailable,retryPolicy}=scope
+  const {
+    base, compact, overlay, review, titleRef, preview, previewData, checking,
+    pending, blocked, confirmable, stale, saveDirectly, submitEdit, confirm, cancel,
+    error, clearError,
+  }=usePublication(props,!!children)
+  const {rootProps}=overlay
+  const errorId=useId()
   useEffect(()=>{
     if (error) document.getElementById(errorId)?.scrollIntoView({block:'nearest'})
   },[error,errorId])
@@ -164,7 +68,7 @@ export function Publish({scope, title, subject, facts, description, draft, reset
           <SheetDescription className="sr-only">{description || subject || title}</SheetDescription>
         </SheetHeader>
     <form autoComplete="off" onKeyDownCapture={preventRepeat} aria-describedby={error ? errorId : undefined}
-      onChange={()=>setError('')} onSubmit={event => {
+      onChange={clearError} onSubmit={event => {
         event.preventDefault()
         void submitEdit()
       }}>
@@ -180,13 +84,7 @@ export function Publish({scope, title, subject, facts, description, draft, reset
       </ScrollPanel>
       <SheetFooter>
         <Button type="button" variant="ghost" disabled={pending}
-          onClick={() => {
-            if (review && children) {
-              if (preview.error) setError(message(preview.error))
-              setPrefetched(undefined)
-              back()
-            } else close()
-          }}>
+          onClick={cancel}>
           {review && children ? '返回修改' : '取消'}
         </Button>
         {review ? <Button key="confirm" type="button" variant={danger || stop ? 'destructive' : 'default'}

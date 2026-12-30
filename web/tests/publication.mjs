@@ -83,6 +83,24 @@ await withBrowser(async browser=>{
     await dialog.waitFor({state:'hidden'})
     assert.deepEqual(writes,[preview,{method:'PUT',key:path+'/policy',data}])
   })
+  await run(async({go,dialog,button,writes,path,handlers,expect,preview})=>{
+    const held=Promise.withResolvers()
+    handlers.set('POST '+path+'/preview',async reply=>{await held.promise;return reply(preview)})
+    try {
+      await go('network&section=general')
+      await button('编辑地址池').click()
+      await dialog.getByRole('checkbox',{name:'自动分配新节点地址'}).click()
+      await dialog.locator('form').evaluate(form=>{form.requestSubmit();form.requestSubmit()})
+      await expect(button('提交中…',dialog)).toBeDisabled()
+      await dialog.press('Escape')
+      await expect(dialog).toBeVisible()
+      held.resolve()
+      await dialog.waitFor({state:'hidden'})
+      assert.deepEqual(writes.map(w=>w.method),['POST','PUT'])
+      assert.deepEqual(writes[0].data,writes[1].data)
+      console.log('✓ 同一帧重复提交只发出一次直接预览和一次策略写入')
+    } finally {held.resolve()}
+  })
   for (const kind of ['save','rebuild','warning']) {
     await run(async({go,dialog,button,writes,path,handlers,network,expect})=>{
       const first=network.nodes[0].id
