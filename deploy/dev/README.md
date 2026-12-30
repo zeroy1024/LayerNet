@@ -20,7 +20,9 @@ Start with `make help` at the repository root. Install Git, GNU Make and local D
 | `make stop` | Stop this project's services, nodes and terminals. Keep volumes. |
 | `make build` | Build `layernet:local` without starting or pushing it. |
 
-Workspace volumes hold identities, settings, SQLite and keys. Demo traffic and WireGuard devices assume initial addresses and portals. Update them manually if these change. ET reconnects after a backend restart. Sign in again when in-memory sessions expire.
+Workspace volumes hold identities, settings, SQLite and keys. If an older preview uses a different node inventory, `make preview` stops before enrolling clients. Use a fresh worktree for OrbitLab to keep the original data intact.
+
+Demo traffic and WireGuard devices assume initial addresses and portals. Update them manually if these change. ET reconnects after a backend restart. Sign in again when in-memory sessions expire.
 
 **`make reset CONFIRM=reset` destroys this workspace's development database, admin credentials, ET identities, configuration and caches.** Use only when deliberately discarding that data. Test volumes, legacy host `.local` files and production are separate.
 
@@ -39,7 +41,7 @@ Ownership labels, names and purposes must match. Stopped containers retain refer
 
 ### Demo topology
 
-The demo includes a signaling-only Gateway, five subnet routes, two forwards, one enabled and one disabled firewall rule and two WireGuard portals. Work and personal devices use separate pools. Both initially use Aero-Gateway. Work also has Sol-Gateway. Reimport profiles after switching. `make preview-lan` adds five services and `make preview-vpn` adds both terminals. NAT testing is separate.
+The demo includes a signaling-only Gateway, five subnet routes, two forwards, one enabled and one disabled firewall rule and two WireGuard portals. The touring and design teams use separate address pools. Both initially use Aero-Gateway. The touring team can also use Sol-Gateway. Reimport profiles after switching. `make preview-lan` adds five services and `make preview-vpn` adds both terminals. NAT testing is separate.
 
 Traffic defaults off. `make traffic` rotates UDP transfers among eight virtual IPs. A transfer starts about every two seconds, lasts 5–10 seconds and varies in rate. Each node reshuffles after visiting all seven peers.
 

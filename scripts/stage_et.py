@@ -275,7 +275,7 @@ def self_test(server_bin=None):
                        peer_urls=["tcp://127.0.0.1:19999"], instance_id=shared)
         configs[0].update(disable_relay_data=True, disable_tcp_hole_punching=True)
         configs[1].update(port_forwards=[dict(proto="tcp", bind_ip=configs[1]["virtual_ipv4"],
-                            bind_port=9988, dst_ip="10.42.0.31", dst_port=80)])
+                            bind_port=9988, dst_ip=configs[0]["virtual_ipv4"], dst_port=80)])
         source = base / "et.db"
         with closing(sqlite3.connect(source)) as db:
             db.execute("""CREATE TABLE user_running_network_configs(

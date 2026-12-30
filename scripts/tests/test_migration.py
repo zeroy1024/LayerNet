@@ -86,6 +86,22 @@ class Migration(unittest.TestCase):
         self.assertEqual(draft["nodes"][3]["mtu_override"], 1300)
         self.assertEqual(len(draft["policy"]["overrides"]), 2)
 
+    def test_demo_matches_web_example(self):
+        run = self.cli("--demo", "--out", self.out)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        generated = json.loads(self.out.read_text())
+        example = json.loads((ROOT / "web/src/example.json").read_text())
+
+        # The CLI generates fresh IDs. Compare ownership by node name instead.
+        for draft in (generated, example):
+            names = {node.pop("id"): node["name"] for node in draft["nodes"]}
+            policy = draft["policy"]
+            policy["overrides"] = {names[key]: value for key, value in policy["overrides"].items()}
+            for route in policy["routes"]:
+                route.pop("id")
+                route["node_id"] = names[route["node_id"]]
+        self.assertEqual(generated, example)
+
     def test_compact_output_and_size_preflight(self):
         run = self.cli("--demo", "--name", "演练", "--out", self.out)
         self.assertEqual(run.returncode, 0, run.stderr)
@@ -229,7 +245,7 @@ class Migration(unittest.TestCase):
     def test_refuses_ambiguous_or_nonportable_records(self):
         with self.assertRaises(import_et.Unsupported):
             import_et.decode('{"virtual_ipv4":"10.1.0.2","virtualIpv4":"10.1.0.3"}')
-        for patch in ({"acl": {}}, {"vpn_portal_config": {}}, {"virtual_ipv4": "10.42.0.37"},
+        for patch in ({"acl": {}}, {"vpn_portal_config": {}}, {"virtual_ipv4": import_et.demo()[1]["virtual_ipv4"]},
                       {"network_secret": "different"}, {"dhcp": True}, {"enable_exit_node": True},
                       {"proxy_cidrs": ["10.12.0.0/24->10.13.0.0/24"]}, {"custom": True}):
             with self.subTest(field=next(iter(patch))), self.assertRaises(import_et.Unsupported):
@@ -291,7 +307,7 @@ class Migration(unittest.TestCase):
             {"disable_encryption": True}, {"encryption_algorithm": "xor"}, {"socket_mark": True},
             {"instance_recv_bps_limit": "18446744073709551616"}, {"data_compress_algo": "other"},
             {"enable_kcp_proxy": "true"}, {"p2p_only": 1},
-            {"exit_nodes": ["10.42.0.44"]}, {"exit_nodes": ["10.42.0.37", "10.42.0.37"]},
+            {"exit_nodes": ["10.42.0.44"]}, {"exit_nodes": [import_et.demo()[1]["virtual_ipv4"]] * 2},
             {"routes": ["10.0.0.1/24"]}, {"routes": ["secret"]}, {"socks5_port": -1},
             {"routes": [f"10.1.0.{i}/32" for i in range(129)]},
             {"enable_socks5": True}, {"dhcp_ipv6_cidr": "fd00::/128"},

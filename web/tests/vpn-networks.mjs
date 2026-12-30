@@ -330,7 +330,7 @@ export async function vpnNetworks(context,origin,shots) {
     await expect(warning).toHaveCount(0)
     await input('VPN 网络名称').fill('仅重命名')
     await expect(warning).toHaveCount(0)
-    await input('默认设备路由（AllowedIPs）').fill('10.42.0.31/32')
+    await input('默认设备路由（AllowedIPs）').fill(nodes[0].ip+'/32')
     await expect(warning).toBeVisible()
     await input('默认设备路由（AllowedIPs）').fill('10.42.0.0/24')
     await expect(warning).toHaveCount(0)

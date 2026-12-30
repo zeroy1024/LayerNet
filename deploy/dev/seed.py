@@ -64,6 +64,12 @@ def main(action):
         state = json.loads(MANIFEST.read_text())
     net = state["network"]
     clients = state["clients"]
+    if set(clients) != set(NAMES):
+        message = "已有预览使用不同的节点清单，已保留原数据。请在新工作区启动 OrbitLab 预览。"
+        if action == "status":
+            print(message)
+            return
+        sys.exit(message)
     if action in ("mobile", "laptop"):
         policy = request(f"/networks/{net}/policy")
         devices = [d for pool in policy["vpn_networks"] for d in pool["clients"] if d["name"] == action]
