@@ -38,7 +38,7 @@ import {State} from '@/components/status'
 import {PeerSettings} from '@/components/configuration/peer-settings'
 import {peerRows,peerPlan,type PeerRow} from '@/lib/policy/peers'
 
-type ImportSession = ReturnType<typeof useImportSession>
+export type ImportSession = ReturnType<typeof useImportSession>
 export type EventFilter = 'events'|'alerts'|'audit'
 type Props = {
   view:'activity'|'import'|'system'

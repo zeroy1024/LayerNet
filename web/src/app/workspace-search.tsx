@@ -1,3 +1,4 @@
+import {pageIcons} from './navigation-icons'
 import {useEffect, useState} from 'react'
 import {useQuery} from '@tanstack/react-query'
 import {ArrowRightLeft, Hexagon, KeyRound, Network as NetworkIcon, Route, Search, ShieldCheck, type LucideIcon} from 'lucide-react'
@@ -72,7 +73,7 @@ export function WorkspaceSearch({network,networks,go,inspect,openVpnNetwork}:{
       }
     }
     for (const group of destinations) for (const page of group.pages) {
-      if (network || standalone(page.view)) items.push({key:pageKey(page),label:page.title,icon:group.icon,
+      if (network || standalone(page.view)) items.push({key:pageKey(page),label:page.title,icon:pageIcons[page.view],
         hint:group.label+' · 页面',visit:()=>go(page.view,network?.id,page.section)})
     }
   }
