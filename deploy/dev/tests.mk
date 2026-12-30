@@ -22,7 +22,7 @@ unit-server: image-tools
 	@$(TOOLS) cargo test --workspace --locked -- "$(CASE)"
 
 test-web: test-deps
-	@$(TOOLS) node --test $(addprefix web/tests/,$(addsuffix .mjs,activity advanced-settings api-contract architecture config-contract connectivity data-boundaries derp gateway firewall forwarding navigation network-fields node-list node-removal policy-drafts publication-rules session traffic vpn))
+	@$(TOOLS) node --test $(addprefix web/tests/,$(addsuffix .mjs,activity advanced-settings api-contract architecture config-contract connectivity control-trend data-boundaries derp gateway firewall forwarding navigation network-fields node-list node-removal policy-drafts publication-rules session traffic vpn))
 	@$(TOOLS) node web/tests/ui-contract.mjs
 
 test-architecture: image-tools
@@ -99,6 +99,7 @@ test-browser: test-dist test-debug image-browser
 	@$(BROWSER) node web/tests/target-list.mjs
 	@$(BROWSER) node web/tests/loading.mjs
 	@$(BROWSER) node web/tests/system-commands.mjs
+	@$(BROWSER) node web/tests/control-trend-ui.mjs
 	@$(BROWSER) node web/tests/boundaries.mjs
 	@$(BROWSER) node web/tests/routes.mjs
 	@$(BROWSER) sh -ec 'for mode in BROWSER_ET RESOURCES SERVICE_BINDS OPS; do env LAYERNET_$$mode=1 node web/tests/smoke.mjs; done'

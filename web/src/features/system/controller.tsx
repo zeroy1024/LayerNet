@@ -20,10 +20,11 @@ const percent=(n:number|null)=>n==null?'—':n.toFixed(1)+'%'
 function Trends({r}:{r?:Runtime}){
   const [range,setRange]=useState<'1h'|'24h'>('1h')
   const query=useQuery(measurementsOptions(range))
+  const interval=range==='1h'?'30 秒':'5 分钟'
   const metrics=[
-    {key:'cpu',name:'CPU 使用率',value:percent(r?.cpu_percent??null),help:'进程 CPU 时间占比，100% 对应一个逻辑核心。'},
-    {key:'rss',name:'常驻内存',value:size(r?.rss_bytes),help:'LayerNet 进程当前占用的物理内存。'},
-    {key:'p95',name:'API 延迟 P95',value:ms(r?.http_p95_ms),help:'近一分钟内 95% 的请求返回响应头所需的时间上界，按区间估算。'},
+    {key:'cpu',name:'CPU 使用率',value:percent(r?.cpu_percent??null),help:'进程 CPU 时间占比，100% 对应一个逻辑核心。趋势每 '+interval+' 取平均值，提示中保留峰值。'},
+    {key:'rss',name:'常驻内存',value:size(r?.rss_bytes),help:'LayerNet 进程当前占用的物理内存。趋势每 '+interval+' 取末值，提示中保留峰值。'},
+    {key:'p95',name:'API 延迟 P95',value:ms(r?.http_p95_ms),help:'近一分钟内 95% 的请求返回响应头所需的时间上界，按区间估算。趋势每 '+interval+' 取最高的 P95。'},
   ] as const
   return <SettingsGroup title="运行监控" actions={
     <ToggleGroup className="select-group" aria-label="监控时段" value={[range]} spacing={1} onValueChange={([v])=>{if(v==='1h'||v==='24h')setRange(v)}}>
