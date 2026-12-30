@@ -188,7 +188,9 @@ async function exercise(browser,width,height,theme) {
       state.network.revision++
       await page.evaluate(id=>window.emitUpdate('config:'+id),state.network.id)
       await dialog.getByText(/此配置已被更新/).waitFor()
-      await expect(button('确认发布',dialog)).toBeDisabled()
+      await expect(button('确认发布',dialog)).toHaveCount(0)
+      await expect(button('查看最新配置',dialog)).toBeEnabled()
+      await expect(dialog.getByRole('alert')).toHaveCount(1)
       await shot('state-stale')
     }
     assert.equal(writes.filter(w=>w.key!==path+'/preview').length,states?1:0)

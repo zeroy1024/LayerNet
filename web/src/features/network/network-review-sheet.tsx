@@ -1,3 +1,4 @@
+import {VersionConflict} from '@/components/version-conflict'
 import {deployment,type Deployment} from '@/lib/policy/deployment'
 import {useSubmission} from '@/hooks/use-submission'
 import {useConfigPreview} from '@/hooks/use-config-preview'
@@ -27,6 +28,7 @@ export function NetworkReviewSheet({network,config,draft,changes,newRange,mtuCha
   onPublished:(delivery?:Deployment)=>void
 }) {
   const [base] = useState(network)
+  const [reviewed] = useState(changes)
   const {pending,error,begin,fail}=useSubmission<'publish'>()
   const errorId = useId()
   const {rootProps, close} = useOverlay(onClose, pending)
@@ -62,15 +64,16 @@ export function NetworkReviewSheet({network,config,draft,changes,newRange,mtuCha
           <span className="sub">v{base.revision}</span>
         </div>
         <section className="note-stack">
-          <ReviewChanges changes={changes}/>
+          <ReviewChanges changes={stale?reviewed:changes} title={stale?'我的修改':undefined}/>
           {newRange && <p className="notice">请确认手动填写的转发目标和防火墙网段仍然有效。</p>}
         </section>
         {!stale && !unavailable && <ConfigImpact network={network} preview={preview} blocked={blocked} mtuChanged={!!mtuChanged}/>}
-        {stale && !pending && <Alert variant="destructive"><CircleAlert/><AlertDescription>网络配置已更新至 v{network.revision}，请关闭后重新核对。</AlertDescription></Alert>}
-        {error && <Alert id={errorId} variant="destructive"><CircleAlert/><AlertDescription>{error}</AlertDescription></Alert>}
+        {stale && !pending && <VersionConflict id={errorId} base={base.revision} current={network.revision}
+          error={error} action="请返回草稿，重新载入后核对修改。"/>}
+        {!stale && error && <Alert id={errorId} variant="destructive"><CircleAlert/><AlertDescription>{error}</AlertDescription></Alert>}
       </ScrollPanel>
       <SheetFooter>
-        <Button type="button" variant="ghost" disabled={pending} onClick={close}>返回修改</Button>
+        <Button type="button" variant="ghost" disabled={pending} onClick={close}>{stale && !pending?'返回草稿':'返回修改'}</Button>
         <Button type="button" disabled={!preview.confirmable} onClick={()=>void confirm()}>
           {!pending && <ArrowUpRight/>}{pending ? '提交中…' : '确认发布'}
         </Button>

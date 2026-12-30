@@ -1,3 +1,4 @@
+import {VersionConflict} from './version-conflict'
 import {useEffect,useId,type ReactNode} from 'react'
 import {CircleAlert,ArrowUpRight} from 'lucide-react'
 import {message} from '@/api/client'
@@ -37,13 +38,15 @@ export function Publish(props:PublishProps) {
     if (error) document.getElementById(errorId)?.scrollIntoView({block:'nearest'})
   },[error,errorId])
 
+  const conflict=stale && !pending
   const feedback = <>
-    {!pending && unavailable && (retryPolicy ?
+    {!pending && !stale && unavailable && (retryPolicy ?
       <Alert variant="destructive"><CircleAlert/><AlertDescription>{unavailable}
         <Button variant="link" type="button" onClick={retryPolicy}>重试</Button>
       </AlertDescription></Alert> : <p role="status" className="muted">{unavailable}</p>)}
-    {stale && !pending && <Alert variant="destructive"><CircleAlert/><AlertDescription>网络版本已更新，请关闭并重新检查配置。</AlertDescription></Alert>}
-    {error && <Alert id={errorId} variant="destructive"><CircleAlert/><AlertDescription>{error}</AlertDescription></Alert>}
+    {conflict && <VersionConflict id={errorId} base={base.revision} current={network.revision} error={error}
+      action={unavailable??'请关闭后重新核对配置。'}/>}
+    {!stale && error && <Alert id={errorId} variant="destructive"><CircleAlert/><AlertDescription>{error}</AlertDescription></Alert>}
   </>
   const impact = !stale && !unavailable && <>
     <ReviewFields facts={facts}/>
@@ -78,14 +81,14 @@ export function Publish(props:PublishProps) {
           {feedback}
           <section><h3>{title}{subject && ' · '+subject}</h3>
             {description && <p className="hint break-words">{description}</p>}</section>
-          {impact}
+          {conflict?<ReviewFields facts={facts}/>:impact}
         </> : children}
         {!review && feedback}
       </ScrollPanel>
       <SheetFooter>
         <Button type="button" variant="ghost" disabled={pending}
           onClick={cancel}>
-          {review && children ? '返回修改' : '取消'}
+          {review && children ? conflict?'查看草稿':'返回修改' : '取消'}
         </Button>
         {review ? <Button key="confirm" type="button" variant={danger || stop ? 'destructive' : 'default'}
           disabled={!confirmable} onClick={confirm}>

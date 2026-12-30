@@ -1,3 +1,4 @@
+import {ConfigConflict} from './config-conflict'
 import {deployment,type ChangeNotice} from '@/lib/policy/deployment'
 import {retryNotice} from './node-types'
 import {nodeActions} from '@/lib/engine/admission'
@@ -36,7 +37,12 @@ interface Props extends OverviewStatus {
   onSuccess:ChangeNotice
 }
 
-export function EditConfig({network,node,onClose,onSuccess,unavailable,retryOverview}:Props) {
+export function EditConfig(props:Props) {
+  const [attempt,setAttempt]=useState(0)
+  return <ConfigEditor key={attempt} {...props} restart={()=>setAttempt(n=>n+1)}/>
+}
+
+function ConfigEditor({network,node,onClose,onSuccess,unavailable,retryOverview,restart}:Props & {restart:()=>void}) {
   const id = useId()
   const nameRef = useRef<HTMLInputElement>(null)
   const [base] = useState({network,node})
@@ -165,6 +171,14 @@ export function EditConfig({network,node,onClose,onSuccess,unavailable,retryOver
       fail(e)
     }
   }
+
+  if(stale && !pending)return <Sheet {...rootProps}>
+    <SheetContent>
+      <ConfigConflict base={base} network={network} node={node} changes={changes} error={error}
+        close={close} restart={restart} unavailable={unavailable} retry={retryOverview}/>
+      {guard}
+    </SheetContent>
+  </Sheet>
 
   return (
     <Sheet {...rootProps}>
@@ -295,8 +309,7 @@ export function EditConfig({network,node,onClose,onSuccess,unavailable,retryOver
             </>
           )}
           {error && <Alert id={id+'-error'} variant="destructive"><CircleAlert/><AlertDescription>{error}</AlertDescription></Alert>}
-          {!pending && <OverviewNotice unavailable={stale ? '此配置已被更新。请关闭后重新打开，再核对变更。' : unavailable}
-            retryOverview={stale ? undefined : retryOverview}/>}
+          {!pending && <OverviewNotice unavailable={unavailable} retryOverview={retryOverview}/>}
         </ScrollPanel>
         <SheetFooter>
           <Button type="button" variant="ghost" disabled={!!pending} onClick={preview ? back : close}>

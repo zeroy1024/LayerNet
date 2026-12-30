@@ -123,4 +123,46 @@ await withBrowser(async browser=>{
     ])
     console.log('✓ 联合配置和历史恢复分别按目标版本追踪，重新查看旧版本不触发额外写入')
   })
+
+  await scenario(async({network,policy,page,go,button,dialog,handlers,path,writes,expect,status,update})=>{
+    const member=network.nodes[0]
+    handlers.set('POST '+path+'/preview',reply=>reply({affected:[member.id],impacts:{[member.id]:'rebuild'},warnings:[]}))
+    handlers.set('PATCH '+path+'/nodes/'+member.id,reply=>reply({error:'原发布未完成'},409))
+    await go('nodes&detail='+member.id)
+    await button('节点配置').click()
+    await button('单独设置',dialog).click()
+    await dialog.locator('input[name=mtu]').fill('1320')
+    await button('预览变更',dialog).click()
+    await button('确认发布',dialog).click()
+    await dialog.getByText('原发布未完成',{exact:true}).waitFor()
+    await expect.poll(()=>writes.length).toBe(3)
+    network.revision++
+    member.revision++
+    member.mtu_override=1340
+    member.effective_mtu=1340
+    policy.overrides[member.id]={latency_first:true}
+    await update()
+    await expect(dialog.getByRole('heading',{name:'配置版本冲突'})).toBeVisible()
+    await expect(dialog.getByRole('alert')).toHaveCount(1)
+    await expect(dialog).toContainText('上次提交 · 原发布未完成')
+    await expect(dialog).toContainText('网络版本 v10 → v11')
+    await expect(dialog).toContainText('节点版本 v3 → v4')
+    await expect(dialog).toContainText('独立 1320')
+    await expect(button('确认发布',dialog)).toHaveCount(0)
+    await expect(status).toHaveCount(0)
+    await button('查看最新配置',dialog).click()
+    await expect(dialog.getByText('独立 1340 B',{exact:true})).toBeVisible()
+    await button('基于最新配置编辑',dialog).click()
+    const prompt=page.getByRole('alertdialog')
+    await button('取消',prompt).click()
+    await prompt.waitFor({state:'hidden'})
+    await expect(dialog).toContainText('独立 1320')
+    await button('基于最新配置编辑',dialog).click()
+    await button('放弃修改',prompt).click()
+    await expect(dialog.locator('input[name=mtu]')).toHaveValue('1340')
+    await expect(button('预览变更',dialog)).toBeDisabled()
+    await expect(dialog.getByRole('combobox',{name:'延迟优先',exact:true})).toContainText('开启')
+    assert.deepEqual(writes.map(w=>w.method),['POST','PATCH','POST'])
+    console.log('✓ 冲突时单一提示、只读核对、取消放弃和重新编辑均保留版本保护，不重发')
+  },{width:320,height:640})
 })

@@ -1,3 +1,4 @@
+import {VersionConflict} from '@/components/version-conflict'
 import {deployment,type Deployment} from '@/lib/policy/deployment'
 import {useSubmission} from '@/hooks/use-submission'
 import {useState, useRef} from 'react'
@@ -43,11 +44,10 @@ export function Restore({network,rev,onClosed}:{network:Network;rev:number;onClo
       </SheetHeader>
       <ScrollPanel className="body-fields">
         {comparison.isFetching && <p role="status">正在读取版本…</p>}
-        {!saving&&stale&&<Alert variant="destructive"><CircleAlert/><AlertDescription>
-          当前版本已变更，请关闭后重新比较。
-        </AlertDescription></Alert>}
+        {!saving && stale && <VersionConflict base={base} current={network.revision!==base?network.revision:data?.revision??base}
+          error={error || (loadError?message(loadError):undefined)} action="请关闭后重新比较。"/>}
         {data&&!loadError&&<Compare data={data} rev={rev} network={network}/>}
-        {(error||loadError)&&<Alert variant="destructive"><CircleAlert/><AlertDescription>
+        {!stale&&(error||loadError)&&<Alert variant="destructive"><CircleAlert/><AlertDescription>
           {error||message(loadError)}
           {!stale&&<Button variant="link" disabled={comparison.isFetching} onClick={()=>{
             setError('')
