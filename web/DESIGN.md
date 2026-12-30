@@ -1,240 +1,250 @@
-# LayerNet 前端设计系统
+# LayerNet frontend design system
 
-页面入口和事件订阅位于 [app](src/app/)，各业务页面位于 [features](src/features/)，[api](src/api/)定义接口，[queries](src/queries/)维护缓存和刷新，[lib/engine](src/lib/engine/)负责引擎字段归属与继承。接口与配置的分工见[前端边界](../docs/architecture.md#前端边界)。
+**English** · [简体中文](DESIGN.zh-CN.md)
 
-业务页从 [`@/components/ui`](src/components/ui.tsx) 引入控件。组件源文件来自 shadcn/ui 的 `base-mira` 注册表，每个文件首行保留来源。分段选择、通知、加载状态和悬浮提示分别使用同一注册表的 ToggleGroup、Toast、Spinner 和 Tooltip。图标从 `lucide-react` 引入，站点图标沿用 Layers。
+[App](src/app/) owns entry points and event subscriptions. [Features](src/features/) contain pages, [API](src/api/) defines contracts, [queries](src/queries/) own caching and refresh, and [engine](src/lib/engine/) owns field definitions and inheritance. See [frontend boundaries](../docs/architecture.md#frontend-boundaries).
 
-组件升级时以 [components.json](components.json) 为准，核对上游变更与本地的 Lucide 图标、中文辅助文本、尺寸和 `data-slot`。业务页组合已有控件，通用样式在 [controls.css](src/components/ui/controls.css) 维护。
+Import controls from [`@/components/ui`](src/components/ui.tsx). Keep the shadcn/ui `base-mira` registry source on each file's first line. Use its ToggleGroup, Toast, Spinner and Tooltip for segmented choices, notifications, loading and hints. Use `lucide-react` icons and Layers for the site mark.
 
-## 信息层级与辅助文案
+Follow [components.json](components.json) on upgrades. Compare upstream with local icons, Chinese assistive copy, sizes and `data-slot`. Compose existing controls. Maintain common styles in [controls.css](src/components/ui/controls.css).
 
-标题行按「名称、数量、说明图标」排列，操作放在行尾。列表、详情抽屉、表单和弹窗使用同一套判断标准。用户无需展开说明就能判断当前状态、能否操作以及操作后果。
+## Information hierarchy and help
 
-| 处理 | 内容 | 示例 |
+Order heading items as name, count, help icon, then actions at the far end. Apply the same rules in lists, drawers, forms and dialogs. Keep current state, action availability and consequences visible without opening help.
+
+| Treatment | Content | Examples |
 | --- | --- | --- |
-| 直接显示 | 当前值、数量、来源、版本、同步状态、未保存变更、加载与空状态 | 预计接收 6 台、未见通告、暂无上报 |
-| 就近显示 | 实际校验错误、当前权限限制、阻塞原因、操作风险和发布影响 | 网段重叠、清空后停止监听、删除前需解除的依赖 |
-| 收入说明 | 填写格式、允许范围、分隔符、留空行为、统计口径、匹配逻辑、术语、继承机制、数据来源 | 「VPN 网段」解释前缀范围，「默认设备路由」解释可填网段及分隔方式，「预计接收」解释通告来源 |
-| 删除 | 复述标题、按钮用途、点击或展开指引、重复介绍 | 已有可操作的链路列表时，省去「点选链路查看详情」 |
+| Show directly | Values, counts, source, version, sync, unsaved changes, loading and empty states | Six expected receivers, advertisement unseen, no report |
+| Show inline | Validation errors, current permissions, blockers, risks and impact | Overlap, clearing stops listening, removal dependency |
+| Put in help | Format, ranges, separators, blank values, metrics, matching, terms, inheritance and source | VPN prefix limits, route formats and advertisement evidence |
+| Remove | Repeated titles, button descriptions, click and expand instructions | Omit instructions to select an actionable link row |
 
-一句话混有状态和原理时拆开处理。说明就近放在最小适用范围，同一标题或字段最多一个图标。多个字段共用的说明放在分组标题旁。用一两句短文讲清含义，操作步骤、链接、代码和需要复制的信息保留在正文或专门的操作区。
+Separate status from explanations. Use one icon at the smallest applicable scope. Put shared explanations on group headings. Explain in one or two sentences. Keep steps, links, code and copyable information in the body or action area.
 
-新建和编辑表单都要检查初始、输入无效、有效变更、恢复原值四种状态。正常填写时，字段下方不重复展示静态规则，简短的动态数量可放在标签行末。校验失败时在输入框旁显示具体原因。依赖变更的风险提示只在满足条件时出现，恢复原值后消失，预览时保留。以 VPN 网络为例，仅改名称无需提示重新导入设备配置。
+Review initial, invalid, changed and reverted states in create and edit forms. Avoid repeated static rules beneath normal inputs. Short dynamic counts can end the label row. Show specific failures by the field. Keep change-dependent risk notices through preview and remove them on revert. A VPN rename alone needs no profile reimport warning.
 
-### 输入框占位提示
+### Placeholders
 
-- 名称、地址和有特定格式的字段给一个简短示例。端口、MTU 等有上下限的数值字段显示可用范围。字段清空后才显示提示，已有的默认值和自动分配逻辑保留。
-- 留空会触发自动分配、继承或取消限制时，优先提示留空的结果。规则、风险和错误仍保留在字段说明或正文中，输入后也能查看。
-- 带搜索图标的筛选框直接列出可搜索的内容，下拉框内的搜索框用「搜索…」。标签和无障碍名称独立保留，检查窄屏并排字段的提示能否完整显示。
-- 管理员凭据、删除与接管确认、只读值、文件上传和原生日期时间控件不加占位提示。需要用户复述的对象名称放在确认字段的标签中。
+- Give a short example for names, addresses and formatted fields. Show valid numeric ranges for ports and MTU. Preserve prefilled and allocated values.
+- Prefer the outcome of leaving a value empty for allocation, inheritance or unrestricted options. Keep rules, errors and risks accessible after typing.
+- Icon filters name searchable content. Dropdown inputs use “Search…”. Preserve separate labels and accessible names. Check side-by-side fields on narrow screens.
+- Omit placeholders for credentials, deletion or takeover confirmation, read-only fields, uploads and native date/time controls. Put the name to confirm in the label.
 
-### 说明组件
+### Help components
 
-- 页面标题通过 [Header](src/components/feature-header.tsx) 的 `help` 提供说明，`note` 留给动态摘要和当前限制。分区用 `.help-caption` 将标题和 [HelpTip](src/components/ui/tooltip.tsx) 并排，图标置于标题标签外，保留标题名称与层级。
-- 字段用 [HelpLabel](src/components/ui/field.tsx)，`htmlFor` 对应输入控件。将 `descriptionId` 加入控件的 `aria-describedby`，与可见限制、错误的 ID 共存。说明关闭后读屏仍能读取。图标与标签、开关、按钮、折叠触发器并列，避免嵌套交互。已有状态文字和数值可用 `HintTrigger`，操作按钮使用 `TooltipTrigger`。
-- 统一使用 14 px 的 Lucide Info，默认弱色、无底无框，悬停或聚焦变蓝，保留键盘焦点轮廓。桌面命中区 24 px，粗指针 32 px。鼠标悬停或键盘聚焦显示，点击不关闭、不触发行操作。移开或移焦后收起，Esc 优先关闭说明。触屏轻触查看，点外部收起。
-- 调整时按涉及范围抽查桌面和窄屏，关注弹层是否误开、内容是否越界、字段是否被误触、风险与失败状态是否仍可见。路由详情的交互示例见 [routes.mjs](tests/routes.mjs)。
+- Use [Header](src/components/feature-header.tsx) `help` and reserve `note` for dynamic state or restrictions. Use `.help-caption` to place [HelpTip](src/components/ui/tooltip.tsx) outside the heading, preserving its accessible name and hierarchy.
+- [HelpLabel](src/components/ui/field.tsx) uses `htmlFor`. Include `descriptionId` in `aria-describedby` alongside visible constraints and errors. Keep descriptions readable when closed. Place icons beside labels, switches, buttons and triggers without nesting controls. Use `HintTrigger` on values and `TooltipTrigger` on actions.
+- Use a muted 14 px Lucide Info without fill or border, blue on hover or focus with visible focus outline. Targets measure 24 px on desktop and 32 px for coarse pointers. Hover or focus opens help. Clicking the icon keeps it open without triggering rows. Leave or blur closes. Escape closes help first. Tap to view, tap outside to dismiss.
+- Check desktop and mobile for unintended overlays or edits, overflow, risks and errors. See [route interactions](tests/routes.mjs).
 
-## 信息架构与导航
+## Information architecture and navigation
 
-桌面端顶栏横跨窗口，下方左侧为导航，右侧为正文。侧栏默认展开，底部按钮可将它收为 64px 宽的图标栏。折叠后，鼠标悬停或键盘聚焦时在图标右侧显示标题。切换页面保留折叠状态。高度不足时，菜单独立滚动，折叠按钮始终可见。
+A full-width desktop header sits above left navigation and main content. The sidebar starts expanded. Its persistent bottom control collapses to a 64 px rail with right-side hover and focus labels. Retain that choice on navigation. Scroll the menu separately when height is constrained.
 
-[导航定义](src/lib/navigation.ts)统一管理 9 个网络功能分组（概览、节点、连接、路由、服务、防火墙、VPN、活动、设置）、底部固定的全局「系统」设置、网络管理与搜索入口。顶部网络选择器支持创建、导入和管理全部网络。桌面左侧主导航、手机底部导航共用这份定义。各功能分组的标签统一放在顶栏。VPN 只有「VPN 网络」和「接入网关」两个标签。点击 VPN 网络名进入该网络的接入设备列表。使用 Ctrl 或 Command 加 K 搜索当前网络的节点、IP、网段和规则，或切换网络和页面。
+[Navigation](src/lib/navigation.ts) supplies desktop and mobile with Overview, Nodes, Connections, Routes, Services, Firewall, VPN, Activity and Settings, plus global System at the bottom, network management and search. The top picker creates, imports and manages networks. Group tabs appear in the header. VPN has Networks and Gateways. A network name opens its devices. Ctrl/Command+K finds nodes, IPs, networks, subnets, rules and pages.
 
-顶栏右侧依次放置全局搜索、主题切换和退出登录。所有已登录会话都提供退出入口。「系统 → 控制面」展示版本与管理入口，数据自动更新，读取失败时就近重试。告警标记放在「活动」导航，手机同时标记「更多」。
+The header ends with global search, theme and sign out for every session. System → Control plane shows versions and endpoints with automatic updates and inline retry. Mark alerts on Activity and mobile More.
 
-「系统 → 控制面」汇总整个实例的健康、进程趋势、管理连接和配置同步。运行监控使用共享色彩变量和紧凑折线，历史缺测处断开，当前值过期显示未知。控制面告警与当前网络的节点事件分开，在「活动 → 系统事件」查看，备份与恢复操作仍只放在「系统维护」。
+Show global health, process trends, management connections and configuration convergence. Use shared colors and compact lines. Break gaps and mark expired values unknown. Show controller alerts under Activity → System events separately from network events. Keep backup and recovery in Maintenance.
 
-运行监控的实时数值保留 5 秒刷新。近 1 小时趋势按 30 秒汇总，24 小时趋势从每分钟快照按 5 分钟汇总。CPU 取平均值，常驻内存取末值，API 延迟取区间内最高的 P95。悬停或轻触只显示一行时间和对应指标值。缺测处断开，缺测前后的读数不合并。横轴按实际历史范围标注时间，短历史可精确到秒。
+Refresh live values every five seconds. Aggregate the last hour in 30-second buckets and daily minute snapshots in five-minute buckets. Use mean CPU, last RSS and maximum API p95. Hover or tap shows a single line of time and value. Keep gaps separate. Label the actual time range down to seconds for short histories.
 
-已有网络时首页为网络概览。桌面端上排展示网络拓扑和实时吞吐，下排展示事件与日志和节点流量。窄屏依次展示实时吞吐、网络拓扑、事件与日志、节点流量。概览的「事件与日志」与活动页的「全部」使用同一份数据，按时间倒序显示最近 300 条记录。点击「查看全部」进入活动页，可按类型筛选或搜索。
+### Overview and topology
 
-概览和网络事件页在有当前异常时显示「需要关注」。离线、同步失败和已确认的通信异常按当前网络快照统计，历史断开与恢复记录只计入事件。涉及网关的节点优先列出，链路按告警级别和受影响通道的丢包率选择方向打开路径分析。总览获取失败时标注快照状态，缺少当前链路明细时只显示实际能定位的数量。
+With networks present, open Overview. Desktop places topology and live throughput above events and node traffic. Narrow screens order throughput, topology, events, traffic. Events and Activity → All share the latest 300 entries newest first. View all opens filtering and search.
 
-拓扑缩略图至多显示 8 个节点，存在待接入节点时在图例旁显示快捷入口。节点对按无向关系去重，已有直连通道时归为直连，只有转发路由时归为中继。离线和缺少上报分开记录。直连质量按后端的节点对状态着色，部分通道异常与已确认通信质量下降、严重异常分开计数。只有已确认的通信异常进入「需要关注」。
+Show Needs attention on Overview and network events only for current offline nodes, failed synchronization and confirmed quality problems. Keep historical disconnects and recoveries in events. Prioritize gateways. Choose path direction by severity and affected-channel loss. Mark stale snapshots on read failure. Show only locatable counts when detail is missing.
 
-概览拓扑只展示节点和实时链路。完整拓扑默认在网关下方展示已启用的代理子网和 VPN 网络。灰色实线表示子网代理，青蓝色点线表示 VPN 关联。共享 VPN 只显示一次，连接所有关联的启用网关。资源连线不计入直连、中继或在线统计，不显示延迟和流量动画。
+The preview shows up to eight nodes and links to pending enrollment beside the legend. Deduplicate unordered pairs. A direct channel qualifies as direct. A forwarding route alone indicates relay. Separate offline from missing reports. Use backend pair colors and distinct counts for partial, degraded and critical. Only confirmed problems enter Needs attention.
 
-网关靠近资源排列，采样更新不重排节点。空间不足时按类型和网关聚合，在信息栏展开成员。手机端聚焦网关后再展示分支。选择资源突出关联网关，可跳转至对应的路由或 VPN 网络。画布左下角提供代理子网、VPN 网络、链路延迟和流量动画开关，在当前标签页内记住选择。
+Overview shows nodes and live links. Full topology adds enabled proxy subnets with solid gray lines and VPN networks with dotted cyan lines. Render a shared VPN once and link it to all associated enabled gateways. Resource edges carry no latency, traffic or connectivity counts. Share role icons and colors across node lists, topology, inspectors and usage tables.
 
-概览和完整拓扑共用节点聚焦与链路详情。选择节点突出关联链路，概览下方始终保留图例。再次选择同一节点或点击空白处恢复全图。展开完整拓扑时保留聚焦。从概览的节点流量表或节点详情进入时，直接聚焦目标节点。右侧信息栏可按名称或虚拟 IP 搜索切换节点，选中后在基本信息下方展示流量图，再列出对端链路、关联资源和节点连接信息。窄屏选中节点后自动滚动到画布下方的信息栏。打开链路延迟图层后，完整拓扑为每条关联链路显示一个读数。优先标在连线上，避让节点、资源和其他读数，放不下时移到对端的虚拟 IP 下方。节点连接信息始终展开，桌面端整个信息栏一起滚动，窄屏随页面滚动。缩略图和手机将读数放在对端名称下。直连展示聚焦方向的默认通道延迟，默认标识未知时优先展示活跃通道，再回退到最快通道。只有对侧有通道时使用对侧读数。中继展示已上报的路径延迟，缺测保留为空。悬停可查看方向和指标，点击打开分方向、分通道的链路质量详情。
+Place gateways near resources. Sampling never rearranges nodes. Group by kind and gateway when crowded and show members in the inspector. On phones show branches after gateway focus. Selecting resources highlights owners and links to routes or VPN. Bottom-left toggles for proxy networks, VPN, latency and motion remember choices within the tab.
 
-概览页的实时吞吐和节点流量详情使用镜像面积图，零线居中，上下刻度对称。蓝色上行（发送）向上，绿色下行（接收）向下，填充向零线渐淡。纵轴和悬浮提示都显示非负值。缺测处断开，单独的采样点仍可见。实时速率来自同一对端连续两次遥测上报的字节差。分钟图和 24 小时累计值使用控制面保存的相邻分钟记录，缺失和计数器回退处留空。新环境缺少历史分钟数据时，近 15 分钟视图先展示本页收集的实测速率。网络汇总按节点接口统计，通信两端可能分别计入。这些数据不代表运营商计费流量。
+Both maps share focus and link details. Keep the preview legend visible. Reselect a node or select empty space to clear. Preserve focus when expanding or opening from node detail or traffic. Search the inspector by name or virtual IP. Show identity, traffic, peers, resources and always-visible connection details. Scroll the whole desktop inspector. On narrow layouts scroll the page to the inspector below the map.
 
-实时吞吐与节点流量共用本地时间轴。近 15 分钟、1 小时、6 小时和 24 小时分别按 5 分钟、15 分钟、1 小时和 4 小时对齐刻度。横轴只显示时分，右端固定显示「现在」，空间不足时减少刻度。悬浮提示按采样精度显示时分或时分秒，跨日时加上月日。先列蓝色上行（发送），再列绿色下行（接收），顺序不随数值大小变化。
+Show one latency per related link when enabled. Avoid nodes, resources and other labels. Fall back below the peer IP or, on phones and previews, below the name. For direct links prefer the focused side's default channel, then an active channel, then the fastest. Use the reverse report only when necessary. Use reported path latency for relays and preserve unknowns. Hover shows direction and metrics. Select for per-direction and per-channel details.
 
-## 各页的信息与操作
+### Traffic charts
 
-同一份数据在不同页面回答不同问题。总览负责发现问题，点击状态或搜索结果定位到列表或详情。配置变更从明确的编辑或启停操作开始。表格优先展示决定下一步操作的字段，解释、明细和低频操作放在对应记录附近。
+Mirror areas about a centered zero with symmetric ticks. Blue send rises and green receive falls. Fade toward zero. Display positive magnitudes on axes and tooltips. Break gaps and preserve isolated points. Live rates use consecutive peer counter deltas. Minute charts and daily totals use adjacent stored minutes. Leave resets and gaps empty. For new networks show local measured rates in the 15-minute view until history exists. Network totals count interfaces at both ends and may differ from ISP billing.
 
-| 页面 | 首先判断什么 | 列表与后续操作 |
+Use local time. Align 15-minute, one-hour, six-hour and daily views to 5-minute, 15-minute, hourly and four-hour ticks. Use hours and minutes with Now fixed on the right. Reduce ticks when tight. Show seconds for precise samples and month/day across midnight. Always list blue send before green receive.
+
+## Page information and actions
+
+Use Overview to discover problems, then link statuses and search hits to lists or details. Require explicit edit or toggle actions. Prioritize decision fields in tables and keep explanations, detail and rare actions near the record.
+
+| Page | Question | Information and actions |
 | --- | --- | --- |
-| 网络概览 | 节点是否在线、配置是否回读、流量是否异常 | 在线、已同步和待接入数量进入对应筛选。点击流量行在网络拓扑中查看该节点的流量。 |
-| 网络管理与导入 | 当前在哪个网段，还能接入多少设备 | 点击网络行进入该网络概览，点击在线/总数进入节点列表。对照网段容量、地址分配方式、在线节点和资源数量。导入先核对节点地址、独立配置和资源启用范围。 |
-| 网络节点 | 哪些节点需要处理，哪些配置跟随网络 | 分开管理连接和配置回读。按名称、地址、角色或状态筛选；存在待接入节点时在摘要栏展示快捷筛选，切至待接入后显示预留地址与轮换凭据。支持多选节点批量修改覆盖配置。托管节点可从操作菜单撤销授权，确认框说明与既有直连和 DERP 通道的关系。已撤销节点单独筛选，可生成新凭据重新授权。节点详情顶部告警直接提供「重新下发」与「确认接管并开启同步」，底部只展示与当前节点有关的资源和正在使用的转发策略。 |
-| 拓扑与链路矩阵 | 哪两个节点之间出现问题 | 聚焦直连和中继，按方向查看协议、延迟、丢包。矩阵行列对应来源与目标。列表按一个来源展示目标，支持搜索、排序和只看丢包超限的方向。 |
-| 路径分析 | 去程和回程是否相同 | 同时显示双方上报的选路、下一跳、代价和路径延迟。另列直连通道角色、连续观测时长、延迟、RTT 波动、探测丢包、收发量和 UDP 纠错明细。可按方向和协议查看趋势、切换记录与重连次数。方向可交换并随地址保存。 |
-| 网络拓扑 · 节点流量 | 选中节点在哪段时间收发了多少数据 | 仅在选中节点时加载，默认选取能覆盖已有采样的最短预设时段。可切换 15 分钟、1 小时、6 小时、24 小时。总量与曲线使用同一范围，时间轴基于控制面时钟同步。 |
-| 路由与服务 | 流量由谁承接、去往哪里 | 路由可按目标 IP 查找所属网段，展开查看相关服务。服务展示监听节点、绑定范围、目标地址及关联资源。配置回读不代表端到端连通性。 |
-| 防火墙 | 首条命中的规则是哪条，未命中怎么办 | 顺序、源地址、目标地址、协议、两端端口、动作、命中和启用状态同屏对照。长列表定位规则时保留原顺序。拖动排序、箭头调整与规则启停先写入本地草稿，确认后统一「预览并发布」。 |
-| VPN | 地址池还剩多少，设备从哪个网关接入 | VPN 网络设置管理网关关联，网络详情管理接入设备。共用的监听配置由「接入网关」统一管理。只显示当前入口和设备 IP 匹配的上报，缺报保留未知。 |
-| 活动与版本 | 何时发生了什么，现在是否恢复 | 「事件与日志」区分全部、异常告警和操作记录，可定位节点。「配置版本」支持比较与恢复，恢复前核对阻断原因、影响范围和配置差异。「系统事件」按控制面展示。 |
-| 设置 | 默认值影响谁，DNS、地址和安全是否就位 | 「常规与地址」管理固定 IPv4 地址池、IPv6、虚拟网卡和 MTU。新节点默认自动分配地址，也可手动指定。关闭自动分配后必须填写地址。「组网与中继」管理连接、手动对端及 DERP。「DNS 管理」管理域名和解析区域。「接入与安全」管理加密和跨网络中继权限，汇总节点身份与公钥绑定。「传输与性能」管理传输代理、数据转发、弱网优化和资源使用。 |
-| DERP 中继 | 哪些地址将下发给哪些节点 | 在「设置 → 组网与中继」管理中继。导入地图先筛选、勾选，再核对地址和受影响的实例。中继总开关与各地址开关分别确认。同步详情分开展示客户端回读、本机内部通道和经 DERP 的路由。 |
-| 系统 | 控制面和会话是否正常，备份位于何处 | 固定在主导航底部。控制面、账户与安全、界面外观、系统维护分别管理连接、会话、主题及数据库快照。 |
+| Overview | Are nodes online, synced and carrying expected traffic? | Counts link to online, synced and pending filters. Traffic rows focus nodes in topology. |
+| Networks and import | Which subnet and how much room? | Row opens overview. Online/total opens nodes. Compare capacity, allocation, online and resource counts. Review addresses, overrides and enabled resources before import. |
+| Nodes | Which nodes need action or inherit settings? | Separate management from readback. Filter by name, IP, role or status. When pending, offer a shortcut to reserved addresses and rotation. Support bulk overrides. Explain existing direct and DERP links before revocation. Filter revoked nodes and reauthorize with new credentials. Offer retry and takeover in detail alerts. Show relevant resources and effective policies below. |
+| Topology and matrix | Which pair is affected? | Inspect direct and relay paths and directional protocol, delay and loss. Rows are sources, columns targets. Search and sort one source's targets or filter to excessive loss. |
+| Path analysis | Do directions differ? | Show route, next hop, cost and latency for both. Separate channel roles, continuous observation, delay, jitter, loss, traffic and UDP FEC. Inspect trends, switches and reconnects by protocol and direction. Swap endpoints and retain them in the URL. |
+| Node traffic | How much and when? | Load only on selection. Choose the shortest preset covering available samples. Offer 15 minutes, 1, 6 and 24 hours. Use the same range and server clock for totals and charts. |
+| Routes and services | Who handles the traffic and where? | Search by target IP and show related services. List listener, scope, target and links. Readback alone cannot prove reachability. |
+| Firewall | What matches first and what is the fallback? | Compare order, endpoints, protocols, both ports, action, hits and status. Locate without reordering. Drag, arrow moves and toggles update one local draft for preview and publication. |
+| VPN | Which gateway and how much capacity? | Manage associations on networks, devices in detail and shared listeners under Gateways. Show only current portal and device IP matches. Missing reports remain unknown. |
+| Activity | What happened and has it recovered? | Filter events to all, alerts or operations and locate nodes. Compare and restore revisions after checking blockers, impact and diffs. System events are global. |
+| Settings | Which nodes inherit these settings? | General owns IPv4 allocation, IPv6, TUN and MTU. Require IP when automatic allocation is off. Mesh manages peers and DERP. DNS manages domains and zones. Security covers encryption, relay permissions, identities and pins. Transport covers proxies, forwarding, resilience and resources. |
+| DERP | Which endpoints go where? | Under Mesh filter and select map entries, review endpoints and instances. Confirm master and address switches separately. Distinguish readback, internal adapter and routes. |
+| System | Is the controller healthy and backed up? | Fixed at the bottom. Control plane, account and security, appearance and maintenance own connections, sessions, theme and snapshots. |
 
-全局搜索可用 Ctrl 或 Command 加 K 打开。命中节点进入对应详情，命中 VPN 设备进入所属 VPN 网络并标出对应行。发布预览按生效配置差异列出热更新、重建实例或无需更新，单独标注待接入、离线与仅观察状态。切换网络后清除原网络的节点与设备定位。
+Global search opens node details or highlights a VPN device inside its network. Preview classifies effective changes as patch, rebuild or unchanged, marking pending enrollment, offline and observation separately. Switching networks clears node and device focus.
 
-## 页面层级
+## Page hierarchy
 
-每项配置由一个模块负责编辑。跨模块只保留能定位到具体关联对象的链接，或当前任务缺少必要前置条件时的引导。目标页保留当前网络，筛选或标出相关项。防火墙始终保留完整匹配顺序。表格中的零值和未知值只展示文本，没有关联的详情区块不显示。
+Give each setting one editor. Cross-link actual associations or required prerequisites only. Carry network context, filter or highlight the target and preserve complete firewall order. Render zero and unknown as text. Hide empty related sections.
 
-从列表进入详情或其他模块时，浏览器返回恢复搜索、筛选、分页和滚动位置。每个网络共用当前节点勾选，避免返回时重新选中已取消的节点。筛选隐藏所选节点时显示可见和隐藏数量，支持查看完整选择和仅保留当前结果。批量恢复继承可以撤销，确认前核对具体覆盖项和受影响节点。
+Back restores search, filters, page and scroll. Keep current selections per network so deselected nodes stay cleared. Show visible and hidden counts with actions to review all or keep visible results only. Allow undo of batch inheritance reset and review exact overrides and impact before confirmation.
 
-网络名进入概览，非空的节点数进入节点列表。点击节点名进入详情，点击「配置」打开节点配置抽屉。「配置来源」只说明继承关系，计数、「有独立配置」筛选及设置页独立配置汇总均只统计节点配置可编辑的字段。节点身份在节点详情编辑，接入身份表中的节点名可定位到该节点。
+Network names open overview and nonempty counts open nodes. Node names open details. Configure opens the drawer. Count and filter overrides only for editable fields, including Settings summaries. Edit identity in node details. Link names from the access table.
 
-节点详情只读展示已关联的子网路由、端口转发、防火墙规则和 VPN 网关，已停用但仍有关联的资源也可定位。指定接收、排除路由、提供出口、使用出口和 SOCKS5 只在实际配置生效时显示对应链接，进入所属页面后定位节点。
+Node detail links associated routes, forwards, rules and VPN gateways read-only, including disabled references. Show reception, exclusion, exit provider or consumer and SOCKS5 links only when effective. Focus the node on arrival.
 
-矩阵每页最多显示 16 × 16 格，来源和目标独立翻页。列表每页显示 16 个目标。两种视图分别展示来源上报的实际选路和直连通道，单跳路由本身不能证明存在直连通道。质量状态由控制面提供。多通道延迟取最小有效值，丢包默认展示最高值，矩阵可限定默认或活跃通道。原始超限标记使用后端的通道分级，保留未触发告警的异常读数。FEC 显示激活数与 UDP 通道数。缺测排在实测值之后，保留零值。路径分析单独显示两个方向。
+Page matrix axes independently at 16 × 16 and target lists at 16. Separate reported routes from direct channels. A single hop alone is insufficient evidence. Use server quality. Show minimum measured delay and maximum loss by default. Allow default or active loss scopes. Preserve raw channel warnings below alert thresholds. Show active FEC over UDP count. Sort missing after measured and preserve zeros. Show both directions separately.
 
-点击服务名查看只读详情，编辑按钮保留直接入口。路由通告按接收端当前有效上报区分「已通告」「未见通告」和「暂无上报」。服务详情和路由详情可以定位真实关联的节点、规则、路由及 VPN 设备。监听节点事件按节点 ID 筛选，不能据此推断某个服务的访问记录。
+Service names open read-only details alongside explicit editing. Classify routes as advertised, unseen or unreported from current receiver evidence. Link actual nodes, rules, routes and VPN devices. Listener events filter by node ID and cannot establish access to an individual service.
 
-只有启用且能确定虚拟网入口的服务才提供「检查入口规则」。目的地址用监听节点自己的虚拟 IP，协议和端口取监听配置。来源留给用户填写，点击「检查匹配」后才按已发布规则模拟。入口变更后需重新载入。宿主机直接访问、转发后的目标端口和业务可达性都需要单独核实。
+Offer entry checks only for enabled services with a known virtual listener. Prefill its virtual IP, protocol and port. Ask for source. Run published-policy simulation on explicit request. Reload changed entries. Verify host access, backend ports and service reachability separately.
 
-路由只保留「子网路由」和「出口网关」。在新增或编辑抽屉中选择接收节点或使用节点，支持搜索名称、虚拟 IP 和移除标签。出口表分别统计首选、备用使用节点。在已有多个出口时可为每个使用节点调整当前网关的优先级，其他出口的相对顺序保持不变。
+Routes has Subnet routes and Exit gateways. In creation and edit drawers search names or virtual IPs and remove selection tags. Count primary and backup usage separately. Set each consumer's priority for that gateway while preserving other exits' relative order.
 
-子网路由和出口网关各保留一张资源表，工具栏通过「策略设置」打开抽屉。「配置对象」默认选中「网络默认」，可按节点名称或虚拟 IP 搜索并切换到单个节点。选择节点后可恢复继承。每次只发布当前对象的修改，有未保存的修改时切换对象需先确认。`receive` 和 `consumers` 链接按节点标识分别定位路由接收和出口选择的配置对象。
+Each tab has one resource table. Policy settings opens a drawer defaulting to network defaults. Search and switch by node name or virtual IP and allow inheritance reset. Publish only the current target. Confirm before abandoning unsaved edits. `receive` and `consumers` deep links select the node.
 
-子网路由在手动配置之后展示已启用 VPN 网络的回程路由。每个独立地址池一行，标记「系统生成」。网关数量按关联关系展示，预计接收显示「系统维护」，网关同步显示「—」。详情只读，可跳转到来源 VPN 网络。策略设置、路由编辑器和按发布节点筛选的列表只包含手动配置的路由。
+List enabled VPN return routes after manual subnets, one system-generated row per pool. Show associated gateway count, system-maintained reception and a dash for gateway sync. Read-only details link to the VPN network. Policy settings, editors and publisher-filtered lists contain only manual routes.
 
-子网路由支持自动接收、排除项、指定路由与额外网段。出口网关将默认提供开关和默认出口顺序放在同一份草稿中。单个节点可独立设置首选和备用出口。
+Subnet reception supports automatic, exclusions, selection and extra prefixes. Combine default exit provision and order in one draft. Each node can set a primary and backups.
 
-删除离线节点前读取最新策略，逐项列出会阻止删除的配置，并直接定位到相关资源。停用资源仍保留引用。服务目标和防火墙规则仅匹配 IP 时不阻止删除。检查未完成、读取失败、配置版本变化或节点重新上线时禁止确认。服务端在删除时再次校验版本、连接状态和剩余网络配置。
+Before deleting an offline node read the latest policy and list blockers with resource links. Disabled references count. Literal IP matches in services and rules do not block deletion. Block confirmation during checks, failure, version change or reconnection. Revalidate revision, connection and remaining settings on the server.
 
-VPN 网络列表通过网络名进入接入设备页。状态列提供启停开关，操作列提供编辑和删除。已启用但尚未关联网关时开关保持开启，旁边显示「待关联网关」。列表操作保留当前筛选。网关数、在线设备数和总数只作统计。地址栏用 `vpn_network` 标识网络，切换主网时清除详情定位，失效链接提示返回列表。
+VPN network names open devices. Put toggles in Status and edit/delete under Actions. An enabled network with no gateways stays enabled with a pending association label. Preserve filters. Gateway, online and total counts are statistics only. Use `vpn_network` for deep links. Clear on network switch and offer a return for expired links.
 
-接入设备页只展示网络定位信息和设备管理，支持搜索、添加、切换入口、启停、查看配置文件、编辑和删除。用所属 VPN 网络或直连网关及设备 ID 定位目标，编辑与确认时展示归属。全局搜索保留按设备名称和地址直接定位的能力。
+Keep device management and network context on the device page. Support search, add, switch, toggle, profile, edit and delete. Locate by VPN network or direct gateway and device ID. Show ownership during edits and confirmation. Global search locates names and addresses.
 
-「VPN → 接入网关」负责创建、修改、启停和删除 WireGuard 网关，变更预览列出关联网络。新建或编辑 VPN 网络时使用可搜索的多选框，支持按网关名、节点名、地址或端口查找。收起时最多展示两个标签，其余显示为「+N」。展开后展示容量、停用状态和占用锁。地址和本网络引用数量通过 Tooltip 展示。被本网络设备占用的网关不可移除。未保存的选择只修改本地草稿，解除关联先预览，仅影响当前网络。节点详情将 VPN 接入网关和关联的 VPN 网络列入「关联资源」，与子网路由共用图标、数量、摘要和箭头的行样式。网关摘要仅显示名称和启停状态。单个网络点击直达，多个网络按名称和网段选择，进入网络后标出使用该网关的设备。
+### VPN, settings and secondary views
 
-同一 VPN 网络可关联多个入口，同一入口可服务多个 VPN 网络。每台设备只选一个当前入口。新建设备预填池内首个可用地址，停用仍保留地址。切换入口先预览、再发布，设备 IP 保持不变。等新旧网关都同步后，再从当前入口下载配置并导入设备。设备路由留空时继承网络默认值，网络默认值留空时包含主网、该 VPN 网段和启用的代理通告网段。防火墙可填写 VPN 地址池的 CIDR 或单台设备的 IP。
+VPN → Gateways owns create, edit, enable and delete. Preview lists linked networks. In network forms use searchable multiple selection by gateway, node, address or port. Show up to two tags plus +N when closed. Show capacity, disabled status and usage locks when open. Tooltips show address and local reference count. Prevent removing gateways still in use. Keep choices local until preview and save. Detach only from the current network. In node details use the same icon, count, summary and arrow rows as subnets. Summarize gateways by name and state. Open a single network directly or select among several by name and subnet. Highlight devices using that gateway.
 
-同一功能下的独立视图使用 [Tabs](src/components/ui/tabs.tsx) 的 line 样式。连接、路由、服务、防火墙、活动、设置、系统统一通过地址栏的 `section` 保存当前视图（含活动事件筛选 `events`/`alerts`/`audit`），刷新、浏览器前进和后退都能定位到相应面板。页面只显示当前标签的内容。标签和面包屑的样式集中在 [navigation.css](src/components/ui/navigation.css)。
+Networks and gateways support many-to-many association. Each device has one current portal. Suggest the first free IP and preserve it while disabled. Preview and publish gateway switches without changing IP. Wait for both gateways to sync before downloading and importing the current profile. Empty device routes inherit from the VPN network. Empty network defaults include the main subnet, this pool and enabled proxy advertisements. Firewall selectors accept pool CIDRs and device IPs.
 
-接入地址、Gateway 与业务中继只在「系统 → Gateway」配置。托管网络的「设置 → 组网与中继」展示 Gateway 连接状态汇总，「组网入口」直接显示手动对端（Peers）及其公钥绑定。从节点依赖跳转时定位到对应行。「接入与安全」展示已有绑定。
+Use line-style [Tabs](src/components/ui/tabs.tsx) for distinct views. Preserve Connections, Routes, Services, Firewall, Activity, Settings and System through URL `section` including activity filters `events`, `alerts` and `audit`. Reload, forward and back restore the panel. Render only the selected tab. Share styles in [navigation.css](src/components/ui/navigation.css).
 
-网络设置、单节点和批量配置共用五个分类和字段顺序，分组直接显示，只提供各自可编辑的字段。设置页标题旁提供跨页搜索和节点独立配置汇总。节点配置切换分类保留草稿，合并预览，错误提示可定位到对应分类。
+Configure the advertised address, Gateway and traffic relay only under System → Gateway. Settings → Mesh and relays summarizes connectivity. Entry points shows manual peers and pinned keys directly. Links from dependencies locate the correct row. Access and security summarizes bindings.
 
-查看来源路由表等辅助信息时，用 Collapsible 就地展开。防火墙默认策略与规则共同决定匹配结果，放在规则工具栏，修改仍需预览和确认。访问检查从「访问规则」工具栏打开，桌面居中显示，手机从底部展开。检查只使用已发布的规则，有本地草稿时保留调整并提示检查范围。查看命中规则时关闭弹窗并定位到该行。从结果添加规则时，先关闭弹窗再打开预填的规则抽屉，退出编辑后保留检查输入。导入按选择草稿、核对、确认的顺序展示，在核对时可以更换草稿。
+Network, node and batch editors share five categories and field order. Show each applicable group directly. Place cross-page search and overrides beside the Settings title. Keep node drafts across tabs, preview together and link errors to their category.
 
-## 选择与搜索
+Use Collapsible for supporting information such as the source routing table. Keep the firewall default in the rules toolbar with preview and confirmation. Open access checks centered on desktop and from the bottom on mobile. Simulate published rules, retain local drafts and explain the scope. Close before locating a matching rule or opening a prefilled rule drawer. Retain input on editor exit. Import follows selection, review and confirmation, allowing file replacement during review.
 
-固定选项使用 [Select](https://ui.shadcn.com/docs/components/base/select)，包括协议和配置继承。监听地址使用 IPv4 输入框。可搜索的对象使用 [Combobox](https://ui.shadcn.com/docs/components/base/combobox)。网络按名称或网段搜索，节点按名称或虚拟 IP 搜索。使用对象值时按 ID 判断相等，列表刷新后保留用户的选择。
+## Selection and search
 
-服务目标允许手输地址。选择候选项时写入 IP，失焦或收起列表时保留手输值，预览前仍执行地址校验。列表搜索使用 InputGroup。
+Use [Select](https://ui.shadcn.com/docs/components/base/select) for fixed choices including protocol and inheritance, IPv4 inputs for listener addresses and [Combobox](https://ui.shadcn.com/docs/components/base/combobox) for searchable objects. Search networks by name or subnet and nodes by name or virtual IP. Compare objects by ID across refreshes.
 
-防火墙规则支持引用同网络的静态「地址对象」（在「防火墙 → 地址对象」管理，包含 IP、IP 范围、CIDR 及嵌套子对象，禁止循环嵌套）并与手输地址混用。源地址和目标地址下方提示对应的节点、VPN 设备或子网及其网关。仅保存静态地址，设备换 IP 后不会自动跟随。规则允许多个 IPv4、IP 范围、CIDR、地址对象或单独的 `*`。
+Service targets accept manual addresses. Choosing a suggestion writes its IP. Blur and dismissal keep typed values. Validate before preview. Use InputGroup for list search.
 
-防火墙规则的协议下拉框支持多选 TCP、UDP、ICMP。已选协议按固定顺序显示为标签，多选时每个标签都可单独移除，只剩一项时隐藏移除按钮。选择「任意」会取消其他勾选，选择具体协议会取消「任意」。选中「任意」或 ICMP 时清空并隐藏源端口和目标端口。访问检查使用两个具体 IPv4、单个协议和对应的实际端口，ICMP 无端口。从检查结果创建规则时保留输入的五元组。
+Manage network-local static address objects under Firewall → Address objects. Support IPv4, ranges, CIDRs and acyclic nested objects. Mix with manual addresses or use `*` alone. Show matching nodes, VPN devices, subnets and gateways beneath source and destination. Stored addresses never follow device renumbering.
 
-菜单通过组件的 Portal 渲染，尺寸、选中态和焦点样式由 [choices.css](src/components/ui/choices.css) 统一维护。测试通过可见的 combobox、listbox 和 option 操作控件。UI 检查会阻止原生下拉或浏览器建议列表再次进入源码。
+Allow multiple TCP, UDP and ICMP tags in fixed order. Hide removal on the last tag. Any and specific protocols are mutually exclusive. Any or ICMP clears and hides both ports. Access checks use two literal IPs, one protocol and real ports except ICMP. Preserve the five-tuple when creating rules.
 
-## 布局与主题
+Render menus through Portal. Share size, selection and focus in [choices.css](src/components/ui/choices.css). Test visible combobox, listbox and option controls. UI checks reject native selects and browser suggestion lists.
 
-[palette.mjs](src/palette.mjs) 以 [Arco Design 色板](https://arco.design/react/docs/palette) 为色彩来源，参照 [Radix Colors 的 12 阶用途](https://www.radix-ui.com/colors/docs/palette-composition/understanding-the-scale) 和相对亮度，分别生成浅色和深色两套色阶。1–2 用于页面底色，3–5 用于控件与选中态，6–8 用于边框和连线，9–10 用于实色与悬停态，11–12 用于文字。两种主题的主按钮都使用极致蓝第 9 阶 `#165DFF`，白字在悬停时也要清晰可读。
+## Layout and theme
 
-页面、表单和表格以灰色为底，极致蓝用于主操作、导航和上行，绿色用于在线和下行，碧涛青用于网关，VPN 点线混合海蔚蓝与碧涛青。告警用橙色，错误用红色。业务组件只引用语义变量。调整色板后，在前端容器的 `web` 目录运行 `node src/palette.mjs`，用输出更新 [tokens.css](src/tokens.css) 顶部的生成区。运行 `make unit-web CASE=ui-contract` 检查色阶同步、亮度顺序和对比度。
+[palette.mjs](src/palette.mjs) derives light and dark scales from [Arco Design](https://arco.design/react/docs/palette), [Radix's 12 steps](https://www.radix-ui.com/colors/docs/palette-composition/understanding-the-scale) and relative luminance. Use steps 1–2 for backgrounds, 3–5 for controls and selection, 6–8 for borders and links, 9–10 for solids and hover, 11–12 for text. Both themes use blue 9 (`#165DFF`) for primary actions. Preserve white text contrast on hover.
 
-[入口样式顺序](src/main.tsx)固定加载变更预览、设置、控制面、节点样式和全局基础样式，最后是[工作区布局](src/app/workspace.css)。页面分包不会改变这些样式的先后。拓扑、连接、概览和资源表沿用各自的加载入口。Tailwind 只扫描 `src/` 和 `index.html`，避免旧的 `dist/` 或测试脚本改变构建产物。
+Use neutral backgrounds, blue for primary actions, navigation and send, green for online and receive, teal for subnet gateways and blue for VPN gateways. Dotted VPN associations mix blue and teal. Use orange for warnings and red for errors. Reference semantic variables only. After palette changes run `node src/palette.mjs` inside the frontend container's `web` directory. Replace the generated top section of [tokens.css](src/tokens.css) and check scales, luminance order and contrast with `make unit-web CASE=ui-contract`.
 
-[tokens.css](src/tokens.css) 定义基础值、语义变量和断点下的尺寸。[style.css](src/style.css) 将 Tailwind 的间距基数映射到 `--s1`，每级 4px。容器四边用同一个内距变量，相邻项用父级的 `gap` 控制，避免子项边距叠加。
+[Entry styles](src/main.tsx) load preview, settings, control plane, nodes and global base styles before [workspace layout](src/app/workspace.css). Preserve order across chunks. Topology, connections, overview and resource tables retain separate entry points. Tailwind scans only `src/` and `index.html`, excluding old `dist/` builds and tests.
 
-| 使用位置 | 变量 | 桌面 | 手机 |
+[tokens.css](src/tokens.css) defines primitives, semantic variables and responsive dimensions. [style.css](src/style.css) maps Tailwind spacing to `--s1` in 4 px steps. Use one inset per container and parent `gap` for siblings.
+
+| Use | Variable | Desktop | Mobile |
 | --- | --- | --- | --- |
-| 页面边距 | `--gutter` | 32px，随宽度收窄 | 16px 或 12px |
-| 弹层正文 | `--panel-inset` | 24px | 16px |
-| 记录卡片 | `--card-inset` | 16px | 16px 或 12px |
-| 表单分组 | `--group-space` | 16px | 16px |
-| 标签与控件 | `--field-space` | 8px | 8px |
-| 主要控件高度 | `--control-height` | 36px | 44px |
+| Page | `--gutter` | 32 px, shrinking | 16 or 12 px |
+| Overlay | `--panel-inset` | 24 px | 16 px |
+| Card | `--card-inset` | 16 px | 16 or 12 px |
+| Group | `--group-space` | 16 px | 16 px |
+| Label to field | `--field-space` | 8 px | 8 px |
+| Primary control height | `--control-height` | 36 px | 44 px |
 
-正文在侧栏右侧的可用空间内居中，常规页面内容最大宽度为 90rem，网络设置和系统页面均为 60rem。网络拓扑和链路矩阵使用扣除页边距后的全部宽度。
+Center content to the right of the sidebar. Standard pages cap at 90rem, Settings and System at 60rem. Topology and matrix use the entire inset width.
 
-网络设置和系统页面共用分组标题、分隔线和设置行。桌面端左侧放标签和帮助，右侧对齐当前值和控件，窄屏下长字段改为上下排列。搜索和新增操作跟随对应的列表标题。批量编辑时，底部操作栏显示待发布项和校验状态，独立发布的操作保留各自的确认面板。
+Share group headings, dividers and rows across Settings and System. Align desktop labels and help left and values and controls right. Stack long fields on narrow screens. Place search and add beside the corresponding list title. Show pending count and validation in the batch bottom bar. Keep independent confirmations separate.
 
-系统的控制面保留三列趋势图和双栏指标，手机上改为单栏。Gateway 和自动备份策略有改动时显示底部保存栏。界面外观用分段按钮切换主题，选择后即时生效。创建备份、下载和生成恢复副本集中在数据库快照区。
+System uses three trend columns and two metric columns, one on phones. Show bottom save bars when Gateway or backup settings change. Theme segments apply immediately. Group backup creation, download and restore copies in snapshots.
 
-滚动区域统一使用 [ScrollArea](src/components/ui/scroll-area.tsx)。横向和纵向滑块均为 6px，浮在内容上方，不预留轨道宽度。滚动或悬停时显示，触屏保留原生滑动。页面滚动由 `#page-viewport` 承载。抽屉和弹窗用 `ScrollPanel` 包住正文，标题和操作区保持可见。需要定位、聚焦或读取滚动位置时，把引用放在 `viewport` 指定的元素上。
+Use [ScrollArea](src/components/ui/scroll-area.tsx) with 6 px overlay scrollbars in both directions. Show on scroll or hover, reserve no track space and retain native touch. Use `#page-viewport` for pages and `ScrollPanel` around overlay bodies, with fixed headers and actions. Attach refs for positioning, focus and scroll reads to the `viewport` element.
 
-正文使用 14px，分区标题使用 15px 半粗体，弹层标题使用 16px。字段标签和表头使用 13px，单位、时间与辅助信息使用 12–13px。并排输入框共用 `--caption-height` 预留标签高度，避免说明图标造成错位。可比较的读数使用等宽数字，表格数值靠右对齐，单位降低字重。实时吞吐保留蓝色上行、绿色下行，排行将方向标在列头。
+Body text is 14 px, section headings 15 px semibold and overlay titles 16 px. Use 13 px for field labels and table headers and 12–13 px for secondary text, units and time. Reserve shared `--caption-height` across adjacent fields. Use tabular numerals, right-align numeric columns and lighten units. Mark send and receive in ranking headers using chart colors.
 
-桌面列表用浅色表头与行分隔线组织记录，正文上下各留 8px。普通节点、网关和行操作直接使用线性图标。状态同时用文字与符号表达，区分悬停、批量勾选与正在查看的记录。桌面侧栏、顶栏和正文共用 `--paper`，手机底部导航用 `--rail`，当前项用 `--rail-active`。标签、控件、菜单和对话框依次使用 4、6、10、14px 圆角。阴影用于浮层，抽屉遮罩保持背景位置可辨。
+Use subtle table heads and row dividers with 8 px vertical padding. Use outline icons for nodes, gateways and actions. Pair status text with symbols. Distinguish hover, batch selection and current inspection. Share `--paper` across desktop header, rail and body. Use `--rail` and `--rail-active` below on mobile. Labels, controls, menus and dialogs have 4, 6, 10 and 14 px radii. Reserve shadows for overlays and keep context visible through drawer scrims.
 
-表格的双向启用状态用开关和文字展示，操作列不重复提供启停按钮。其他行操作统一使用 [TableAction](src/components/table-action.tsx)。查看、编辑、配置和下载用蓝色，停用出口、删除、解除关联和凭据轮换用红色，排序和更多菜单用中性色。图标按钮保留可访问名称，悬停或键盘聚焦时显示 Tooltip。已知的禁用原因就近显示。可点击的资源名称、数量和状态保留数据原文，菜单项保留动作文字。
+Show reversible status with switch and text once. Use [TableAction](src/components/table-action.tsx) for other operations. Blue means view, edit, configure or download. Red means stop exit, delete, detach or rotate. Neutral means sorting or more. Provide accessible names and hover/focus tooltips. Explain disabled actions inline. Preserve original values in clickable names, counts and statuses. Menus keep action text.
 
-删除、移除、解除关联、撤销授权、轮换有效凭据和停用出口使用 `destructive`，入口与最终确认保持一致。文字按钮用红字和浅红底，图标按钮常态显示红色，悬停或键盘聚焦时加底色。关闭弹窗、取消选择和清空筛选保留普通样式。
+Use `destructive` at entry and confirmation for delete, remove, detach, revoke, rotate active credentials and disable exit. Use red text on pale red or a red icon with background on hover/focus. Keep dismiss, deselect and clear filters neutral.
 
-输入框和选择控件默认使用 `--field` 填充，悬停用 `--field-hover`，聚焦或展开时保留清晰的轮廓。单选分段共用一个底色，当前项用 `--surface` 和蓝字。多选项各自独立，选中时同时显示底色和勾选标记。路由接收列表用整行底色关联复选框和子网信息。
+Inputs and selections use `--field`, `--field-hover` and clear focus/open outlines. Single-select segments share a background with `--surface` and blue text for the active choice. Multiple selections have independent backgrounds and checks. Color entire route rows to associate checkboxes with subnets.
 
-设置摘要与折叠标题使用更浅的 `--group-fill`，展开后只强调标题，内容区保持原底色。批量操作和待发布变更用 `--action-fill` 突出底部操作栏，保留数量、错误和可执行操作。
+Use `--group-fill` for summaries and optional disclosure headings. Emphasize only the open heading. Use `--action-fill` for bottom bars with counts, errors and actions.
 
-外观默认跟随系统。顶栏切换浅色和深色，在「系统 → 界面外观」可恢复跟随系统。[use-theme.ts](src/hooks/use-theme.ts) 负责偏好持久化和跨标签页同步。颜色来自同一套语义变量，画布图表从计算样式读取颜色，主题变化时重绘。
+Follow the OS initially. Toggle light/dark in the header and restore system preference under System → Appearance. [use-theme.ts](src/hooks/use-theme.ts) persists and synchronizes tabs. Canvas charts read computed colors and redraw on changes.
 
-## 弹层、表单和动效
+## Overlays, forms and motion
 
-删除和轮换凭据使用 [shadcn AlertDialog](https://ui.shadcn.com/docs/components/base/alert-dialog)，一般短表单使用 Dialog，长表单和变更预览使用 Sheet。常驻菜单由 SheetTrigger 触发。按需加载的编辑器使用 [useOverlay](src/hooks/use-overlay.ts) 控制打开和关闭，等 Base UI 的 `onOpenChangeComplete(false)` 到达后再释放草稿。关闭期间保留原目标，不能把过期请求的回调应用到新窗口。打开后的 260ms 内忽略外部误触，提交期间禁止误关。
+Use [AlertDialog](https://ui.shadcn.com/docs/components/base/alert-dialog) for deletion and credential rotation, Dialog for short forms and Sheet for long forms and previews. Use SheetTrigger for persistent menus and [useOverlay](src/hooks/use-overlay.ts) for lazy editors. Keep targets through close and release drafts on Base UI `onOpenChangeComplete(false)`. Stale callbacks cannot affect a new window. Ignore outside interactions for 260 ms after opening and block accidental close during submission.
 
-[motion.css](src/components/ui/motion.css) 使用 [Base UI 的过渡状态](https://base-ui.com/react/handbook/animation) 驱动动画。弹层本体和遮罩各自过渡，不用计时器控制卸载。系统开启减少动态效果时关闭 CSS 动画和过渡。
+[motion.css](src/components/ui/motion.css) relies on [Base UI transition states](https://base-ui.com/react/handbook/animation). Animate panels and scrims separately without unmount timers. Disable CSS transitions and animations for reduced motion.
 
-| 交互 | 变量 | 时长 |
+| Interaction | Token | Duration |
 | --- | --- | --- |
-| 悬停和焦点 | `--motion-hover` | 120ms |
-| 复选框和开关 | `--motion-control` | 150ms |
-| 菜单和分段选项 | `--motion-menu` | 160ms |
-| 居中弹窗、通知、折叠区 | `--motion-dialog`、`--motion-toast`、`--motion-collapse` | 200ms |
-| 抽屉和手机底部弹窗 | `--motion-sheet` | 200ms，沿展开方向移动 16px |
+| Hover and focus | `--motion-hover` | 120 ms |
+| Checkbox and switch | `--motion-control` | 150 ms |
+| Menu and segments | `--motion-menu` | 160 ms |
+| Dialog, toast and disclosure | `--motion-dialog`, `--motion-toast`, `--motion-collapse` | 200 ms |
+| Drawer and bottom sheet | `--motion-sheet` | 200 ms with 16 px travel |
 
-字段遵循 [shadcn Field](https://ui.shadcn.com/docs/components/base/field) 的组合方式，使用 FieldLabel 对应控件，以 `aria-describedby` 关联辅助说明及错误提示。字段错误使用 FieldError，跨字段或服务端错误使用 Alert。名称、MTU 和 IPv4 校验复用 [network-fields.ts](src/lib/network-fields.ts)，服务端仍负责最终校验。
+Follow [Field composition](https://ui.shadcn.com/docs/components/base/field). Pair FieldLabel with controls and associate help and errors via `aria-describedby`. Use FieldError locally and Alert across fields or for server errors. Reuse [network fields](src/lib/network-fields.ts) for names, MTU and IPv4. The server validates finally.
 
-### 操作与确认
+### Actions and confirmation
 
-| 操作 | 控件与反馈 |
-|---|---|
-| 即时偏好 | 筛选、切换外观等直接生效，不弹窗。 |
-| 普通配置 | 表单用 Checkbox 表示待保存的选择。Gateway 和自动备份设置的开关反映当前草稿，保留底部保存操作。仅改名称、普通备份策略、新增未启用资源直接保存。创建备份无需确认。 |
-| 业务变更 | 路由、服务、VPN、Magic DNS 和 DERP 的启用状态使用 [EnableSwitch](src/components/confirm-action.tsx)。双向切换均打开一次 Dialog，展示对象、变更与影响。开关只反映已保存的值，取消、检查失败或提交失败时保持原状态。 |
-| 危险操作 | 删除、撤销授权、轮换、解除关联使用 AlertDialog 和红色操作按钮。删除整个网络及接管节点要求输入名称。取消使用中性色。 |
-| 复杂变更 | 涉及多个配置项、批量发布和历史恢复时，在 Sheet 中核对差异与受影响节点，确认后直接执行。 |
+| Action | Feedback |
+| --- | --- |
+| Preferences | Apply filters and appearance immediately without dialogs. |
+| Ordinary configuration | Checkbox for pending choices. Gateway and schedule switches reflect drafts with bottom save. Save renames, ordinary backup policies and new disabled resources directly. Creating a backup needs no confirmation. |
+| Operational change | [EnableSwitch](src/components/confirm-action.tsx) for routes, services, VPN, Magic DNS and DERP. Confirm either direction in one dialog showing target, change and impact. Preserve saved switch state on cancellation, check failure or submission failure. |
+| Destructive | AlertDialog and red action for delete, revoke, rotate and detach. Confirm the name for network deletion and node takeover. Neutral cancel. |
+| Complex | Review diffs and affected nodes in a Sheet for multiple fields, batch publication and history restore. Confirmation executes directly. |
 
-确认与预览按「操作对象 → 变更内容 → 风险与业务影响 → 运行配置变化」排列。复用 [变更预览组件](src/components/review.tsx) 分行展示字段，短值用「当前值 → 目标值」，较长的路由和出口列表分行对比。路由通告的接收节点与需要更新配置的节点分开统计。风险直接放在正文，预览失败或版本过期时禁止提交。
+Order reviews by target, changes, risk and business impact, then runtime changes. Use [review components](src/components/review.tsx), short current → target rows and separate lines for route or exit lists. Count advertisement receivers separately from nodes requiring updates. Show risks directly and block stale or failed previews.
 
-所有确认和发布预览都直接列出明细，不折叠、不截断名单。长内容滚动，取消、返回修改和最终操作固定在底部。停用出口时涉及的节点和清理引用选项在原确认框中展示，选择变化时重新检查影响。抽屉内的变更预览就是最终确认，提交时不再叠加弹窗。
+Keep all details and complete lists visible in confirmations. Scroll long bodies with fixed cancel, back and final actions. Include affected nodes and cleanup choices in the exit-disable confirmation. Reevaluate when choices change. The drawer preview is final, without another dialog.
 
-未保存的编辑被意外关闭或离开页面时应提示放弃修改。防火墙规则开关只更改本地草稿，和排序一起预览并发布，有草稿时明确提示先发布或撤销，不随单条编辑、删除或默认策略发布。已发布规则的当前启用状态、匹配顺序与命中计数独立显示。草稿注明将启用、将停用和顺序变化。
+Confirm discard on accidental close or navigation. Firewall toggles and order share a local draft. Require publish or undo before separate edits, deletion or default policy changes. Keep published state, order and hits distinct from draft activation, deactivation and moves.
 
-版本冲突时保留原始错误和草稿摘要，禁止提交旧版本。节点和网络配置可以只读核对最新配置，放弃有改动的旧稿后才能基于最新版本重新编辑。
+On conflict retain the original error and draft summary. Block stale submission. Offer read-only comparison and explicit discard before editing the latest network or node version.
 
-配置发布和历史恢复成功后，有受影响节点时展示发布进度。核对目标实例、节点版本和对应的配置回读，分开列出等待上线、失败或已被新版本替代的节点。进度可以收起，在「活动 → 配置版本」重新打开。当前会话按网络保留最近五次有下发目标的操作，刷新后清除。
+After publication or restore, track affected nodes by target instance, revision and matching readback. Separate offline, failed and superseded states. Allow dismissal and reopening under Activity → Configuration history. Keep the last five targeted operations per network in memory until reload.
 
-状态以服务端返回值为准。提交期间锁定操作，失败保留现场并显示原因。只提示与本次变更相关的风险，预览错误不得转成确认，保存成功不能等同节点已同步。
+Use server state. Lock submission, retain errors and context, limit risk notices to relevant changes and never allow confirmation after preview failure. Saving and synchronization are separate.
 
-发布使用独立的确认按钮，[useReviewStep](src/hooks/use-review-step.ts) 将焦点移到预览标题，进入确认步骤后等待 500ms 防止连续点击跨步，并在局部拦截按键自动重复。读取中、读取失败、版本过期或正在提交时不得套用旧结果。一次性接入地址只在内存中保留，保存前禁止误关，并提示用户谨慎离开页面。
+Use a distinct publish button. [useReviewStep](src/hooks/use-review-step.ts) focuses the preview title, waits 500 ms before confirmation and suppresses local key repetition. Ignore stale results while loading, failed, outdated or submitting. Hold one-time enrollment URLs only in memory. Prevent accidental dismissal and warn before leaving.
 
-## 窄屏
+## Narrow layouts
 
-在 [records.css](src/components/ui/records.css) 中，960px 及以下将同一张表排成带字段名的记录卡。给 `TableCell` 添加 `data-label`，并在标题和操作列分别指定 `data-kind="title"` 和 `data-kind="actions"`。680–960px 可并列两张卡，纵向拖拽的防火墙表使用 `data-layout="ordered"` 保持单列。链路矩阵使用 `data-layout="matrix"`，滚动限制在矩阵区域。760px 及以下节点卡片直接保留勾选、节点身份、状态、地址、配置来源与操作。关联资源和直连计数按需展开，待接入视图保留预留地址和凭据操作。
+[records.css](src/components/ui/records.css) converts tables to labeled cards at 960 px and below. Set `data-label` on TableCell and `data-kind="title"` or `data-kind="actions"` on special columns. Allow two cards across at 680–960 px. Use `data-layout="ordered"` for single-column firewall dragging and `data-layout="matrix"` for contained scrolling. At 760 px and below keep selection, node identity, status, address, source and actions visible. Expand references and direct counts on demand. Pending nodes keep reserved IP and credential operations.
 
-760px 及以下使用底部导航和「更多」菜单，短表单贴底，长表单占满可用宽度。弹层正文使用 `.body-fields` 独立滚动，保留标题与操作区。手机和桌面共用相同的页面标签，手机标签等宽分布。禁用操作的原因应在窄屏直接可见。
+At 760 px and below use bottom navigation and More, bottom-aligned short dialogs and full-width long forms. Scroll `.body-fields` independently with visible header and actions. Share page tabs across devices, using equal widths on phones. Keep disabled reasons visible.
 
-## 验收
+## Verification
 
-按[项目约定](../AGENTS.md)选择验证范围。样式调整优先在 `make dev` 的 Vite 页面确认，真实拓扑预览用 `make preview`。单个逻辑文件可用 `make unit-web CASE=connectivity`。前端回归和浏览器专项分别使用 `make test-web`、`make test-browser`，仅在需要相应范围时执行。
+Follow [project guidance](../AGENTS.md). Inspect style changes on `make dev` and real topology with `make preview`. For a single logic file use e.g. `make unit-web CASE=connectivity`. Run `make test-web` or `make test-browser` only when their scope is needed.
 
-通过 [`make capture-web` 和 `make compare-web`](../deploy/dev/README.md#前端重构对照) 对照固定数据下的截图和可访问性树。概览分别捕获流量图加载中和已绘制两种状态。静态页面与一次性凭据使用不同的测试场景，凭据不进入截图基准。
+[Capture and compare](../deploy/dev/README.md#frontend-regression-comparisons) fixed screenshots and accessibility trees with `make capture-web` and `make compare-web`. Capture chart loading and completion separately. Keep one-time credentials outside static screenshot fixtures.
 
-### 可选的界面审查
+### Optional UI review
 
-在仓库根目录按需运行以下命令。它们使用独立临时数据库和八个官方 ET 客户端，运行在仅有回环接口的测试容器内。测试从私有文件读取临时管理员凭据，经标准输入交给浏览器脚本。完成登录后，浏览器只向本次控制面发送 GET 请求，异常及提交响应由测试模拟。
+Run these commands at the repository root as needed. They use a temporary database and eight official ET clients in a loopback-only test container. Read temporary admin credentials from a private file and pass via standard input. After login the browser sends only GET requests to the test controller. Simulate failures and submission responses.
 
 ```sh
 make review-ui
@@ -242,4 +252,4 @@ make review-ui LAYERNET_REDUCED_MOTION=1
 make review-ui LAYERNET_INTERACTIONS=1
 ```
 
-前两条分别检查正常动效和减少动态效果，覆盖登录页、明暗主题、桌面、平板与手机布局。第三条验证键盘操作、连点、慢请求、失败重试和切页。真实登录和配置写入可用 `make test-browser` 在独立临时库验证。
+The first two review normal and reduced motion across login, both themes and desktop, tablet and phone layouts. The third checks keyboard, repeated clicks, slow requests, retry and navigation. Use `make test-browser` for actual login and configuration writes against an isolated database.

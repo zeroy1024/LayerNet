@@ -1,87 +1,89 @@
-# 数据库与流量统计
+# Storage and traffic accounting
 
-新部署默认使用 SQLite。已有 PostgreSQL 运维能力、需要独立备份或希望分离统计计算负载时，可[启用 PostgreSQL](../deploy/README.md#postgresql)。两种模式都只运行一个控制面。ET 连接、管理员会话和最近 15 分钟的速率窗口仍在进程内，不需要 Valkey。数据库独立部署后，控制面仍依赖数据库的可用性和网络延迟。
+**English** · [简体中文](storage.zh-CN.md)
 
-## 数据一致性
+SQLite is the default. [PostgreSQL](../deploy/README.md#postgresql) allows independent backups and separates query load if you operate a database service. Both modes use one controller. ET connections, admin sessions and the latest 15 minutes of rates stay in memory without Valkey. Remote database availability and latency affect the controller.
 
-- 两个后端共享配置校验、节点身份、版本和事件逻辑。网络与节点版本、配置历史在同一事务提交。数据库提交后才通知 ET，客户端状态由回读确认。只接受托管库，拒绝旧实验库。
-- SQLite 沿用原有迁移、WAL、单主连接和两个只读连接。PostgreSQL 使用[独立迁移](../migrations/postgres/0001_control.sql)，主池上限 6，历史查询池上限 2，后者只读。主池使用[可重复读](https://www.postgresql.org/docs/18/transaction-iso.html)，多条查询看到一致的网络与成员。并发更新冲突时返回 409，重新获取版本和预览后再提交。
-- 地址和名称由数据库唯一索引兜底。PostgreSQL 使用显式自增列保留创建顺序，名称索引沿用 SQLite 的 ASCII 大小写规则。两个后端都只在版本匹配且节点未撤销时写入采样。
-- 数据库按节点、分钟保存最近一次有效读数，保留七天，每小时清理。PostgreSQL 为采样表预留 15% 页内空间，计数器列不建索引，便于[页内更新](https://www.postgresql.org/docs/18/storage-hot.html)。这是初始参数，需结合实际更新率、表膨胀和自动清理情况复核。
+## Consistency
 
-## 数据访问层
+- Both backends share validation, node identity, revision and event logic. Network and node revisions commit with history. ET notifications follow commit. Client reports confirm applied state. Only managed databases are accepted.
+- SQLite retains its migrations, WAL, one writer and two readers. PostgreSQL uses [separate migrations](../migrations/postgres/0001_control.sql), up to six primary and two read-only history connections. [Repeatable read](https://www.postgresql.org/docs/18/transaction-iso.html) keeps membership consistent across primary queries. On HTTP 409 fetch the latest revision and preview again.
+- Unique indexes enforce addresses and names. PostgreSQL uses explicit identity columns for creation order and SQLite-compatible ASCII case rules. Both require matching revisions and active authorization for sample writes.
+- Each node retains the last valid reading per minute for seven days with hourly cleanup. PostgreSQL reserves 15% of each sample page and leaves counters unindexed for [HOT updates](https://www.postgresql.org/docs/18/storage-hot.html). Reassess update rates, bloat and autovacuum in production.
 
-[Database](../crates/layernet-server/src/database.rs) 在内部持有 SQLx 的主连接池和只读池。配置、节点、身份、清单、流量、监控和维护的查询按用途放在 [database](../crates/layernet-server/src/database/) 下。通用 SQL 共用参数绑定，仅在 JSON 查询、流量聚合、事务隔离和备份等有差异的地方区分后端。SQLite 仍支持本地快照，PostgreSQL 继续由数据库工具备份恢复。
+## Data access
 
-- **配置写入**由业务层开始事务，依次调用同一个 `Transaction` 上的方法，再显式提交。中途失败或取消时 SQLx 回滚。事务内不要绕回 `Database` 取第二条连接，SQLite 主池只有一条连接。
-- **流量查询**用 [SampleWindow](../crates/layernet-server/src/database/samples.rs) 绑定网络、版本和只读事务。滚动缓存与展示口径由 [history](../crates/layernet-server/src/history.rs) 负责。
-- **错误处理**由存储层区分缺失、唯一约束冲突、并发写冲突、无效数据和其他存储错误。[API 层](../crates/layernet-server/src/error.rs) 负责映射 HTTP 状态，避免返回 SQL、行内容或连接信息。
+[Database](../crates/layernet-server/src/database.rs) owns SQLx primary and reader pools. [Query modules](../crates/layernet-server/src/database/) cover configuration, nodes, identities, inventory, traffic, monitoring and maintenance. SQL shares parameter binding. JSON, aggregation, isolation and backup vary by dialect. SQLite supports local snapshots. Use database tools for PostgreSQL.
 
-## 链路历史
+- **Writes.** Business logic opens a transaction, calls methods on the same `Transaction` and commits explicitly. SQLx rolls back on failure or cancellation. Never acquire another primary connection via `Database` inside the transaction. SQLite has only one.
+- **Traffic.** [SampleWindow](../crates/layernet-server/src/database/samples.rs) binds network, revision and read-only transaction. [History](../crates/layernet-server/src/runtime/traffic_history.rs) handles rolling caches and presentation semantics.
+- **Errors.** Storage distinguishes missing records, uniqueness, concurrent updates, invalid data and other failures. The [API](../crates/layernet-server/src/error.rs) maps these to HTTP without exposing SQL, row contents or connection details.
 
-实时通道和告警计时归属于上报会话。[链路历史](../crates/layernet-server/src/runtime/quality/history.rs)只按来源、目标和协议汇总。最近 15 分钟的逐次读数在内存中全局最多 92,160 个，超限先淘汰最早的读数。直连缺失期间只记状态变化。不会按节点数预分配完整矩阵。
+## Link history
 
-`link_samples` 的主键为来源、目标、区间长度和起始秒。1 分钟汇总保留 24 小时，5 分钟汇总保留 7 天，每小时清理。两端任一节点被删除时级联清除相关历史。查询仅取指定方向和时段，并合并仍在内存的区间。
+Live channels and alert timers belong to reporting sessions. [History](../crates/layernet-server/src/runtime/quality/history.rs) aggregates by source, destination and protocol. The 15-minute in-memory window holds at most 92,160 readings globally and evicts oldest first. Missing direct links record transitions only. No full matrix is preallocated.
 
-每 15 秒检查已结束区间，按最多 256 条一批写入。正在汇总与待写队列各限 32,768 条，容量不足记入采样失败。写入失败时保留待写批次，积压超限可能丢失较早区间。正常停机会尝试保存未完成区间，下次启动继续汇总并断开曲线。突然终止或停机写入超时可能损失未落库数据。实时窗口、角色和计时从新观测开始。
+`link_samples` keys include both endpoints, interval length and start second. One-minute aggregates last 24 hours and five-minute aggregates seven days. Cleanup runs hourly. Deleting either endpoint cascades. Directional range queries merge in-memory buckets.
 
-链路告警使用 `activity.link_episode` 唯一键更新同一条记录。活动中的告警不会被轮换，结束后按事件保留 30 天。判定口径见[接口约定](contract.md#链路质量和历史)。
+Every 15 seconds, flush closed buckets in batches up to 256. Active buckets and pending writes each cap at 32,768. Capacity exhaustion counts as a sampling failure. Failed batches remain pending but overflow can lose older intervals. Clean shutdown tries to persist partial buckets. Restart resumes aggregates with a break in the chart. Crashes or shutdown timeouts can lose unflushed data. Live windows, roles and timers restart.
 
-## 查询路径
+Alerts update one record per unique `activity.link_episode`. Active records survive rotation. Closed events last 30 days. See [quality rules](contract.md#link-quality-and-history).
 
-单节点明细只取 24 小时和一条基线。总览包含全网逐分钟增量、各节点全天收发量、最近 15 分钟增量和四档峰值。缺测、计数周期变化、计数回退和当前未完成分钟按[采样约定](contract.md#遥测与流量采样)处理。
+## Queries
 
-SQLite 沿用相邻分钟主键关联。PostgreSQL [查询](../crates/layernet-server/src/database/overview_postgres.sql)用 `lag` 取得前一条记录，核验分钟连续性和计数周期，再用 `GROUPING SETS` 同时按节点和分钟汇总。两种后端共用峰值计算和 HTTP 响应结构。
+Node detail reads 24 hours plus one baseline. The overview includes network minute deltas, daily node totals, recent 15-minute deltas and four peak resolutions. See [sampling rules](contract.md#telemetry-and-traffic-sampling) for missing data, counter epochs, decreases and incomplete minutes.
 
-## 三项优化
+SQLite joins adjacent minutes by primary key. The [PostgreSQL query](../crates/layernet-server/src/database/overview_postgres.sql) uses `lag`, checks consecutive minutes and epochs, then uses `GROUPING SETS` for both node and minute totals. Both share peak calculations and response shape.
 
-**会话并发。** 稳定心跳、Gateway 连接器变更校验、遥测和回读在数据库查询期间释放会话表互斥锁。单个连接的采样与回读按顺序执行。配置发布、凭据撤销、重试、接管和断开会等待在途操作完成，防止旧会话在变更后写回。首次认证、缓存失效后重建配置、需要同时核对会话与配置状态的清单查询仍保留原有互斥保护。远端数据库延迟仍会影响等待中的操作。
+## Three optimizations
 
-**按分钟滚动。** [总览](../crates/layernet-server/src/history.rs)只复用已结束的分钟。每个网络保存全网分钟汇总、节点合计和最近的分钟明细。同一分钟再次请求，只读取当前增量及其基线。跨分钟时减去滑出 24 小时窗口的增量，再加入新完成的分钟。总量内部使用 128 位累加，并分别记录有效读数数量，避免大计数溢出或把缺测当成零。
+**Session concurrency.** Stable heartbeats, Gateway connector checks, telemetry and readback release the session-table mutex during queries. Each connection serializes samples and reports. Publication, revocation, retry, takeover and disconnect wait for in-flight work to prevent stale writes. First authentication, cache rebuilds and inventory requiring consistent configuration and session state retain mutual exclusion. Remote latency still affects waiters.
 
-每次查询在同一个数据库快照内核对网络版本、窗口边界和当前读数。网络版本变化、时钟回拨、超过 60 分钟未查询或有采样迟到已关闭的分钟，会重建窗口。进程内最多保留 16 个网络的汇总，优先淘汰最早查询的分钟。服务重启后首次查询重新读取数据库。该缓存依赖单控制面写入，不能在运行中直接更改历史表。
+**Rolling minutes.** The [overview](../crates/layernet-server/src/runtime/traffic_history.rs) reuses completed minutes only. Each network caches minute summaries, node totals and recent detail. Same-minute queries read the current delta and baseline. Advancing subtracts expired 24-hour deltas and adds completed minutes. Separate valid counts and 128-bit sums distinguish missing data and prevent overflow.
 
-**写入去重。** 只有同一会话内已成功落库、节点版本、分钟、计数周期和收发量都一致的采样才跳过写入。重复采样仍核对节点版本与撤销状态，更新实时速率、告警和会话状态。回读只对已成功核对、版本与主机名、IP、MTU 均相同且无错误的报告去重。计数变化即落库，未引入异步积压、延迟刷盘或关机补写。
+Each query checks revision, boundaries and readings in one snapshot. Rebuild after revision changes, clock rollback, over 60 minutes without queries or late data in closed minutes. Cache at most 16 networks, evicting the oldest queried minute first. Restart forces a database read. One controller must own all writes. Never edit live history directly.
 
-## 性能对比
+**Write deduplication.** Skip a sample only after successful persistence in the same session with identical node revision, minute, epoch and byte counters. Still check revision and revocation and update rates, alerts and sessions. Deduplicate only verified error-free reports with identical revision, hostname, IP and MTU. Changed counters persist immediately without buffering or deferred shutdown writes.
 
-使用 `make bench-storage`，在优化前后的工作区版本各运行三轮。每轮新建隔离的 SQLite 文件和 PostgreSQL 18.7 临时库，后者使用回环 TLS。Rust Debug 测试进程使用四个 Tokio 工作线程。下表均为毫秒，取相同负载下的中位数。
+## Benchmarks
 
-| 项目 | SQLite 优化前 | 优化后 | PostgreSQL 优化前 | 优化后 |
+Reported medians in milliseconds from three `make bench-storage` runs per version, using fresh SQLite files, temporary PostgreSQL 18.7 over loopback TLS and Rust Debug with four Tokio workers.
+
+| Measurement | SQLite before | After | PostgreSQL before | After |
 |---|---:|---:|---:|---:|
-| 512 节点，首次总览 | 911.16 | 854.53 | 772.14 | 725.12 |
-| 同一分钟刷新 | 906.91 | 23.10 | 782.77 | 23.44 |
-| 每次向前滚动一分钟 | 904.05 | 30.13 | 780.66 | 31.12 |
-| 64 会话，重复计数，整批耗时 | 140.96 | 80.56 | 175.09 | 41.40 |
-| 重复计数时会话表锁等待 P95 | 5.883 | 0.112 | 13.634 | 0.421 |
-| 64 会话，计数持续变化，整批耗时 | 137.48 | 74.21 | 164.96 | 25.15 |
-| 持续变化时会话表锁等待 P95 | 6.275 | 0.094 | 6.407 | 0.257 |
+| First overview (512 nodes) | 911.16 | 854.53 | 772.14 | 725.12 |
+| Same-minute refresh | 906.91 | 23.10 | 782.77 | 23.44 |
+| Advance one minute | 904.05 | 30.13 | 780.66 | 31.12 |
+| Repeated counters, batch | 140.96 | 80.56 | 175.09 | 41.40 |
+| Repeated counters, session lock p95 | 5.883 | 0.112 | 13.634 | 0.421 |
+| Changing counters, batch | 137.48 | 74.21 | 164.96 | 25.15 |
+| Changing counters, session lock p95 | 6.275 | 0.094 | 6.407 | 0.257 |
 
-- 总览使用 512 个节点，每节点 1,447 条合成读数，覆盖完整一天、基线及后续滚动。每轮测一次首次查询、三次同分钟查询、五次跨分钟查询。计时包含查询、汇总和 JSON 序列化。逐次核对窗口、成员和收发总量。另用缺测、跨周期、单向回退、超大计数、迟到数据和成员删除用例，与完全重算的结果逐项比较。
-- 64 个已认证模拟会话并发执行 12 轮采样和配置回读，共 768 对。每对操作开始后，用同一任务中的并发分支测会话表锁获取时间。表中为三轮各自 P95 的中位数，不是客户端心跳延迟。计数每四轮变化一次时，两个后端的采样写入均由 768 次降至 192 次，节点回读由 768 次降至 64 次。紧接着保持相同配置、每轮改变计数时，采样仍写入 768 次，重复回读由 768 次降至零。数据库触发器统计实际变更行数，触发器开销也计入整批耗时。
-- 通过 `make test-samples-scale` 和 `make test-postgres SCALE=1` 复测回环 HTTP。另用 512 × 1,441 条读数，SQLite 三次总览分别为 893、28、25 ms，PostgreSQL 为 703、32、21 ms。PostgreSQL 这轮在首次与第二次请求之间跨过分钟边界，按实际窗口校验通过。
+- Overview used 512 nodes × 1,447 synthetic readings for one day, baseline and rolling updates. Each run measured one cold, three same-minute and five advancing requests including SQL, aggregation and JSON. Each checked window, membership and totals. Full recomputation covered gaps, epoch changes, one-sided resets, large counters, late arrivals and deletions.
+- 64 authenticated simulated sessions ran 12 concurrent rounds of sampling and readback (768 pairs). A concurrent branch in each task measured lock acquisition. Results report the median of three p95s, distinct from heartbeat latency. Changing counters every fourth round reduced sample writes from 768 to 192 and readbacks from 768 to 64 on both backends. Changing every round next kept 768 samples and reduced duplicate readbacks from 768 to zero. Triggers counted changed rows and contributed to batch time.
+- Loopback HTTP with `make test-samples-scale` and `make test-postgres SCALE=1` used 512 × 1,441 readings. SQLite took 893, 28 and 25 ms. PostgreSQL took 703, 32 and 21 ms, crossing a minute boundary after the first request and validating the actual window.
 
-这些结果反映本地临时存储、短时合成负载下的相对差异。首次加载、版本失效和缓存淘汰仍需重算。真实 ET 联调单独验证功能，未测跨主机网络、生产磁盘、七天满库或长时间多用户在线容量。
+These local short synthetic runs measure relative changes. Cold loads, invalidation and eviction still recompute. ET integration tests functionality separately. Cross-host networking, production disks, seven-day capacity and long-lived multi-user load remain unmeasured.
 
-## 数据访问层重构前后
+## Data access refactor
 
-本轮基线为已包含上述三项优化的 `1e8fc79`。使用相同的 `make bench-storage` 负载和计时范围，新旧版本各跑三轮，再用同一隔离脚本交替执行两版测试程序各四轮。交替阶段按旧、新、新、旧的顺序重复两组。各版本首次总览、整批耗时和每轮锁等待 P95 各取 7 个值的中位数，同分钟刷新和滚动分别取 21、35 个值的中位数。单位为毫秒。
+Baseline `1e8fc79` includes all three optimizations. Each binary ran three times with the same load and timing, then four more times each in two old/new/new/old sequences using the same isolated script. Cold loads, batches and per-run p95s use seven-value medians. Same-minute and advancing medians use 21 and 35 values respectively. Times are in milliseconds.
 
-| 项目 | SQLite 重构前 | 重构后 | PostgreSQL 重构前 | 重构后 |
+| Measurement | SQLite before | After | PostgreSQL before | After |
 |---|---:|---:|---:|---:|
-| 首次总览 | 867.333 | 873.647 | 719.442 | 735.660 |
-| 同一分钟刷新 | 24.172 | 24.086 | 24.371 | 24.742 |
-| 向前滚动一分钟 | 31.322 | 31.241 | 32.861 | 32.907 |
-| 重复计数，整批耗时 | 80.887 | 77.331 | 44.398 | 38.317 |
-| 重复计数，会话表锁等待 P95 | 0.092 | 0.132 | 0.301 | 0.276 |
-| 计数持续变化，整批耗时 | 58.352 | 61.989 | 23.371 | 23.381 |
-| 计数持续变化，会话表锁等待 P95 | 0.125 | 0.130 | 0.265 | 0.272 |
+| First overview (512 nodes) | 867.333 | 873.647 | 719.442 | 735.660 |
+| Same-minute refresh | 24.172 | 24.086 | 24.371 | 24.742 |
+| Advance one minute | 31.322 | 31.241 | 32.861 | 32.907 |
+| Repeated counters, batch | 80.887 | 77.331 | 44.398 | 38.317 |
+| Repeated counters, session lock p95 | 0.092 | 0.132 | 0.301 | 0.276 |
+| Changing counters, batch | 58.352 | 61.989 | 23.371 | 23.381 |
+| Changing counters, session lock p95 | 0.125 | 0.130 | 0.265 | 0.272 |
 
-两库总览各项耗时中位数变化均在 2.3% 以内。重复计数时 SQLite 和 PostgreSQL 的整批耗时分别降低 4.4% 和 13.7%。计数持续变化时 SQLite 整批耗时增加 6.2%，PostgreSQL 增加 0.04%。写入批次较短，轮次波动大，不能据此认定抽象层带来稳定加速或减速。
+Overview medians changed by at most 2.3%. Repeated-counter batch times fell 4.4% on SQLite and 13.7% on PostgreSQL. Changing-counter batches rose 6.2% and 0.04%. Short, variable batches do not establish a consistent performance effect.
 
-| 整批耗时范围（毫秒） | SQLite 重构前 | 重构后 | PostgreSQL 重构前 | 重构后 |
+| Batch range (ms) | SQLite before | After | PostgreSQL before | After |
 |---|---:|---:|---:|---:|
-| 重复计数 | 50.393–93.630 | 52.371–86.117 | 35.819–46.564 | 37.229–44.244 |
-| 计数持续变化 | 43.965–80.553 | 47.991–81.504 | 22.232–24.473 | 22.335–28.515 |
+| Repeated counters | 50.393–93.630 | 52.371–86.117 | 35.819–46.564 | 37.229–44.244 |
+| Changing counters | 43.965–80.553 | 47.991–81.504 | 22.232–24.473 | 22.335–28.515 |
 
-所有轮次的写入批次都在各自的同一分钟内完成。每批 768 对采样和回读，重复计数时实际写入 192 次采样和 64 次节点回读，计数持续变化时写入 768 次采样和 0 次节点回读。两版、两库一致。重构版在计时结束后[额外核对](../crates/layernet-server/src/storage_bench.rs)未提交事务的回滚，以及成员删除提交前后新旧读快照的可见性。
+Each 768-pair batch finished within one minute boundary. Both versions and backends wrote 192 samples and 64 readbacks for repeated counters, 768 and zero for changing counters. After timing, the refactor [also checks](../crates/layernet-server/src/storage_bench.rs) uncommitted rollback and old/new reader visibility around committed member deletion.

@@ -1,41 +1,41 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "LayerNet 管理 API",
+    "title": "LayerNet Management API",
     "version": "0.1.1",
     "license": {
       "name": "Apache License 2.0",
       "identifier": "Apache-2.0"
     },
-    "description": "本机 HTTP 默认入口为 http://127.0.0.1:18080。管理请求必须带 X-LayerNet: 1，Host 仅接受 127.0.0.1 或 localhost。普通请求正文和规范化完整策略上限各为 1 MiB。联合编辑和预览为版本、节点、网络和批量 MTU 参数另留 24 KiB。DERP Map 接口单独允许 1 MiB 源文本。管理接口要求 ln_sid 管理员会话。指标接口另支持只读采集凭据。观察锁仅适用于预置迁移节点，在确认接管前禁止向客户端写入配置。"
+    "description": "The local HTTP endpoint defaults to http://127.0.0.1:18080. Include X-LayerNet: 1 and use 127.0.0.1 or localhost as Host on loopback. Ordinary request bodies and normalized policies are each limited to 1 MiB. Combined edits and previews allow another 24 KiB for revisions, nodes, networks and MTU resets. DERP map source text has a separate 1 MiB limit. Management requires an ln_sid session. Metrics also accept a read-only collector credential. Staged nodes remain observation-only until takeover is confirmed."
   },
   "servers": [
     {
       "url": "http://127.0.0.1:18080/api/v1",
-      "description": "本机默认 HTTP 入口"
+      "description": "Default local HTTP endpoint"
     }
   ],
   "tags": [
     {
-      "name": "会话"
+      "name": "Sessions"
     },
     {
-      "name": "网络"
+      "name": "Networks"
     },
     {
-      "name": "节点"
+      "name": "Nodes"
     },
     {
-      "name": "策略"
+      "name": "Policies"
     },
     {
-      "name": "导入"
+      "name": "Import"
     },
     {
-      "name": "版本"
+      "name": "Revisions"
     },
     {
-      "name": "观测"
+      "name": "Observability"
     }
   ],
   "security": [
@@ -52,15 +52,15 @@
       ],
       "get": {
         "tags": [
-          "会话"
+          "Sessions"
         ],
         "operationId": "session",
-        "summary": "读取会话状态",
-        "description": "返回认证要求、当前登录状态和工作模式。",
+        "summary": "Read session status",
+        "description": "Return whether the current administrator session is authenticated.",
         "security": [],
         "responses": {
           "200": {
-            "description": "请求成功。",
+            "description": "Request succeeded.",
             "content": {
               "application/json": {
                 "schema": {
@@ -83,11 +83,11 @@
       ],
       "post": {
         "tags": [
-          "会话"
+          "Sessions"
         ],
         "operationId": "login",
-        "summary": "登录管理控制面",
-        "description": "使用管理员凭据建立会话。启用认证时由服务端设置 Cookie。",
+        "summary": "Sign in",
+        "description": "Create an administrator session and set the session cookie.",
         "requestBody": {
           "required": true,
           "content": {
@@ -101,7 +101,7 @@
         "security": [],
         "responses": {
           "200": {
-            "description": "请求成功。",
+            "description": "Request succeeded.",
             "content": {
               "application/json": {
                 "schema": {
@@ -111,7 +111,7 @@
             },
             "headers": {
               "Set-Cookie": {
-                "description": "设置 ln_sid，Path=/api，HttpOnly，SameSite=Strict，存活 8 小时。",
+                "description": "Set ln_sid with Path=/api, HttpOnly, SameSite=Strict and an eight-hour lifetime.",
                 "schema": {
                   "type": "string"
                 }
@@ -119,10 +119,10 @@
             }
           },
           "204": {
-            "description": "当前控制面未启用管理员认证。"
+            "description": "Legacy response. Current versions require administrator authentication."
           },
           "400": {
-            "description": "登录请求体或内容类型不符合要求。",
+            "description": "Invalid login request body or content type.",
             "content": {
               "text/plain": {
                 "schema": {
@@ -141,7 +141,7 @@
             "$ref": "#/components/responses/TooLarge"
           },
           "415": {
-            "description": "登录请求体或内容类型不符合要求。",
+            "description": "Invalid login request body or content type.",
             "content": {
               "text/plain": {
                 "schema": {
@@ -151,7 +151,7 @@
             }
           },
           "422": {
-            "description": "登录请求体或内容类型不符合要求。",
+            "description": "Invalid login request body or content type.",
             "content": {
               "text/plain": {
                 "schema": {
@@ -174,15 +174,15 @@
       ],
       "post": {
         "tags": [
-          "会话"
+          "Sessions"
         ],
         "operationId": "logout",
-        "summary": "退出管理控制面",
-        "description": "撤销当前管理员会话并清除 Cookie。",
+        "summary": "Sign out",
+        "description": "Revoke the current administrator session and clear the cookie.",
         "security": [],
         "responses": {
           "200": {
-            "description": "请求成功。",
+            "description": "Request succeeded.",
             "content": {
               "application/json": {
                 "schema": {
@@ -192,7 +192,7 @@
             },
             "headers": {
               "Set-Cookie": {
-                "description": "立即清除 ln_sid。",
+                "description": "Clear ln_sid immediately.",
                 "schema": {
                   "type": "string"
                 }
@@ -213,14 +213,14 @@
       ],
       "get": {
         "tags": [
-          "网络"
+          "Networks"
         ],
         "operationId": "listNetworks",
-        "summary": "查看网络与节点",
-        "description": "返回所有网络的配置版本、成员、上次回读和当前管理连接状态。",
+        "summary": "List networks and nodes",
+        "description": "Return revisions, members, last readback and management connection status for every network.",
         "responses": {
           "200": {
-            "description": "请求成功。",
+            "description": "Request succeeded.",
             "content": {
               "application/json": {
                 "schema": {
@@ -242,11 +242,11 @@
       },
       "post": {
         "tags": [
-          "网络"
+          "Networks"
         ],
         "operationId": "createNetwork",
-        "summary": "创建网络",
-        "description": "新网络默认开启 TCP、UDP 打洞，关闭节点中继，节点和手动对端列表初始为空。不会修改系统 Gateway 设置。",
+        "summary": "Create a network",
+        "description": "Enable TCP and UDP punching, disable node relay and start with no nodes or manual peers. System Gateway settings remain unchanged.",
         "requestBody": {
           "required": true,
           "content": {
@@ -259,7 +259,7 @@
         },
         "responses": {
           "201": {
-            "description": "创建成功。",
+            "description": "Created.",
             "content": {
               "application/json": {
                 "schema": {
@@ -300,11 +300,11 @@
       ],
       "patch": {
         "tags": [
-          "网络"
+          "Networks"
         ],
         "operationId": "updateNetwork",
-        "summary": "修改网络配置",
-        "description": "核对当前网络版本。名称、MTU、网段与可选的完整策略在同一事务中保存。新网段须兼容现有节点、地址池、VPN 和路由。",
+        "summary": "Update network configuration",
+        "description": "Check the revision and save name, MTU, subnet and optional complete policy atomically. The subnet must accommodate existing nodes, pools, VPNs and routes.",
         "requestBody": {
           "required": true,
           "content": {
@@ -317,7 +317,7 @@
         },
         "responses": {
           "200": {
-            "description": "请求成功。",
+            "description": "Request succeeded.",
             "content": {
               "application/json": {
                 "schema": {
@@ -351,11 +351,11 @@
       },
       "delete": {
         "tags": [
-          "网络"
+          "Networks"
         ],
         "operationId": "deleteNetwork",
-        "summary": "删除空网络",
-        "description": "先移除全部节点。请求体必须携带网络版本。",
+        "summary": "Delete an empty network",
+        "description": "Remove all nodes first. Supply the network revision in the body.",
         "requestBody": {
           "required": true,
           "content": {
@@ -368,7 +368,7 @@
         },
         "responses": {
           "204": {
-            "description": "操作成功，无响应正文。"
+            "description": "Success with no response body."
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -405,11 +405,11 @@
       ],
       "post": {
         "tags": [
-          "节点"
+          "Nodes"
         ],
         "operationId": "createNode",
-        "summary": "接入节点",
-        "description": "预留地址并签发长期节点管理凭据。响应内凭据只在签发时可见。",
+        "summary": "Enroll a node",
+        "description": "Reserve an address and issue a long-lived management credential. The credential is visible only at issuance.",
         "requestBody": {
           "required": true,
           "content": {
@@ -422,7 +422,7 @@
         },
         "responses": {
           "201": {
-            "description": "创建成功。",
+            "description": "Created.",
             "content": {
               "application/json": {
                 "schema": {
@@ -469,11 +469,11 @@
       ],
       "patch": {
         "tags": [
-          "节点"
+          "Nodes"
         ],
         "operationId": "updateNode",
-        "summary": "修改节点",
-        "description": "同时核对节点和网络版本。主机名、虚拟 IP、MTU 覆盖值和本节点高级配置在同一事务中保存。",
+        "summary": "Update a node",
+        "description": "Check node and network revisions together. Save hostname, virtual IP, MTU override and advanced node settings atomically.",
         "requestBody": {
           "required": true,
           "content": {
@@ -486,7 +486,7 @@
         },
         "responses": {
           "200": {
-            "description": "请求成功。",
+            "description": "Request succeeded.",
             "content": {
               "application/json": {
                 "schema": {
@@ -520,11 +520,11 @@
       },
       "delete": {
         "tags": [
-          "节点"
+          "Nodes"
         ],
         "operationId": "deleteNode",
-        "summary": "移除离线节点",
-        "description": "使用当前网络 revision，先解除路由、服务及 VPN 对节点的引用。移除节点不会清除主机上的旧配置，也不会移除匹配原 IP 的防火墙规则。",
+        "summary": "Remove an offline node",
+        "description": "Supply the current network revision. Remove route, service and VPN references first. Host files and rules matching the former IP remain.",
         "requestBody": {
           "required": true,
           "content": {
@@ -537,7 +537,7 @@
         },
         "responses": {
           "204": {
-            "description": "操作成功，无响应正文。"
+            "description": "Success with no response body."
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -577,11 +577,11 @@
       ],
       "post": {
         "tags": [
-          "节点"
+          "Nodes"
         ],
         "operationId": "retryNode",
-        "summary": "重新下发单个失败节点",
-        "description": "仅允许当前版本下发失败、在线且已开启同步的节点。提交网络 revision，成功时网络与该节点版本各自增加一次。",
+        "summary": "Retry a failed node deployment",
+        "description": "Only online nodes with synchronization enabled and a failed current revision qualify. Submit the network revision. Success increments both revisions once.",
         "requestBody": {
           "required": true,
           "content": {
@@ -594,7 +594,7 @@
         },
         "responses": {
           "204": {
-            "description": "已记录新的下发版本，等待回读。"
+            "description": "New deployment revision recorded. Awaiting readback."
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -634,11 +634,11 @@
       ],
       "post": {
         "tags": [
-          "节点"
+          "Nodes"
         ],
         "operationId": "rotateNode",
-        "summary": "轮换离线节点身份或重新授权",
-        "description": "使用当前网络 revision。签发新的管理凭据，清除旧设备绑定，重新接入时使用新的节点密钥。保留逻辑节点和 ET 实例标识。",
+        "summary": "Rotate an offline identity or reauthorize a node",
+        "description": "Supply the current network revision. Issue a fresh credential, clear the previous machine binding and use new keys on reconnection. Preserve logical node and ET instance IDs.",
         "requestBody": {
           "required": true,
           "content": {
@@ -651,7 +651,7 @@
         },
         "responses": {
           "200": {
-            "description": "请求成功。",
+            "description": "Request succeeded.",
             "content": {
               "application/json": {
                 "schema": {
@@ -698,11 +698,11 @@
       ],
       "post": {
         "tags": [
-          "节点"
+          "Nodes"
         ],
         "operationId": "activateNode",
-        "summary": "确认接管并解除观察锁",
-        "description": "仅支持已预置原始 ET 实例、正在观察且已在线完成归属检查的节点。须核对实例 UUID、节点名及网络版本。确认后允许同步，观察状态与节点在线状态相互独立。",
+        "summary": "Confirm takeover and release the observation lock",
+        "description": "Requires an online staged node with verified original ET instance ownership. Confirm instance UUID, node name and network revision. Observation and online status are independent.",
         "requestBody": {
           "required": true,
           "content": {
@@ -715,7 +715,7 @@
         },
         "responses": {
           "204": {
-            "description": "操作成功，无响应正文。"
+            "description": "Success with no response body."
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -752,14 +752,14 @@
       ],
       "get": {
         "tags": [
-          "策略"
+          "Policies"
         ],
         "operationId": "getPolicy",
-        "summary": "读取网络策略",
-        "description": "与网络列表的当前版本配合使用。",
+        "summary": "Read network policy",
+        "description": "Use with the current revision from the network list.",
         "responses": {
           "200": {
-            "description": "请求成功。",
+            "description": "Request succeeded.",
             "content": {
               "application/json": {
                 "schema": {
@@ -784,11 +784,11 @@
       },
       "put": {
         "tags": [
-          "策略"
+          "Policies"
         ],
         "operationId": "replacePolicy",
-        "summary": "提交完整网络策略",
-        "description": "以完整对象替换当前策略，按节点编译继承值和资源配置。提交成功后另查节点的实际回读状态。",
+        "summary": "Publish a complete network policy",
+        "description": "Replace the policy and compile inherited settings and resources per node. Check actual readback after commit.",
         "requestBody": {
           "required": true,
           "content": {
@@ -801,7 +801,7 @@
         },
         "responses": {
           "200": {
-            "description": "请求成功。",
+            "description": "Request succeeded.",
             "content": {
               "application/json": {
                 "schema": {
@@ -845,11 +845,11 @@
       ],
       "post": {
         "tags": [
-          "策略"
+          "Policies"
         ],
         "operationId": "previewPolicy",
-        "summary": "预览网络、节点或策略变更",
-        "description": "按目标配置差异估算各节点的执行方式。可选 network 或 node 与完整 policy 联合校验，不能同时指定两者。",
+        "summary": "Preview network, node or policy changes",
+        "description": "Estimate per-node actions from target differences. Optionally validate either network or node alongside a complete policy.",
         "requestBody": {
           "required": true,
           "content": {
@@ -862,7 +862,7 @@
         },
         "responses": {
           "200": {
-            "description": "请求成功。",
+            "description": "Request succeeded.",
             "content": {
               "application/json": {
                 "schema": {
@@ -906,11 +906,11 @@
       ],
       "post": {
         "tags": [
-          "策略"
+          "Policies"
         ],
         "operationId": "importDerpMap",
-        "summary": "解析 DERP Map",
-        "description": "返回去重后的候选地址和跳过数量，不改变策略或版本。仅支持一次性解析 JSON 或通过公网 HTTPS 下载，不持久化来源。",
+        "summary": "Parse a DERP map",
+        "description": "Return deduplicated candidates and skipped count without changing policy or revision. Parse JSON or fetch public HTTPS once. Discard the source.",
         "requestBody": {
           "required": true,
           "content": {
@@ -923,7 +923,7 @@
         },
         "responses": {
           "200": {
-            "description": "请求成功。",
+            "description": "Request succeeded.",
             "content": {
               "application/json": {
                 "schema": {
@@ -967,11 +967,11 @@
       ],
       "post": {
         "tags": [
-          "策略"
+          "Policies"
         ],
         "operationId": "checkFlow",
-        "summary": "推演防火墙匹配",
-        "description": "顶层动作仅针对所填地址与端口。命中已启用服务时，forwarding 单独列出对应虚拟网入口的入站判断。不会探测实际连通性或模拟宿主机防火墙。",
+        "summary": "Simulate a firewall decision",
+        "description": "The top-level action applies to the supplied addresses and ports. For enabled service matches, forwarding lists separate virtual listener decisions. No traffic probe or host firewall simulation occurs.",
         "requestBody": {
           "required": true,
           "content": {
@@ -984,7 +984,7 @@
         },
         "responses": {
           "200": {
-            "description": "请求成功。",
+            "description": "Request succeeded.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1031,14 +1031,14 @@
       ],
       "post": {
         "tags": [
-          "策略"
+          "Policies"
         ],
         "operationId": "getVpnProfile",
-        "summary": "导出 VPN 设备配置",
-        "description": "仅在当前入口、设备和所属 VPN 网络启用，网关在线、最近 30 秒内上报且当前版本已确认时可用。按设备或网络路由与当前托管入口的 endpoint 渲染并记录审计。",
+        "summary": "Export a VPN device profile",
+        "description": "Require enabled portal, device and VPN network, online gateway, report under 30 seconds old and confirmed current revision. Render with device or network routes and the managed endpoint. Audit the export.",
         "responses": {
           "200": {
-            "description": "请求成功。",
+            "description": "Request succeeded.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1073,11 +1073,11 @@
       ],
       "post": {
         "tags": [
-          "导入"
+          "Import"
         ],
         "operationId": "previewImport",
-        "summary": "校验导入草稿",
-        "description": "检查草稿结构、重复名称及逻辑 ID。此操作不创建资源。",
+        "summary": "Validate an import draft",
+        "description": "Check structure, duplicate names and logical IDs without creating resources.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1090,7 +1090,7 @@
         },
         "responses": {
           "200": {
-            "description": "请求成功。",
+            "description": "Request succeeded.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1128,11 +1128,11 @@
       ],
       "post": {
         "tags": [
-          "导入"
+          "Import"
         ],
         "operationId": "importNetwork",
-        "summary": "从草稿创建独立网络",
-        "description": "接受经过离线转换的草稿，生成新的管理凭据。不会自动接管客户端，不接受 ET 原始配置或数据库。",
+        "summary": "Create an independent network from a draft",
+        "description": "Accept an offline-converted draft and issue fresh management credentials. No automatic takeover. Raw ET settings and databases are rejected.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1145,7 +1145,7 @@
         },
         "responses": {
           "200": {
-            "description": "请求成功。",
+            "description": "Request succeeded.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1186,14 +1186,14 @@
       ],
       "get": {
         "tags": [
-          "版本"
+          "Revisions"
         ],
         "operationId": "listHistory",
-        "summary": "查看配置版本",
-        "description": "按版本倒序，最多 200 条。",
+        "summary": "List configuration revisions",
+        "description": "Return at most 200 revisions, newest first.",
         "responses": {
           "200": {
-            "description": "请求成功。",
+            "description": "Request succeeded.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1228,14 +1228,14 @@
       ],
       "get": {
         "tags": [
-          "版本"
+          "Revisions"
         ],
         "operationId": "getSnapshot",
-        "summary": "比较历史与当前配置",
-        "description": "返回快照、当前配置和恢复影响。blocked 非空时不可恢复。",
+        "summary": "Compare a snapshot with current configuration",
+        "description": "Return the snapshot, current state and restore impact. A nonempty blocked value prevents restore.",
         "responses": {
           "200": {
-            "description": "请求成功。",
+            "description": "Request succeeded.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1273,11 +1273,11 @@
       ],
       "post": {
         "tags": [
-          "版本"
+          "Revisions"
         ],
         "operationId": "restoreSnapshot",
-        "summary": "恢复历史配置",
-        "description": "请求体提供当前网络版本，路径指定更早版本。节点清单须一致，恢复前校验目标网段与全部配置。配置变化将生成新版本，节点管理凭据保持不变。",
+        "summary": "Restore a configuration revision",
+        "description": "Supply the current revision in the body and an earlier one in the path. Membership must match. Validate subnet and settings before restoring. Changes create a new revision and preserve management credentials.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1290,7 +1290,7 @@
         },
         "responses": {
           "200": {
-            "description": "请求成功。",
+            "description": "Request succeeded.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1334,14 +1334,14 @@
       ],
       "get": {
         "tags": [
-          "观测"
+          "Observability"
         ],
         "operationId": "listEvents",
-        "summary": "读取网络活动",
-        "description": "按事件 ID 倒序，最多 300 条。",
+        "summary": "Read network activity",
+        "description": "Return at most 300 events by descending ID.",
         "responses": {
           "200": {
-            "description": "请求成功。",
+            "description": "Request succeeded.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1373,14 +1373,14 @@
       ],
       "get": {
         "tags": [
-          "观测"
+          "Observability"
         ],
         "operationId": "listSamples",
-        "summary": "读取流量采样",
-        "description": "默认返回 24 小时窗口内的原始分钟计数及前一分钟基线。node_id 与 overview=true 互斥。仅对同一节点、同周期、连续分钟的非递减计数求差。",
+        "summary": "Read traffic samples",
+        "description": "Return 24 hours of minute counters and the preceding baseline by default. Choose node_id or overview=true. Compute nonnegative deltas only for consecutive minutes within one node and epoch.",
         "responses": {
           "200": {
-            "description": "请求成功。",
+            "description": "Request succeeded.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1416,7 +1416,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "仅查询指定成员。",
+            "description": "Limit the query to this member.",
             "in": "query"
           },
           {
@@ -1425,7 +1425,7 @@
               "type": "boolean",
               "default": false
             },
-            "description": "返回网络分钟增量、各节点 24 小时合计与最近 15 分钟的增量。",
+            "description": "Return network minute deltas and per-node daily totals and 15-minute deltas.",
             "in": "query"
           }
         ]
@@ -1442,11 +1442,11 @@
       ],
       "get": {
         "tags": [
-          "观测"
+          "Observability"
         ],
         "operationId": "getLinkHistory",
-        "summary": "读取一个上报方向按协议汇总的链路历史",
-        "description": "限同一网络的两个不同节点。短时趋势按采集时间保留，长时趋势取区间峰值与 FEC 增量合计。缺测不补零。",
+        "summary": "Read directional link history by protocol",
+        "description": "Use distinct nodes on one network. Short windows retain sample times. Longer windows aggregate peak readings and FEC deltas. Preserve gaps.",
         "parameters": [
           {
             "name": "source",
@@ -1483,7 +1483,7 @@
         ],
         "responses": {
           "200": {
-            "description": "请求成功。",
+            "description": "Request succeeded.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1521,14 +1521,14 @@
       ],
       "get": {
         "tags": [
-          "观测"
+          "Observability"
         ],
         "operationId": "getTelemetry",
-        "summary": "读取网络遥测",
-        "description": "连接、路由、规则命中和 VPN 设备在线状态。未上报的统计可为空。",
+        "summary": "Read network telemetry",
+        "description": "Connections, routes, rule hits and VPN device presence. Missing statistics may be null.",
         "responses": {
           "200": {
-            "description": "请求成功。",
+            "description": "Request succeeded.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1560,10 +1560,10 @@
       ],
       "get": {
         "operationId": "getGateway",
-        "summary": "读取 ET 监听地址与 Gateway 设置",
+        "summary": "Read ET listener and Gateway settings",
         "responses": {
           "200": {
-            "description": "Gateway 当前设置。",
+            "description": "Current Gateway settings.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1585,7 +1585,7 @@
       },
       "put": {
         "operationId": "updateGateway",
-        "summary": "更新接入地址、Gateway 和业务中继",
+        "summary": "Update the endpoint, Gateway and traffic relay",
         "requestBody": {
           "required": true,
           "content": {
@@ -1598,7 +1598,7 @@
         },
         "responses": {
           "200": {
-            "description": "Gateway 当前设置。",
+            "description": "Current Gateway settings.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1636,14 +1636,14 @@
       ],
       "get": {
         "tags": [
-          "观测"
+          "Observability"
         ],
         "operationId": "getStatus",
-        "summary": "读取控制面状态",
-        "description": "版本、工作模式、监听地址、管理连接和总版本数。",
+        "summary": "Read controller status",
+        "description": "Version, operating mode, listeners, management connections and revision count.",
         "responses": {
           "200": {
-            "description": "请求成功。",
+            "description": "Request succeeded.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1687,13 +1687,13 @@
           }
         ],
         "tags": [
-          "观测"
+          "Observability"
         ],
         "operationId": "controlHistory",
-        "summary": "控制面采样趋势",
+        "summary": "Controller trends",
         "responses": {
           "200": {
-            "description": "请求成功。",
+            "description": "Request succeeded.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1721,7 +1721,7 @@
             "$ref": "#/components/responses/Forbidden"
           },
           "422": {
-            "description": "未知时段"
+            "description": "Unknown range."
           },
           "500": {
             "$ref": "#/components/responses/Database"
@@ -1737,13 +1737,13 @@
       ],
       "get": {
         "tags": [
-          "观测"
+          "Observability"
         ],
         "operationId": "controlEvents",
-        "summary": "跨网络控制面告警与恢复记录",
+        "summary": "Controller alerts and recoveries across networks",
         "responses": {
           "200": {
-            "description": "请求成功。",
+            "description": "Request succeeded.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1784,7 +1784,7 @@
       ],
       "get": {
         "tags": [
-          "观测"
+          "Observability"
         ],
         "operationId": "getMetrics",
         "security": [
@@ -1795,11 +1795,11 @@
             "MetricsBearer": []
           }
         ],
-        "summary": "读取 Prometheus 指标",
-        "description": "控制面指标、当前系统告警，以及按网络和节点 UUID 标记的在线与同步状态、收发字节计数。",
+        "summary": "Read Prometheus metrics",
+        "description": "Controller metrics, active system alerts and network/node UUID labels for presence, sync and byte counters.",
         "responses": {
           "200": {
-            "description": "请求成功。",
+            "description": "Request succeeded.",
             "content": {
               "text/plain": {
                 "schema": {
@@ -1828,14 +1828,14 @@
       ],
       "get": {
         "tags": [
-          "观测"
+          "Observability"
         ],
         "operationId": "stream",
-        "summary": "订阅状态刷新通知",
-        "description": "SSE 数据为 refresh 或由冒号分隔的类型和网络 UUID。类型为 config、node、stats、events。仅通知失效范围，读取数据仍须鉴权。",
+        "summary": "Subscribe to refresh notifications",
+        "description": "SSE sends refresh or a type and network UUID separated by a colon. Types include config, node, stats and events. Refetch invalidated data with authentication.",
         "responses": {
           "200": {
-            "description": "请求成功。",
+            "description": "Request succeeded.",
             "content": {
               "text/event-stream": {
                 "schema": {
@@ -1861,14 +1861,14 @@
       ],
       "get": {
         "tags": [
-          "观测"
+          "Observability"
         ],
         "operationId": "openapi",
-        "summary": "读取接口契约",
-        "description": "返回当前版本的 OpenAPI 3.1 文档。",
+        "summary": "Read the API contract",
+        "description": "Return the current OpenAPI 3.1 document.",
         "responses": {
           "200": {
-            "description": "请求成功。",
+            "description": "Request succeeded.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1910,7 +1910,7 @@
       ],
       "get": {
         "operationId": "getMaintenance",
-        "summary": "读取存储、会话摘要、本次运行的系统日志、备份策略和快照列表",
+        "summary": "Read storage, sessions, process events, backup schedule and snapshots",
         "responses": {
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -1928,7 +1928,7 @@
             "$ref": "#/components/responses/Database"
           },
           "200": {
-            "description": "请求成功。",
+            "description": "Request succeeded.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1948,7 +1948,7 @@
       ],
       "put": {
         "operationId": "updateBackupPolicy",
-        "summary": "保存 SQLite 自动备份策略，版本冲突或 PostgreSQL 返回 409",
+        "summary": "Save the SQLite schedule. Conflicts and PostgreSQL return 409.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1961,7 +1961,7 @@
         },
         "responses": {
           "200": {
-            "description": "已保存的策略及新版本。",
+            "description": "Saved policy and new revision.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2005,10 +2005,10 @@
       ],
       "get": {
         "operationId": "downloadBackup",
-        "summary": "校验并下载指定的独立 SQLite 备份，PostgreSQL 返回 409",
+        "summary": "Validate and download a standalone SQLite backup. PostgreSQL returns 409.",
         "responses": {
           "200": {
-            "description": "含网络密钥与私钥的完整 SQLite 快照，请妥善保管。",
+            "description": "Full SQLite snapshot containing network secrets and private keys. Protect this file.",
             "content": {
               "application/octet-stream": {
                 "schema": {
@@ -2044,7 +2044,7 @@
       ],
       "post": {
         "operationId": "createBackup",
-        "summary": "在服务器本机创建并校验独立 SQLite 快照，PostgreSQL 返回 409",
+        "summary": "Create and verify a local SQLite snapshot. PostgreSQL returns 409.",
         "responses": {
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -2062,7 +2062,7 @@
             "$ref": "#/components/responses/Database"
           },
           "200": {
-            "description": "请求成功。",
+            "description": "Request succeeded.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2091,7 +2091,7 @@
       ],
       "post": {
         "operationId": "restoreBackupCopy",
-        "summary": "从 SQLite 备份生成独立恢复副本，不覆盖运行库，PostgreSQL 返回 409",
+        "summary": "Create a separate SQLite restore copy without replacing the running database. PostgreSQL returns 409.",
         "responses": {
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -2109,7 +2109,7 @@
             "$ref": "#/components/responses/Database"
           },
           "200": {
-            "description": "请求成功。",
+            "description": "Request succeeded.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2135,11 +2135,11 @@
       ],
       "post": {
         "tags": [
-          "节点"
+          "Nodes"
         ],
         "operationId": "revokeNode",
-        "summary": "撤销节点的管理和 Gateway 授权",
-        "description": "使用当前网络 revision。允许在线撤销。停止该节点的管理和 Gateway 连接并禁用旧身份，保留节点配置。已建立的直连与独立 DERP 路径不受此接口保证。",
+        "summary": "Revoke node management and Gateway authorization",
+        "description": "Supply the current network revision. Online revocation closes management and Gateway connections and invalidates the old identity while preserving settings. Established direct or independent DERP paths may remain.",
         "requestBody": {
           "required": true,
           "content": {
@@ -2152,7 +2152,7 @@
         },
         "responses": {
           "204": {
-            "description": "管理和 Gateway 授权已撤销。"
+            "description": "Management and Gateway authorization revoked."
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -2184,13 +2184,13 @@
       "MetricsBearer": {
         "type": "http",
         "scheme": "bearer",
-        "description": "可选的独立采集凭据，仅允许 GET /metrics，仍需 X-LayerNet 请求头。"
+        "description": "Optional separate collector credential for GET /metrics only. X-LayerNet is still required."
       },
       "SessionCookie": {
         "type": "apiKey",
         "in": "cookie",
         "name": "ln_sid",
-        "description": "管理员会话。登录成功后由控制面签发。"
+        "description": "Administrator session issued after successful login."
       }
     },
     "parameters": {
@@ -2198,7 +2198,7 @@
         "in": "header",
         "name": "X-LayerNet",
         "required": true,
-        "description": "每次请求必须携带固定值 1，包括登录、指标、SSE 和契约文档。",
+        "description": "Set to 1 on all requests including login, metrics, SSE and the API contract.",
         "schema": {
           "type": "string",
           "const": "1",
@@ -2209,7 +2209,7 @@
         "in": "path",
         "name": "net",
         "required": true,
-        "description": "网络 ID。",
+        "description": "Network ID.",
         "schema": {
           "type": "string",
           "format": "uuid"
@@ -2219,7 +2219,7 @@
         "in": "path",
         "name": "id",
         "required": true,
-        "description": "当前网络内的逻辑节点 ID。",
+        "description": "Logical node ID within this network.",
         "schema": {
           "type": "string",
           "format": "uuid"
@@ -2229,7 +2229,7 @@
         "in": "path",
         "name": "id",
         "required": true,
-        "description": "VPN 设备 ID。",
+        "description": "VPN device ID.",
         "schema": {
           "type": "string",
           "format": "uuid"
@@ -2239,7 +2239,7 @@
         "in": "path",
         "name": "rev",
         "required": true,
-        "description": "目标历史版本号。",
+        "description": "Target historical revision.",
         "schema": {
           "type": "integer",
           "minimum": 1
@@ -2248,7 +2248,7 @@
     },
     "responses": {
       "Unauthorized": {
-        "description": "需要登录，或登录凭据无效。",
+        "description": "Login required or invalid credentials.",
         "content": {
           "application/json": {
             "schema": {
@@ -2258,7 +2258,7 @@
         }
       },
       "Forbidden": {
-        "description": "仅允许本地 Host 且必须携带 X-LayerNet 请求头。",
+        "description": "Supply a valid Host and the X-LayerNet header. Loopback listeners accept local hosts only.",
         "content": {
           "application/json": {
             "schema": {
@@ -2268,7 +2268,7 @@
         }
       },
       "Missing": {
-        "description": "找不到指定资源或当前模式不支持此操作。",
+        "description": "Resource missing or operation unsupported in the current mode.",
         "content": {
           "application/json": {
             "schema": {
@@ -2278,7 +2278,7 @@
         }
       },
       "Conflict": {
-        "description": "版本已过期、资源冲突或状态不允许操作。请重新读取并预览。",
+        "description": "Stale revision, conflicting resource or invalid state. Refetch and preview again.",
         "content": {
           "application/json": {
             "schema": {
@@ -2288,7 +2288,7 @@
         }
       },
       "Invalid": {
-        "description": "请求字段、类型或配置不合法。",
+        "description": "Invalid field, type or configuration.",
         "content": {
           "application/json": {
             "schema": {
@@ -2298,7 +2298,7 @@
         }
       },
       "Database": {
-        "description": "数据库操作失败。",
+        "description": "Database operation failed.",
         "content": {
           "application/json": {
             "schema": {
@@ -2308,7 +2308,7 @@
         }
       },
       "RateLimit": {
-        "description": "登录尝试过于频繁。",
+        "description": "Too many login attempts.",
         "content": {
           "application/json": {
             "schema": {
@@ -2318,7 +2318,7 @@
         }
       },
       "TooLarge": {
-        "description": "请求正文超过该接口的字节上限。",
+        "description": "Request exceeds this endpoint's byte limit.",
         "content": {
           "application/json": {
             "schema": {
@@ -2345,24 +2345,24 @@
         "type": "string",
         "minLength": 1,
         "maxLength": 48,
-        "description": "网络或资源名称。无首尾空白和控制字符。"
+        "description": "Network or resource name without surrounding whitespace or control characters."
       },
       "NodeName": {
         "type": "string",
         "minLength": 1,
         "maxLength": 32,
         "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$",
-        "description": "同一网络内忽略大小写后必须唯一。"
+        "description": "Case-insensitive unique name within a network."
       },
       "Mtu": {
         "type": "integer",
         "minimum": 576,
         "maximum": 9000,
-        "description": "虚拟网卡 MTU，单位为字节。"
+        "description": "Virtual interface MTU in bytes."
       },
       "Subnet": {
         "type": "string",
-        "description": "私有 IPv4 地址段或 100.64.0.0/10 内的子网，前缀长度 16 至 30。网络地址与广播地址不可分配。",
+        "description": "Private IPv4 subnet or subnet of 100.64.0.0/10 with prefix length 16–30. Network and broadcast addresses cannot be assigned.",
         "pattern": "^[0-9]{1,3}(?:\\.[0-9]{1,3}){3}/(?:1[6-9]|2[0-9]|30)$"
       },
       "Revision": {
@@ -2373,7 +2373,7 @@
             "type": "integer",
             "format": "int64",
             "minimum": 1,
-            "description": "本次预览时的网络版本。"
+            "description": "Network revision used for this preview."
           }
         },
         "required": [
@@ -2400,7 +2400,7 @@
             "type": "string",
             "writeOnly": true,
             "format": "password",
-            "description": "管理员登录凭据，不可替换为节点管理凭据或网络密钥。"
+            "description": "Administrator login token. Node credentials and network secrets are invalid here."
           }
         },
         "required": [
@@ -2439,12 +2439,12 @@
         "properties": {
           "management_addr": {
             "type": ["string", "null"],
-            "description": "客户端接入地址，不含凭据。未设置时回环监听返回本机地址，其余返回 null。"
+            "description": "Credential-free client endpoint. If unset, loopback uses the local address and other listeners return null."
           },
           "gateway": {
             "type": "object",
             "additionalProperties": false,
-            "description": "已启用的内置 ET Gateway。仅向托管节点下发。",
+            "description": "Enabled built-in ET Gateway distributed only to managed nodes.",
             "required": [
               "address",
               "relay_data"
@@ -2478,7 +2478,7 @@
           "id": {
             "type": "string",
             "format": "uuid",
-            "description": "规范的小写 UUID，不能为全零 UUID。"
+            "description": "Canonical lowercase nonzero UUID."
           },
           "name": {
             "$ref": "#/components/schemas/Name"
@@ -2507,7 +2507,7 @@
           "degraded": {
             "type": "integer",
             "minimum": 0,
-            "description": "确认通信质量下降或严重异常的节点对数。双向去重，部分通道异常不计入。"
+            "description": "Distinct degraded or critical node pairs, excluding partial channel issues."
           }
         },
         "required": [
@@ -2526,7 +2526,7 @@
           "id": {
             "type": "string",
             "format": "uuid",
-            "description": "规范的小写 UUID，不能为全零 UUID。"
+            "description": "Canonical lowercase nonzero UUID."
           },
           "name": {
             "$ref": "#/components/schemas/NodeName"
@@ -2534,16 +2534,16 @@
           "ip": {
             "type": "string",
             "format": "ipv4",
-            "description": "由控制面自动分配或手动指定的固定虚拟 IPv4 地址。"
+            "description": "Fixed virtual IPv4 assigned automatically or specified manually."
           },
           "instance_id": {
             "type": "string",
             "format": "uuid",
-            "description": "ET 网络实例 ID，可与逻辑节点 ID 不同。"
+            "description": "ET instance ID, potentially different from the logical node ID."
           },
           "observing": {
             "type": "boolean",
-            "description": "为 true 时只观察原实例。写入控制面期望配置不会解除此锁。"
+            "description": "True observes the original instance only. Editing desired configuration leaves the lock intact."
           },
           "mtu_override": {
             "anyOf": [
@@ -2554,7 +2554,7 @@
                 "type": "null"
               }
             ],
-            "description": "null 表示继承网络默认 MTU。"
+            "description": "Null inherits the network MTU."
           },
           "effective_mtu": {
             "$ref": "#/components/schemas/Mtu"
@@ -2575,11 +2575,11 @@
                 "type": "null"
               }
             ],
-            "description": "上次回读确认的配置版本，离线时仅供参考。"
+            "description": "Last verified configuration revision. Historical only while offline."
           },
           "online": {
             "type": "boolean",
-            "description": "当前管理连接是否在线。"
+            "description": "Current management connection status."
           },
           "state": {
             "type": "string",
@@ -2590,7 +2590,7 @@
               "applied",
               "error"
             ],
-            "description": "依次表示待接入、离线、待同步、已回读和错误。观察锁与回读结果独立。"
+            "description": "Pending enrollment, offline, pending synchronization, verified or failed, respectively. Observation is independent of readback."
           },
           "observed_ip": {
             "anyOf": [
@@ -2602,7 +2602,7 @@
                 "type": "null"
               }
             ],
-            "description": "上次核验通过的虚拟 IPv4 地址。仅在线且已同步时代表当前生效的地址。"
+            "description": "Last verified virtual IPv4. Current only while online and synchronized."
           },
           "observed_name": {
             "anyOf": [
@@ -2633,7 +2633,7 @@
                 "type": "null"
               }
             ],
-            "description": "最近报告的 ET 客户端版本。"
+            "description": "Latest reported ET client version."
           },
           "error": {
             "anyOf": [
@@ -2647,7 +2647,7 @@
           },
           "revoked": {
             "type": "boolean",
-            "description": "已撤销管理和 Gateway 授权。重发凭据后恢复为待接入。"
+            "description": "Management and Gateway authorization revoked. Reissuing credentials returns the node to pending enrollment."
           }
         },
         "required": [
@@ -2724,7 +2724,7 @@
           },
           "policy": {
             "$ref": "#/components/schemas/Policy",
-            "description": "可选完整策略，仅允许更改默认值、对端地址及关联节点、监听端口和地址池。缺省时保留原策略。"
+            "description": "Optional complete policy. Only defaults, peers, peer owners, listener port and pool may change. Omit to preserve existing policy."
           }
         },
         "required": [
@@ -2749,7 +2749,7 @@
                 "type": "null"
               }
             ],
-            "description": "自动分配开启时，省略或留空由控制面从地址池分配固定虚拟 IPv4。关闭自动分配后必须指定网段内的可用地址。"
+            "description": "With automatic allocation, omit or leave empty for a fixed IPv4 from the pool. Otherwise provide an available in-network address."
           },
           "mtu_override": {
             "anyOf": [
@@ -2767,7 +2767,7 @@
               "null"
             ],
             "minimum": 1,
-            "description": "可选的网络乐观锁版本；提供时若与当前网络版本不一致将返回 409。"
+            "description": "Optional network revision for optimistic concurrency. A mismatch returns 409."
           }
         },
         "required": [
@@ -2803,13 +2803,13 @@
             "type": "integer",
             "format": "int64",
             "minimum": 1,
-            "description": "预览时的节点版本。"
+            "description": "Node revision at preview."
           },
           "network_revision": {
             "type": "integer",
             "format": "int64",
             "minimum": 1,
-            "description": "预览时的网络版本。"
+            "description": "Network revision at preview."
           },
           "mtu_override": {
             "anyOf": [
@@ -2820,11 +2820,11 @@
                 "type": "null"
               }
             ],
-            "description": "必填。明确传入 null 才恢复继承。"
+            "description": "Required. Pass null explicitly to inherit."
           },
           "policy": {
             "$ref": "#/components/schemas/Policy",
-            "description": "可选完整策略，仅允许更改当前节点的 overrides。缺省时保留原策略。"
+            "description": "Optional complete policy. Only this node's overrides may change. Omit to preserve the existing policy."
           }
         },
         "required": [
@@ -2841,16 +2841,16 @@
             "type": "integer",
             "format": "int64",
             "minimum": 1,
-            "description": "当前网络版本。"
+            "description": "Current network revision."
           },
           "instance_id": {
             "type": "string",
             "format": "uuid",
-            "description": "规范的小写 UUID，不能为全零 UUID。"
+            "description": "Canonical lowercase nonzero UUID."
           },
           "confirm_name": {
             "$ref": "#/components/schemas/NodeName",
-            "description": "必须与节点当前名称完全一致。"
+            "description": "Must exactly match the current node name."
           }
         },
         "required": [
@@ -2870,12 +2870,12 @@
             "type": "string",
             "format": "password",
             "pattern": "^[0-9a-f]{64}$",
-            "description": "长期管理凭据。仅签发时返回，须安全保存。"
+            "description": "Long-lived management credential returned only at issuance. Store securely."
           },
           "management_url": {
             "type": "string",
             "format": "uri",
-            "description": "官方 ET 客户端使用的 tcp://通告地址/节点凭据。内含长期管理凭据，不得记录或转发。"
+            "description": "Official ET configuration URL in the form tcp://<endpoint>/<node-token>. Never log or forward it."
           }
         },
         "required": [
@@ -2914,7 +2914,7 @@
           "udp_punch",
           "tcp_punch"
         ],
-        "description": "默认设置。"
+        "description": "Default settings."
       },
       "Overrides": {
         "type": "object",
@@ -2974,222 +2974,222 @@
             "$ref": "#/components/schemas/Advanced"
           }
         },
-        "description": "只提交要覆盖的字段。未设置的字段继承网络默认值。"
+        "description": "Include only overrides. Omitted fields inherit network defaults."
       },
       "Advanced": {
         "type": "object",
         "additionalProperties": false,
-        "description": "网络默认与节点覆盖共用的可选字段。省略或 null 表示未设置，节点按字段继承默认值。false、0 和空列表均为显式值，列表整项替换。",
+        "description": "Shared optional fields for network defaults and node overrides. Omission or null means unset. Nodes inherit per key. False, zero and empty lists are explicit. Lists replace entire values.",
         "properties": {
           "disable_ipv6": {
             "type": [
               "boolean",
               "null"
             ],
-            "description": "禁用 IPv6 传输。"
+            "description": "Disable IPv6 transport."
           },
           "enable_exit_node": {
             "type": [
               "boolean",
               "null"
             ],
-            "description": "允许本节点为其他节点提供出口。独立于用于选用出口的 exit_nodes。"
+            "description": "Allow this node to provide an exit independently of consumer exit_nodes."
           },
           "no_tun": {
             "type": [
               "boolean",
               "null"
             ],
-            "description": "禁用 TUN。不能同时启用绑定本节点虚拟地址的端口转发。"
+            "description": "Disable TUN. Enabled forwards cannot bind the node's virtual IP in this mode."
           },
           "use_smoltcp": {
             "type": [
               "boolean",
               "null"
             ],
-            "description": "使用 smoltcp 用户态协议栈。"
+            "description": "Use the smoltcp user-space stack."
           },
           "disable_p2p": {
             "type": [
               "boolean",
               "null"
             ],
-            "description": "禁用自动建立 P2P 直连。"
+            "description": "Disable automatic P2P connections."
           },
           "relay_all_peer_rpc": {
             "type": [
               "boolean",
               "null"
             ],
-            "description": "允许转发白名单外的对端建连信令。"
+            "description": "Allow connection signaling for peers outside the allowlist."
           },
           "multi_thread": {
             "type": [
               "boolean",
               "null"
             ],
-            "description": "启用多线程。"
+            "description": "Enable multithreading."
           },
           "bind_device": {
             "type": [
               "boolean",
               "null"
             ],
-            "description": "绑定物理网卡。"
+            "description": "Bind to physical interfaces."
           },
           "enable_kcp_proxy": {
             "type": [
               "boolean",
               "null"
             ],
-            "description": "启用 KCP 代理。"
+            "description": "Enable the KCP proxy."
           },
           "disable_kcp_input": {
             "type": [
               "boolean",
               "null"
             ],
-            "description": "禁止 KCP 代理入站。未设置时继承网络配置，托管默认值为 true。"
+            "description": "Disable inbound KCP proxy connections. Inherit network settings when omitted. Managed default is true."
           },
           "proxy_forward_by_system": {
             "type": [
               "boolean",
               "null"
             ],
-            "description": "交由宿主机系统转发代理流量。"
+            "description": "Use host forwarding for proxy traffic."
           },
           "enable_private_mode": {
             "type": [
               "boolean",
               "null"
             ],
-            "description": "启用 ET 私有模式。默认开启。"
+            "description": "Enable ET private mode. On by default."
           },
           "enable_quic_proxy": {
             "type": [
               "boolean",
               "null"
             ],
-            "description": "启用 QUIC 代理。"
+            "description": "Enable the QUIC proxy."
           },
           "disable_quic_input": {
             "type": [
               "boolean",
               "null"
             ],
-            "description": "禁止 QUIC 代理入站。未设置时继承网络配置，托管默认值为 true。"
+            "description": "Disable inbound QUIC proxy connections. Inherit network settings when omitted. Managed default is true."
           },
           "disable_sym_hole_punching": {
             "type": [
               "boolean",
               "null"
             ],
-            "description": "禁用对称 NAT 打洞。未指定时随 UDP 打洞开关。"
+            "description": "Disable symmetric NAT hole punching. Follows UDP punching when unset."
           },
           "p2p_only": {
             "type": [
               "boolean",
               "null"
             ],
-            "description": "仅使用直连。与 disable_p2p 同时启用时预览会提示风险。"
+            "description": "Require direct connections. Preview warns when combined with disable_p2p."
           },
           "lazy_p2p": {
             "type": [
               "boolean",
               "null"
             ],
-            "description": "有流量时再建立直连。"
+            "description": "Establish direct connections on demand."
           },
           "need_p2p": {
             "type": [
               "boolean",
               "null"
             ],
-            "description": "要求主动建立直连。"
+            "description": "Require proactive direct connection establishment."
           },
           "disable_upnp": {
             "type": [
               "boolean",
               "null"
             ],
-            "description": "禁用 UPnP 及 NAT-PMP 自动映射。"
+            "description": "Disable UPnP and NAT-PMP automatic mappings."
           },
           "enable_udp_broadcast_relay": {
             "type": [
               "boolean",
               "null"
             ],
-            "description": "启用 UDP 广播中继。需客户端平台支持。"
+            "description": "Relay UDP broadcasts where supported by the client platform."
           },
           "enable_udp_fec": {
             "type": [
               "boolean",
               "null"
             ],
-            "description": "启用 UDP 前向纠错。"
+            "description": "Enable UDP forward error correction."
           },
           "enable_udp_fec_kcp": {
             "type": [
               "boolean",
               "null"
             ],
-            "description": "将 KCP 代理流量纳入 UDP 前向纠错。"
+            "description": "Include KCP proxy traffic in UDP forward error correction."
           },
           "enable_udp_fec_quic": {
             "type": [
               "boolean",
               "null"
             ],
-            "description": "将 QUIC 代理流量纳入 UDP 前向纠错。"
+            "description": "Include QUIC proxy traffic in UDP forward error correction."
           },
           "dhcpv6": {
             "type": [
               "boolean",
               "null"
             ],
-            "description": "启用 ET DHCPv6。"
+            "description": "Enable ET DHCPv6."
           },
           "prefer_peer_relay": {
             "type": [
               "boolean",
               "null"
             ],
-            "description": "优先通过凭证节点转发。"
+            "description": "Prefer forwarding via credential nodes."
           },
           "ipv6_public_addr_provider": {
             "type": [
               "boolean",
               "null"
             ],
-            "description": "为其他节点共享公网 IPv6 前缀。"
+            "description": "Share a public IPv6 prefix with other nodes."
           },
           "ipv6_public_addr_auto": {
             "type": [
               "boolean",
               "null"
             ],
-            "description": "从提供方获取公网 IPv6 地址。"
+            "description": "Obtain a public IPv6 address from a provider."
           },
           "enable_manual_routes": {
             "type": [
               "boolean",
               "null"
             ],
-            "description": "开启后按 route_ids 和 routes 选择接收的系统子网路由，两者均为空表示不接收。关闭时自动接收，已保存的两项列表不参与下发。独立 VPN 网络回程路由由系统额外维护。"
+            "description": "Select system subnet routes using route_ids and routes. Both empty means receive none. When disabled, receive automatically and ignore saved lists. VPN return routes are maintained separately."
           },
           "ipv6_public_addr_prefix": {
             "type": [
               "string",
               "null"
             ],
-            "description": "可共享的全球单播 IPv6 前缀，空串清除。"
+            "description": "Shareable global unicast IPv6 prefix. Clear with an empty string."
           },
           "dhcp_ipv6_cidr": {
             "type": [
               "string",
               "null"
             ],
-            "description": "ET DHCPv6 初始子网，属于 fc00::/7 或 2000::/3，前缀长度至多 126。空串清除。"
+            "description": "Initial ET DHCPv6 subnet in fc00::/7 or 2000::/3, prefix length at most 126. Clear with an empty string."
           },
           "dev_name": {
             "type": [
@@ -3197,7 +3197,7 @@
               "null"
             ],
             "maxLength": 64,
-            "description": "虚拟网卡名最多 64 字节，不能包含路径、控制字符或首尾空白。"
+            "description": "Virtual interface name up to 64 bytes without paths, control characters or surrounding whitespace."
           },
           "socket_mark": {
             "type": [
@@ -3206,7 +3206,7 @@
             ],
             "minimum": 0,
             "maximum": 4294967295,
-            "description": "套接字标记。0 也会下发。"
+            "description": "Socket mark. Zero is also applied."
           },
           "data_compress_algo": {
             "type": [
@@ -3219,7 +3219,7 @@
               "lzo",
               null
             ],
-            "description": "数据压缩算法。"
+            "description": "Data compression algorithm."
           },
           "encryption_algorithm": {
             "type": [
@@ -3232,7 +3232,7 @@
               "chacha20",
               null
             ],
-            "description": "节点间应使用兼容的加密算法。托管网络拒绝 XOR。"
+            "description": "Use compatible encryption algorithms between nodes. Managed networks reject XOR."
           },
           "instance_recv_bps_limit": {
             "type": [
@@ -3241,7 +3241,7 @@
             ],
             "maxLength": 20,
             "pattern": "^(?:[0-9]*[1-9][0-9]*)?$",
-            "description": "单个实例接收限速，单位为字节每秒。使用十进制正整数字符串，最大值 18446744073709551615，空串表示不限速。"
+            "description": "Per-instance receive limit in bytes per second. Positive decimal integer string up to 18446744073709551615, empty for unlimited."
           },
           "relay_network_whitelist": {
             "type": [
@@ -3255,7 +3255,7 @@
               "pattern": "^[^,\\s\\x00-\\x1F\\x7F]+$"
             },
             "maxItems": 128,
-            "description": "中继白名单。每项最多 128 字节，空列表或包含星号单项通配符时不额外限制。"
+            "description": "Relay allowlist with at most 128 bytes per entry. Empty or a single wildcard imposes no additional restriction."
           },
           "listener_urls": {
             "type": [
@@ -3269,7 +3269,7 @@
             },
             "maxItems": 128,
             "uniqueItems": true,
-            "description": "显式指定 ET 监听地址，覆盖网络统一监听端口。空数组关闭监听。每条最多 260 字节，只允许 ET 协议、主机和有效端口，不接受凭据、查询串或路径。"
+            "description": "Override the shared ET listener port with explicit addresses. Empty disables listeners. Each address is at most 260 bytes with only ET protocol, host and valid port. No credentials, query or path."
           },
           "mapped_listeners": {
             "type": [
@@ -3283,7 +3283,7 @@
             },
             "maxItems": 128,
             "uniqueItems": true,
-            "description": "对外公布的映射监听地址，格式与 listener_urls 一致。不会自动创建网关映射。"
+            "description": "Advertised external listeners in listener_urls format. Gateway mappings must be created separately."
           },
           "routes": {
             "type": [
@@ -3296,7 +3296,7 @@
             },
             "maxItems": 128,
             "uniqueItems": true,
-            "description": "额外的固定 IPv4 CIDR。既有手动网段原样保留，不随发布变更。routes 与 route_ids 成组继承，节点显式指定任一列表（含空数组）时替换两者。合计最多 128 项。"
+            "description": "Extra fixed IPv4 CIDRs independent of route changes. Inherit routes and route_ids as one group. Either explicit list, including empty, replaces both. Combined limit 128."
           },
           "route_ids": {
             "type": [
@@ -3309,14 +3309,14 @@
             },
             "maxItems": 128,
             "uniqueItems": true,
-            "description": "当前网络的子网路由 ID。启用指定接收时下发有效通告网段，随映射更新，停用时保留引用。网络默认自动排除发布者，节点不可显式选择自身发布的路由。删除路由须同时清理引用。与 routes 共用 128 项上限。"
+            "description": "Subnet route IDs within the network. Selection follows mapped advertisements and preserves disabled references. Defaults exclude the publisher. Nodes cannot explicitly select their own routes. Clear references on removal. Shared limit of 128 with routes."
           },
           "excluded_route_ids": {
             "type": ["array", "null"],
             "items": {"type": "string", "format": "uuid"},
             "maxItems": 128,
             "uniqueItems": true,
-            "description": "自动接收时排除的本网络子网路由 ID。存在启用的排除项时，由控制面生成其余托管路由，并保留 VPN 回程路由。指定接收时忽略此列表。"
+            "description": "Subnet IDs excluded during automatic reception. Active exclusions generate the remaining managed routes with VPN returns. Ignored in manual mode."
           },
           "exit_nodes": {
             "type": [
@@ -3329,7 +3329,7 @@
             },
             "maxItems": 128,
             "uniqueItems": true,
-            "description": "按顺序指定本网络已有节点的虚拟 IPv4 地址。下发时排除本节点。仅对 ET 没有已知路由的目标生效。"
+            "description": "Ordered virtual IPv4 addresses of local members. Exclude self on delivery. Used only for destinations without known ET routes."
           },
           "socks5_port": {
             "type": [
@@ -3338,7 +3338,7 @@
             ],
             "minimum": 0,
             "maximum": 65535,
-            "description": "0 关闭 SOCKS5，1 到 65535 在全部 IPv4 接口监听。请在宿主机限制访问来源。"
+            "description": "Zero disables SOCKS5. Ports 1–65535 listen on all IPv4 interfaces. Limit sources on the host."
           }
         }
       },
@@ -3355,7 +3355,7 @@
             "format": "uri",
             "pattern": "^[dD][eE][rR][pP]://",
             "maxLength": 266,
-            "description": "仅限主机、可选端口和末尾斜杠。默认使用 443，IPv6 需加方括号。"
+            "description": "Host, optional port and optional trailing slash only. Default port 443. Enclose IPv6 addresses in brackets."
           },
           "region": {
             "type": [
@@ -3389,7 +3389,7 @@
             "maxItems": 256
           }
         },
-        "description": "仅对正式网络身份节点下发。开启后至少需要一个启用的中继。停用保留地址，规范化后地址必须唯一。"
+        "description": "Only full members receive endpoints. Require at least one enabled relay when active. Disabling preserves addresses. Normalized addresses must be unique."
       },
       "DerpMapRequest": {
         "type": "object",
@@ -3402,7 +3402,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 1048576,
-            "description": "JSON 文本或公网 HTTPS 地址。源文本和下载结果各不超过 1 MiB，禁止 URL 凭据、片段和跳转。"
+            "description": "JSON text or public HTTPS URL. Source and download each limited to 1 MiB. Credentials, fragments and redirects are forbidden."
           }
         }
       },
@@ -3425,14 +3425,14 @@
           "skipped": {
             "type": "integer",
             "minimum": 0,
-            "description": "跳过的纯 STUN 节点和重复地址数。"
+            "description": "Count of skipped STUN-only nodes and duplicate addresses."
           }
         }
       },
       "NetworkOptions": {
         "type": "object",
         "additionalProperties": false,
-        "description": "网络级配置，不能通过节点覆盖。安全模式和传输加密始终开启，身份密钥由控制面管理。",
+        "description": "Network-only settings without node overrides. Secure mode and encryption are mandatory. The controller manages identity keys.",
         "properties": {
           "dns": {
             "anyOf": [
@@ -3446,7 +3446,7 @@
           },
           "peer_keys": {
             "type": "object",
-            "description": "按 peers 中的原始对端 URL 绑定对端公钥。值为 32 字节公钥的 Base64 编码。",
+            "description": "Pin a peer key by exact URL from peers. Use a Base64-encoded 32-byte public key.",
             "maxProperties": 32,
             "propertyNames": {
               "type": "string",
@@ -3460,7 +3460,7 @@
           },
           "credentials": {
             "type": "object",
-            "description": "节点 UUID 到凭证授权设置的映射。至少保留一个使用网络身份的正式节点。允许代理的网段来自该节点启用的路由，存在映射时使用映射网段。",
+            "description": "Map node UUIDs to grants. Keep at least one full member with network identity. Authorize enabled subnets, using mapped ranges where present.",
             "propertyNames": {
               "type": "string",
               "format": "uuid"
@@ -3484,22 +3484,22 @@
       "Grant": {
         "type": "object",
         "additionalProperties": false,
-        "description": "托管凭证的授权范围，不接受凭证材料。",
+        "description": "Managed grant scope. Raw credential material is rejected.",
         "properties": {
           "expiry_unix": {
             "type": "integer",
             "format": "int64",
             "minimum": 1,
             "maximum": 253402300799,
-            "description": "到期时间，单位为 Unix 秒。预览会提示过期的授权。"
+            "description": "Expiry in Unix seconds. Preview warns about expired grants."
           },
           "allow_relay": {
             "type": "boolean",
-            "description": "是否允许此凭证用于中继。"
+            "description": "Whether this credential permits relay."
           },
           "reusable": {
             "type": "boolean",
-            "description": "是否允许复用。"
+            "description": "Whether reuse is allowed."
           }
         },
         "required": [
@@ -3511,14 +3511,14 @@
       "Dns": {
         "type": "object",
         "additionalProperties": false,
-        "description": "至少填写一个域名或一个区域。每个网络最多 64 个区域，共 1024 条记录。同组记录的 TTL 须一致。",
+        "description": "Supply a domain or at least one zone. Up to 64 zones and 1024 records per network. Record sets require a consistent TTL.",
         "properties": {
           "domain": {
             "type": [
               "string",
               "null"
             ],
-            "description": "Magic DNS 域名。"
+            "description": "Magic DNS domain."
           },
           "zones": {
             "type": "array",
@@ -3554,11 +3554,11 @@
       "Zone": {
         "type": "object",
         "additionalProperties": false,
-        "description": "DNS 区域。",
+        "description": "DNS zone.",
         "properties": {
           "origin": {
             "type": "string",
-            "description": "区域的起始域名。"
+            "description": "Zone origin."
           },
           "ttl": {
             "type": [
@@ -3567,7 +3567,7 @@
             ],
             "minimum": 0,
             "maximum": 4294967295,
-            "description": "生存时间，单位为秒。"
+            "description": "Time to live in seconds."
           },
           "records": {
             "type": "array",
@@ -3585,7 +3585,7 @@
       "Record": {
         "type": "object",
         "additionalProperties": false,
-        "description": "DNS 记录。",
+        "description": "DNS record.",
         "properties": {
           "name": {
             "type": "string",
@@ -3621,7 +3621,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 4096,
-            "description": "单条记录的 RDATA 表示，不含所有者、TTL、类别和类型。最多 4096 字节。"
+            "description": "Single record RDATA without owner, TTL, class or type. Maximum 4096 bytes."
           },
           "ttl": {
             "type": [
@@ -3630,7 +3630,7 @@
             ],
             "minimum": 0,
             "maximum": 4294967295,
-            "description": "生存时间，单位为秒。"
+            "description": "Time to live in seconds."
           }
         },
         "required": [
@@ -3651,12 +3651,12 @@
             "propertyNames": {
               "type": "string",
               "format": "uuid",
-              "description": "规范的小写 UUID，不能为全零 UUID。"
+              "description": "Canonical lowercase nonzero UUID."
             },
             "additionalProperties": {
               "$ref": "#/components/schemas/Overrides"
             },
-            "description": "按当前网络逻辑节点 ID 保存其覆盖值。"
+            "description": "Overrides keyed by logical node ID within this network."
           },
           "peers": {
             "type": "array",
@@ -3666,7 +3666,7 @@
               "format": "uri"
             },
             "maxItems": 32,
-            "description": "对端地址仅含协议、主机、端口。支持 udp、tcp、ws、wss、quic。"
+            "description": "Peer address including only protocol, host and port. Supports udp, tcp, ws, wss and quic."
           },
           "peer_owners": {
             "type": "object",
@@ -3680,7 +3680,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "可选。将 peers 中的对端地址绑定到本网络节点 ID。下发时排除该节点自身的地址。未绑定的地址按外部节点处理。"
+            "description": "Optionally associate exact peer URLs with local node IDs to omit each node's own address on delivery. Unbound addresses are external."
           },
           "listen_port": {
             "anyOf": [
@@ -3693,7 +3693,7 @@
                 "type": "null"
               }
             ],
-            "description": "组网监听端口，省略时使用 11010。显式配置 advanced.listener_urls 的节点使用自己的监听列表。"
+            "description": "Mesh port, default 11010. Explicit advanced.listener_urls takes precedence."
           },
           "routes": {
             "type": "array",
@@ -3718,7 +3718,7 @@
               "$ref": "#/components/schemas/Portal"
             },
             "maxItems": 128,
-            "description": "WireGuard 接入网关。设备仅在 VPN 网络中管理。"
+            "description": "WireGuard portal. Manage devices through VPN networks."
           },
           "ipv4_pool": {
             "anyOf": [
@@ -3729,7 +3729,7 @@
                 "type": "null"
               }
             ],
-            "description": "省略时使用全网段可分配地址。"
+            "description": "Omit to allocate from all usable addresses in the subnet."
           },
           "network_options": {
             "$ref": "#/components/schemas/NetworkOptions"
@@ -3741,7 +3741,7 @@
             },
             "maxItems": 128,
             "default": [],
-            "description": "独立地址池与入口的关联。"
+            "description": "Association between an independent pool and portals."
           }
         },
         "required": [
@@ -3753,7 +3753,7 @@
           "firewall",
           "vpn"
         ],
-        "description": "完整网络策略。路由、服务、规则、入口、VPN 网络和设备 ID 由调用方生成，同一 ET 网络内所有资源 ID 互不重复。"
+        "description": "Complete policy. Callers generate IDs for routes, services, rules, portals, VPN networks and devices. IDs must be unique across resources within each ET network."
       },
       "Change": {
         "type": "object",
@@ -3775,7 +3775,7 @@
             },
             "uniqueItems": true,
             "maxItems": 512,
-            "description": "清除所列网络成员的 MTU 覆盖。非空时不能与 network、node 一起提交。"
+            "description": "Clear MTU overrides for listed members. A nonempty list cannot accompany network or node edits."
           }
         },
         "required": [
@@ -3790,7 +3790,7 @@
           "id": {
             "type": "string",
             "format": "uuid",
-            "description": "规范的小写 UUID，不能为全零 UUID。"
+            "description": "Canonical lowercase nonzero UUID."
           },
           "name": {
             "$ref": "#/components/schemas/Name"
@@ -3798,14 +3798,14 @@
           "node_id": {
             "type": "string",
             "format": "uuid",
-            "description": "规范的小写 UUID，不能为全零 UUID。"
+            "description": "Canonical lowercase nonzero UUID."
           },
           "enabled": {
             "type": "boolean"
           },
           "cidr": {
             "type": "string",
-            "description": "规范 IPv4 CIDR，须完全位于私有地址段或 100.64.0.0/10 内。",
+            "description": "Canonical IPv4 CIDR wholly within a private block or 100.64.0.0/10.",
             "pattern": "^[0-9]{1,3}(?:\\.[0-9]{1,3}){3}/(?:[1-9]|[12][0-9]|3[0-2])$"
           },
           "mapped_cidr": {
@@ -3818,7 +3818,7 @@
                 "type": "null"
               }
             ],
-            "description": "映射网段须位于私有 IPv4 地址段或 100.64.0.0/10 内，与实际网段不同且前缀等长。"
+            "description": "Mapped subnet in private IPv4 space or 100.64.0.0/10. It must differ from the real subnet and have the same prefix length."
           }
         },
         "required": [
@@ -3828,7 +3828,7 @@
           "enabled",
           "cidr"
         ],
-        "description": "节点发布的代理子网。有映射时向其他节点公布映射网段。启用后的公布网段不得与本网络或其他启用路由重叠，同一节点的实际网段也不得相互重叠。"
+        "description": "Published proxy subnet. Advertise the mapped subnet when present. Enabled advertisements must avoid the main network and each other. Real subnets on the same node must also be disjoint."
       },
       "Service": {
         "type": "object",
@@ -3837,7 +3837,7 @@
           "id": {
             "type": "string",
             "format": "uuid",
-            "description": "规范的小写 UUID，不能为全零 UUID。"
+            "description": "Canonical lowercase nonzero UUID."
           },
           "name": {
             "$ref": "#/components/schemas/Name"
@@ -3845,7 +3845,7 @@
           "node_id": {
             "type": "string",
             "format": "uuid",
-            "description": "规范的小写 UUID，不能为全零 UUID。"
+            "description": "Canonical lowercase nonzero UUID."
           },
           "enabled": {
             "type": "boolean"
@@ -3853,7 +3853,7 @@
           "bind_ip": {
             "type": "string",
             "format": "ipv4",
-            "description": "默认 127.0.0.1。还支持本节点虚拟 IP、全部接口 0.0.0.0 或节点已有的单播 IPv4 地址。虚拟网段内只允许本节点的虚拟 IP，启用此绑定需要开启 TUN。请在宿主机限制访问来源。"
+            "description": "Defaults to 127.0.0.1. Supports the node's virtual IP, 0.0.0.0 for all interfaces or a local unicast IPv4. Within the overlay use only the node's own IP and enable TUN for an active bind. Restrict sources on the host."
           },
           "bind_port": {
             "type": "integer",
@@ -3863,7 +3863,7 @@
           "target_ip": {
             "type": "string",
             "format": "ipv4",
-            "description": "私有 IPv4 地址或 100.64.0.0/10 内的地址。"
+            "description": "Private IPv4 or address within 100.64.0.0/10."
           },
           "target_port": {
             "type": "integer",
@@ -3889,7 +3889,7 @@
           "target_port",
           "protocol"
         ],
-        "description": "同一节点上启用的服务不能复用相同协议和端口。"
+        "description": "Enabled services on one node must use distinct protocol and port pairs."
       },
       "AddressEntry": {
         "anyOf": [
@@ -3898,26 +3898,26 @@
           },
           {
             "type": "string",
-            "description": "IPv4 CIDR，主机位必须为零。",
+            "description": "IPv4 CIDR with host bits set to zero.",
             "pattern": "^[0-9]{1,3}(?:\\.[0-9]{1,3}){3}/(?:[0-9]|[12][0-9]|3[0-2])$"
           },
           {
             "type": "string",
-            "description": "IPv4 地址闭区间，起点不能大于终点。",
+            "description": "Inclusive IPv4 range in ascending order.",
             "pattern": "^[0-9]{1,3}(?:\\.[0-9]{1,3}){3}-[0-9]{1,3}(?:\\.[0-9]{1,3}){3}$"
           }
         ],
-        "description": "固定 IPv4 地址、规范 CIDR 或起止 IPv4 范围。不允许填写通配符 *。"
+        "description": "Fixed IPv4, canonical CIDR or IPv4 range. Wildcards are forbidden."
       },
       "AddressObject": {
         "type": "object",
         "additionalProperties": false,
-        "description": "当前网络内的静态地址对象，可包含 IPv4、IP 范围、CIDR 并嵌套其他地址对象，禁止循环嵌套，最多嵌套 5 层，展开后为 1 至 256 个 CIDR。",
+        "description": "Static network-local address object with IPv4 addresses, ranges, CIDRs and nested objects. No cycles. Depth up to five and 1–256 expanded CIDRs.",
         "properties": {
           "id": {
             "type": "string",
             "format": "uuid",
-            "description": "规范的小写 UUID，不能为全零 UUID。"
+            "description": "Canonical lowercase nonzero UUID."
           },
           "name": {
             "$ref": "#/components/schemas/Name"
@@ -3928,7 +3928,7 @@
               "$ref": "#/components/schemas/AddressEntry"
             },
             "maxItems": 128,
-            "description": "直接包含的 IPv4 地址、IP 范围或规范 CIDR。"
+            "description": "Direct IPv4 addresses, ranges or canonical CIDRs."
           },
           "children": {
             "type": "array",
@@ -3938,7 +3938,7 @@
             },
             "uniqueItems": true,
             "maxItems": 64,
-            "description": "嵌套引用的同网络其他地址对象 ID，禁止循环嵌套。"
+            "description": "Nested address object IDs within this network. No cycles."
           }
         },
         "required": [
@@ -3953,27 +3953,27 @@
           },
           {
             "type": "string",
-            "description": "IPv4 CIDR，主机位必须为零。",
+            "description": "IPv4 CIDR with host bits set to zero.",
             "pattern": "^[0-9]{1,3}(?:\\.[0-9]{1,3}){3}/(?:[0-9]|[12][0-9]|3[0-2])$"
           },
           {
             "type": "string",
-            "description": "IPv4 地址闭区间，起点不能大于终点。",
+            "description": "Inclusive IPv4 range in ascending order.",
             "pattern": "^[0-9]{1,3}(?:\\.[0-9]{1,3}){3}-[0-9]{1,3}(?:\\.[0-9]{1,3}){3}$"
           },
           {
             "type": "string",
-            "description": "引用同网络 firewall.objects 中的自定义地址对象。",
+            "description": "Reference to a custom object in this network's firewall.objects.",
             "pattern": "^object:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
           }
         ],
-        "description": "固定 IPv4 地址、IP 范围、规范网段或地址对象引用（object:<uuid>）。不接受节点、VPN 网络、设备或路由 ID。"
+        "description": "Static IPv4, range, canonical subnet or object:<uuid>. Node, VPN network, device and route IDs are invalid."
       },
       "FlowEndpoint": {
         "type": "string",
         "format": "ipv4",
         "pattern": "^[0-9]{1,3}(?:\\.[0-9]{1,3}){3}$",
-        "description": "单个 IPv4 地址，不带前缀长度。"
+        "description": "Single IPv4 without a prefix length."
       },
       "Firewall": {
         "type": "object",
@@ -3992,7 +3992,7 @@
               "$ref": "#/components/schemas/AddressObject"
             },
             "maxItems": 256,
-            "description": "当前网络自定义地址对象列表，按名称不区分大小写唯一。"
+            "description": "Network-local address objects with case-insensitive unique names."
           },
           "rules": {
             "type": "array",
@@ -4000,7 +4000,7 @@
               "$ref": "#/components/schemas/Rule"
             },
             "maxItems": 512,
-            "description": "按数组顺序匹配新流量，使用第一条命中的启用规则。"
+            "description": "Match new traffic in array order using the first matching enabled rule."
           }
         },
         "required": [
@@ -4015,7 +4015,7 @@
           "id": {
             "type": "string",
             "format": "uuid",
-            "description": "规范的小写 UUID，不能为全零 UUID。"
+            "description": "Canonical lowercase nonzero UUID."
           },
           "name": {
             "$ref": "#/components/schemas/Name"
@@ -4024,7 +4024,7 @@
             "type": "boolean"
           },
           "sources": {
-            "description": "选择全部地址时只能提交单独的星号。多项表示其中任一地址或地址对象。",
+            "description": "Use a single asterisk alone for all addresses. Multiple entries match any listed address or object.",
             "oneOf": [
               {
                 "type": "array",
@@ -4045,7 +4045,7 @@
             ]
           },
           "destinations": {
-            "description": "选择全部地址时只能提交单独的星号。多项表示其中任一地址或地址对象。",
+            "description": "Use a single asterisk alone for all addresses. Multiple entries match any listed address or object.",
             "oneOf": [
               {
                 "type": "array",
@@ -4079,18 +4079,18 @@
                 "icmp"
               ]
             },
-            "description": "匹配协议列表。any 必须单独使用；可多选 tcp、udp、icmp。"
+            "description": "Match any alone or one or more of tcp, udp and icmp."
           },
           "source_ports": {
             "type": "string",
             "maxLength": 512,
             "default": "",
-            "description": "源端口。逗号分隔的端口或闭区间，范围 1 至 65535。省略或空串匹配任意源端口。仅所有协议均为 tcp 或 udp 时可设置。"
+            "description": "Source ports or inclusive ranges separated by commas, 1–65535. Empty or omitted matches all. Set only for TCP/UDP-only rules."
           },
           "ports": {
             "type": "string",
             "maxLength": 512,
-            "description": "目标端口。逗号分隔的端口或闭区间，范围 1 至 65535。空串匹配任意目标端口。仅所有协议均为 tcp 或 udp 时可设置。"
+            "description": "Destination ports or inclusive ranges separated by commas, 1–65535. Empty matches all. Set only for TCP/UDP-only rules."
           },
           "action": {
             "type": "string",
@@ -4162,13 +4162,13 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 65535,
-            "description": "源端口。TCP、UDP 必填且非零，ICMP 省略或填 0。"
+            "description": "Source port. Required and nonzero for TCP/UDP. Omit or use zero for ICMP."
           },
           "port": {
             "type": "integer",
             "minimum": 0,
             "maximum": 65535,
-            "description": "目标端口。TCP、UDP 必填且非零，ICMP 省略或填 0。"
+            "description": "Destination port. Required and nonzero for TCP/UDP. Omit or use zero for ICMP."
           }
         },
         "required": [
@@ -4222,7 +4222,7 @@
           "revision": {"type": "integer", "format": "int64"},
           "forwarding": {
             "type": "array",
-            "description": "仅在匹配已启用的端口转发时返回。entry 为 null 时无法推演固定虚拟网入口。宿主机接口和后端连接需单独检查。",
+            "description": "Returned only for matches with enabled forwards. Null entry means no fixed virtual listener decision is available. Check host interfaces and backend connections separately.",
             "items": {
               "type": "object",
               "additionalProperties": false,
@@ -4255,13 +4255,13 @@
               {
                 "type": "string",
                 "format": "uuid",
-                "description": "规范的小写 UUID，不能为全零 UUID。"
+                "description": "Canonical lowercase nonzero UUID."
               },
               {
                 "type": "null"
               }
             ],
-            "description": "null 表示使用默认策略。"
+            "description": "Null indicates the default action."
           },
           "reason": {
             "type": "string"
@@ -4281,7 +4281,7 @@
           "id": {
             "type": "string",
             "format": "uuid",
-            "description": "规范的小写 UUID，不能为全零 UUID。"
+            "description": "Canonical lowercase nonzero UUID."
           },
           "name": {
             "$ref": "#/components/schemas/Name"
@@ -4289,7 +4289,7 @@
           "node_id": {
             "type": "string",
             "format": "uuid",
-            "description": "规范的小写 UUID，不能为全零 UUID。"
+            "description": "Canonical lowercase nonzero UUID."
           },
           "enabled": {
             "type": "boolean"
@@ -4298,7 +4298,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 65535,
-            "description": "WireGuard 入口 UDP 监听端口。"
+            "description": "WireGuard portal UDP listener port."
           },
           "endpoint": {
             "anyOf": [
@@ -4310,7 +4310,7 @@
                 "type": "null"
               }
             ],
-            "description": "填写外部可达的主机与端口，不能含凭据或通配地址。导出配置时替换 Endpoint。"
+            "description": "Externally reachable host and port without credentials or wildcard addresses. Replaces Endpoint on export."
           }
         },
         "required": [
@@ -4320,7 +4320,7 @@
           "enabled",
           "listen_port"
         ],
-        "description": "每个正式节点至多一个 WireGuard 接入网关，可关联多个 VPN 网络。各网络分配到该网关的启用设备合计不超过 64 台。"
+        "description": "One WireGuard portal per full node at most. It can serve multiple VPN networks with at most 64 enabled devices in total."
       },
       "VpnNetwork": {
         "type": "object",
@@ -4347,17 +4347,17 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "关联的 Portal.id，可在设备加入前留空。"
+            "description": "Associated Portal.id values. May be empty before enrollment."
           },
           "allowed_ips": {
             "type": "array",
             "items": {
               "type": "string",
-              "description": "规范 IPv4 CIDR，须完全位于私有地址段或 100.64.0.0/10 内。",
+              "description": "Canonical IPv4 CIDR wholly within a private block or 100.64.0.0/10.",
               "pattern": "^[0-9]{1,3}(?:\\.[0-9]{1,3}){3}/(?:[1-9]|[12][0-9]|3[0-2])$"
             },
             "maxItems": 128,
-            "description": "设备默认路由。省略或空数组时导出 ET 网段、当前 VPN 网段及已启用代理的通告网段。"
+            "description": "Default device routes. Empty or omitted exports the ET subnet, this VPN subnet and enabled proxy advertisements."
           },
           "clients": {
             "type": "array",
@@ -4375,7 +4375,7 @@
           "portal_ids",
           "clients"
         ],
-        "description": "独立的私有或共享 IPv4 地址池。不能与 ET 主网、其他 VPN 或启用的代理网段（含实际及映射网段）重叠。设备地址固定，停用仍保留。"
+        "description": "Dedicated private or shared IPv4 pool. Avoid overlaps with ET, other VPNs and enabled real and mapped proxy ranges. Disabled devices retain fixed addresses."
       },
       "VpnClient": {
         "type": "object",
@@ -4384,7 +4384,7 @@
           "id": {
             "type": "string",
             "format": "uuid",
-            "description": "规范的小写 UUID，不能为全零 UUID。"
+            "description": "Canonical lowercase nonzero UUID."
           },
           "name": {
             "$ref": "#/components/schemas/Name"
@@ -4400,16 +4400,16 @@
             "type": "array",
             "items": {
               "type": "string",
-              "description": "规范 IPv4 CIDR，须完全位于私有地址段或 100.64.0.0/10 内。",
+              "description": "Canonical IPv4 CIDR wholly within a private block or 100.64.0.0/10.",
               "pattern": "^[0-9]{1,3}(?:\\.[0-9]{1,3}){3}/(?:[1-9]|[12][0-9]|3[0-2])$"
             },
             "maxItems": 128,
-            "description": "导出的 WireGuard AllowedIPs，可指定 ET、VPN 或已启用代理的通告网段及其子段。非空时覆盖网络默认路由。省略或空数组继承网络配置。访问授权由防火墙决定。"
+            "description": "WireGuard AllowedIPs may include ET, VPN or advertised proxy ranges and their subnets. A nonempty list overrides network defaults. Empty or omitted inherits. Firewall rules determine access."
           },
           "portal_id": {
             "type": "string",
             "format": "uuid",
-            "description": "独立地址池中的设备必须指定一个已关联的入口 ID。只向当前入口下发，切换后重新获取配置。"
+            "description": "Devices in a dedicated pool must select an associated portal ID. Deliver only to that portal. Retrieve a fresh profile after switching."
           }
         },
         "required": [
@@ -4426,7 +4426,7 @@
         "properties": {
           "config": {
             "type": "string",
-            "description": "包含私钥的 WireGuard 配置文本。仅交付给目标接入设备，不应记录或缓存。"
+            "description": "WireGuard profile containing a private key. Deliver only to the intended device. Never log or cache."
           }
         },
         "required": [
@@ -4442,9 +4442,9 @@
             "items": {
               "type": "string",
               "format": "uuid",
-              "description": "规范的小写 UUID，不能为全零 UUID。"
+              "description": "Canonical lowercase nonzero UUID."
             },
-            "description": "受影响的逻辑节点 ID。"
+            "description": "Affected logical node IDs."
           },
           "warnings": {
             "type": "array",
@@ -4465,7 +4465,7 @@
                 "unchanged"
               ]
             },
-            "description": "节点 ID 到执行方式的映射。根据已保存目标与新目标推算，实际下发以客户端当前配置为准。新网络导入时留空。"
+            "description": "Expected action by node ID from saved and proposed targets. Delivery uses actual client configuration. Empty on import."
           }
         },
         "required": [
@@ -4481,7 +4481,7 @@
           "id": {
             "type": "string",
             "format": "uuid",
-            "description": "规范的小写 UUID，不能为全零 UUID。"
+            "description": "Canonical lowercase nonzero UUID."
           },
           "name": {
             "$ref": "#/components/schemas/NodeName"
@@ -4489,7 +4489,7 @@
           "ip": {
             "type": "string",
             "format": "ipv4",
-            "description": "由控制面自动分配或手动指定的固定虚拟 IPv4 地址。"
+            "description": "Fixed virtual IPv4 assigned automatically or specified manually."
           },
           "mtu_override": {
             "anyOf": [
@@ -4539,7 +4539,7 @@
           "nodes",
           "policy"
         ],
-        "description": "导入及配置版本使用的网络快照，不含原始设备凭据、网络密钥或 WireGuard 私钥。"
+        "description": "Network snapshot for import and revision history, excluding original device credentials, network secrets and WireGuard private keys."
       },
       "Imported": {
         "type": "object",
@@ -4578,7 +4578,7 @@
                 "at": {
                   "type": "integer",
                   "minimum": 0,
-                  "description": "Unix 秒。"
+                  "description": "Unix seconds."
                 },
                 "summary": {
                   "type": "string"
@@ -4605,11 +4605,11 @@
             "type": "integer",
             "format": "int64",
             "minimum": 1,
-            "description": "当前网络版本。"
+            "description": "Current network revision."
           },
           "snapshot": {
             "$ref": "#/components/schemas/Blueprint",
-            "description": "目标版本。"
+            "description": "Target revision."
           },
           "current": {
             "$ref": "#/components/schemas/Blueprint"
@@ -4633,7 +4633,7 @@
                 "type": "null"
               }
             ],
-            "description": "非空表示当前不能恢复，说明阻止原因。"
+            "description": "A nonempty value explains why restoration is blocked."
           }
         },
         "required": [
@@ -4661,14 +4661,14 @@
                 "at": {
                   "type": "integer",
                   "minimum": 0,
-                  "description": "Unix 秒。"
+                  "description": "Unix seconds."
                 },
                 "node_id": {
                   "anyOf": [
                     {
                       "type": "string",
                       "format": "uuid",
-                      "description": "规范的小写 UUID，不能为全零 UUID。"
+                      "description": "Canonical lowercase nonzero UUID."
                     },
                     {
                       "type": "null"
@@ -4710,12 +4710,12 @@
                 "node_id": {
                   "type": "string",
                   "format": "uuid",
-                  "description": "规范的小写 UUID，不能为全零 UUID。"
+                  "description": "Canonical lowercase nonzero UUID."
                 },
                 "minute": {
                   "type": "integer",
                   "minimum": 0,
-                  "description": "Unix 时间戳除以 60 后向下取整。"
+                  "description": "Unix timestamp divided by 60 and rounded down."
                 },
                 "rx": {
                   "type": "integer",
@@ -4728,7 +4728,7 @@
                 "counter_epoch": {
                   "type": "string",
                   "format": "uuid",
-                  "description": "计数周期。只统计相邻分钟且周期一致的读数。"
+                  "description": "Counter epoch. Only adjacent minutes in the same epoch count."
                 }
               },
               "required": [
@@ -4841,7 +4841,7 @@
           "rx",
           "tx"
         ],
-        "description": "单位为 bit/s，未测得的方向为 null。"
+        "description": "Bits per second. Unmeasured directions are null."
       },
       "RuntimeSummary": {
         "type": "object",
@@ -4849,7 +4849,7 @@
         "properties": {
           "quality": {
             "type": "object",
-            "description": "已观测节点对按双向质量去重计数。未知包含无法测量端到端丢包的中继路径。",
+            "description": "Distinct observed pairs classified by bidirectional quality. Unknown includes relays without end-to-end loss measurements.",
             "properties": {
               "healthy": { "type": "integer", "minimum": 0 },
               "unknown": { "type": "integer", "minimum": 0 },
@@ -4873,7 +4873,7 @@
               "properties": {
                 "minute": {
                   "type": "number",
-                  "description": "Unix 分钟，精确到 5 秒。"
+                  "description": "Unix minutes at five-second resolution."
                 },
                 "rx": {
                   "type": [
@@ -4949,13 +4949,13 @@
               "properties": {
                 "quality": {
                   "type": "object",
-                  "description": "按目标节点 ID 索引的直连质量和节点对状态。",
+                  "description": "Direct quality and pair status by destination node ID.",
                   "additionalProperties": { "$ref": "#/components/schemas/DirectionQuality" }
                 },
                 "id": {
                   "type": "string",
                   "format": "uuid",
-                  "description": "规范的小写 UUID，不能为全零 UUID。"
+                  "description": "Canonical lowercase nonzero UUID."
                 },
                 "online": {
                   "type": "boolean"
@@ -4963,7 +4963,7 @@
                 "updated_at": {
                   "type": "integer",
                   "minimum": 0,
-                  "description": "Unix 秒。未采集、距当前至少 30 秒、采集失败或版本过期时为 0，stats 为 null。"
+                  "description": "Unix seconds. Zero with null stats if uncollected, at least 30 seconds old, failed or stale by revision."
                 },
                 "stats": {
                   "anyOf": [
@@ -4982,7 +4982,7 @@
                 "rank": {
                   "type": "integer",
                   "minimum": 0,
-                  "description": "实时速率降序排名，从 0 开始。无有效速率时省略。"
+                  "description": "Descending live rate rank starting at zero. Omitted without a valid rate."
                 },
                 "direct": {
                   "type": "integer",
@@ -5005,7 +5005,7 @@
                     "minItems": 2,
                     "maxItems": 2
                   },
-                  "description": "按分钟聚合的短时趋势，每项依次为 Unix 分钟、收发平均总速率（bit/s）。"
+                  "description": "Short trend by minute. Each entry contains Unix minute and average combined receive and send rate in bit/s."
                 }
               },
               "required": [
@@ -5033,7 +5033,7 @@
         ]
       },
       "NatType": {
-        "description": "ET 客户端上报的 NAT 类型，沿用官方 CLI 的枚举名。未上报、探测无结论或枚举无法识别时为 null。",
+        "description": "NAT type reported by ET using official CLI enum names. Null for missing, inconclusive or unrecognized results.",
         "enum": [
           "OpenInternet",
           "NoPAT",
@@ -5053,11 +5053,11 @@
         "properties": {
           "gateway_tx_bytes_per_sec": {
             "type": "number",
-            "description": "业务中继启用时，节点至 Gateway 实例通道的发送速率，缺测省略。"
+            "description": "Node-to-Gateway send rate with traffic relay enabled. Omitted when unmeasured."
           },
           "derp_overlay": {
             "type": "boolean",
-            "description": "官方 2.7.2 上报了由本机持有的 DERP 内部通道，不表示中继服务器可用。"
+            "description": "Official ET 2.7.2 reported a local internal DERP channel. Relay availability is unconfirmed."
           },
           "peer_id": {
             "anyOf": [
@@ -5103,7 +5103,7 @@
                 "propertyNames": {
                   "type": "string",
                   "format": "uuid",
-                  "description": "规范的小写 UUID，不能为全零 UUID。"
+                  "description": "Canonical lowercase nonzero UUID."
                 },
                 "additionalProperties": {
                   "type": "object",
@@ -5128,7 +5128,7 @@
                 "type": "null"
               }
             ],
-            "description": "按规则 ID 汇总，null 表示没有报告。"
+            "description": "Aggregated by rule ID. Null without a report."
           },
           "vpn": {
             "anyOf": [
@@ -5137,7 +5137,7 @@
                 "propertyNames": {
                   "type": "string",
                   "format": "uuid",
-                  "description": "规范的小写 UUID，不能为全零 UUID。"
+                  "description": "Canonical lowercase nonzero UUID."
                 },
                 "additionalProperties": {
                   "type": "object",
@@ -5168,17 +5168,17 @@
                 "type": "null"
               }
             ],
-            "description": "按 VPN 设备 ID 汇总，null 表示没有报告。"
+            "description": "Aggregated by VPN device ID. Null without a report."
           },
           "gateway": {
             "type": "string",
             "enum": ["connected", "connecting", "error"],
-            "description": "正式节点与 Gateway 的连接状态，未启用或无数据时省略。"
+            "description": "Full member's Gateway status. Omitted when disabled or unavailable."
           },
           "counter_epoch": {
             "type": "string",
             "format": "uuid",
-            "description": "计数周期。管理连接、实例或采集连续性变化后重新建立基线，禁止跨周期计算增量。"
+            "description": "Counter epoch. Rebaseline on management connection, instance or collection discontinuity. Never calculate deltas across epochs."
           },
           "rx_bytes_per_sec": {
             "type": [
@@ -5186,7 +5186,7 @@
               "null"
             ],
             "minimum": 0,
-            "description": "按实际采样间隔计算的节点速率，单位为字节/秒。"
+            "description": "Node rate in bytes per second from the actual sample interval."
           },
           "tx_bytes_per_sec": {
             "type": [
@@ -5194,7 +5194,7 @@
               "null"
             ],
             "minimum": 0,
-            "description": "按实际采样间隔计算的节点速率，单位为字节/秒。"
+            "description": "Node rate in bytes per second from the actual sample interval."
           }
         },
         "required": [
@@ -5403,12 +5403,12 @@
             ]
           },
           "detected_at": {
-            "description": "本次已确认告警首次连续超限的时间",
+            "description": "Unix time when the confirmed incident first continuously exceeded the threshold.",
             "type": ["integer", "null"],
             "minimum": 0
           },
           "since": {
-            "description": "本次告警确认时间",
+            "description": "Unix time of alert confirmation.",
             "anyOf": [
               {
                 "type": "integer",
@@ -5650,7 +5650,7 @@
                 "type": "null"
               }
             ],
-            "description": "本次采样周期内的通道编号，不返回原连接 ID。"
+            "description": "Local channel number for this observation period. Original connection IDs are omitted."
           },
           "observed_seconds": {
             "anyOf": [
@@ -5672,7 +5672,7 @@
                 "type": "null"
               }
             ],
-            "description": "上报时明确选中才为 true，缓存为空或归属不明时为 null。"
+            "description": "True only if explicitly selected at report time. Null when uncached or ownership is unknown."
           },
           "active": {
             "anyOf": [
@@ -5683,7 +5683,7 @@
                 "type": "null"
               }
             ],
-            "description": "根据近期速率和数据帧推断的活跃程度，与默认通道独立。"
+            "description": "Activity estimated from recent rates and data frames independently of default channel status."
           },
           "jitter_ms": {
             "anyOf": [
@@ -5695,7 +5695,7 @@
                 "type": "null"
               }
             ],
-            "description": "最近一分钟连续 RTT 读数的平均绝对差。"
+            "description": "Mean absolute difference between adjacent RTT readings over the last minute."
           },
           "loss_band": {
             "type": "string",
@@ -5731,7 +5731,7 @@
             "type": "string"
           },
           "hole_punched": {
-            "description": "根据 ET 2.7.2 连接 ID 与普通直连列表判定。true 表示打洞建立，false 表示普通连接。证据不足时为 null。此字段只标识通道来源，不保证当前通道可用或已被选为默认路径。",
+            "description": "Derived from ET 2.7.2 connection IDs and the ordinary direct list. True indicates hole punching, false an ordinary connection, null insufficient evidence. Verify current availability and default selection separately.",
             "anyOf": [
               {
                 "type": "boolean"
@@ -5750,7 +5750,7 @@
                 "type": "null"
               }
             ],
-            "description": "直连延迟，单位毫秒。ET 2.7.2 尚未测得有效 RTT 时为 null。"
+            "description": "Direct latency in milliseconds. Null until ET 2.7.2 measures a valid RTT."
           },
           "loss_rate": {
             "anyOf": [
@@ -5773,7 +5773,7 @@
             "minimum": 0
           },
           "rx_bytes_per_sec": {
-            "description": "本节点从该通道接收的平均字节速率（B/s），含通道自身流量。仅在同一通道连续两次有效采样相隔 1 至 15 秒且收发计数均未回退时提供，否则为 null。",
+            "description": "Mean local receive rate in B/s including channel traffic. Requires two valid samples on the same channel 1–15 seconds apart with nondecreasing counters in both directions. Otherwise null.",
             "anyOf": [
               {
                 "type": "number",
@@ -5785,7 +5785,7 @@
             ]
           },
           "tx_bytes_per_sec": {
-            "description": "本节点向该通道发送的平均字节速率（B/s），含通道自身流量。与接收速率使用相同的采样窗口和有效性条件。",
+            "description": "Mean local send rate in B/s including channel traffic. Uses the same sample window and validity rules as receive rate.",
             "anyOf": [
               {
                 "type": "number",
@@ -5815,7 +5815,7 @@
         "properties": {
           "via_derp": {
             "type": "boolean",
-            "description": "已核验节点当前所选的下一跳指向本机 DERP 内部通道。不代表存在业务流量。"
+            "description": "The verified node's selected next hop is its local internal DERP channel. This does not imply traffic."
           },
           "peer_id": {
             "type": "integer",
@@ -5823,7 +5823,7 @@
           },
           "ip": {
             "type": "string",
-            "description": "缺失 IPv4 时为空字符串。"
+            "description": "Empty string when IPv4 is absent."
           },
           "hostname": {
             "type": "string"
@@ -6160,14 +6160,14 @@
           },
           "address": {
             "type": "string",
-            "description": "客户端可达的域名或 IPv4 和端口。关闭 Gateway 时可留空。"
+            "description": "Client-reachable hostname or IPv4 and port. May be empty with Gateway disabled."
           },
           "enabled": {
             "type": "boolean"
           },
           "relay_data": {
             "type": "boolean",
-            "description": "仅在启用 Gateway 时可开启。"
+            "description": "Requires Gateway to be enabled."
           }
         }
       },
@@ -6203,11 +6203,11 @@
           },
           "management_addr": {
             "type": ["string", "null"],
-            "description": "客户端接入地址，不含凭据。未设置时回环监听返回本机地址，其余返回 null。"
+            "description": "Credential-free client endpoint. If unset, loopback uses the local address and other listeners return null."
           },
           "management_listen": {
             "type": "string",
-            "description": "ET 管理 TCP 实际监听地址。"
+            "description": "Actual TCP listener for ET management."
           },
           "online": {
             "type": "integer",
@@ -6246,7 +6246,7 @@
       },
       "Ipv4Pool": {
         "type": "object",
-        "description": "控制面自动分配固定 IPv4 的地址池，含起止地址。关闭自动分配后，创建节点须手动指定网络内空闲地址。调整地址池不改变现有地址。",
+        "description": "Inclusive automatic static IPv4 pool. When automatic assignment is off, enrollment requires an available in-network address. Changes preserve existing addresses.",
         "properties": {
           "automatic": {
             "type": "boolean"
@@ -6294,7 +6294,7 @@
           "id": {
             "type": "string",
             "format": "uuid",
-            "description": "规范的小写 UUID，不能为全零 UUID。"
+            "description": "Canonical lowercase nonzero UUID."
           },
           "name": {
             "$ref": "#/components/schemas/NodeName"
@@ -6317,7 +6317,7 @@
             "type": "integer",
             "format": "int64",
             "minimum": 1,
-            "description": "预览时的节点版本。"
+            "description": "Node revision at preview."
           }
         },
         "required": [
@@ -6354,7 +6354,7 @@
             },
             "uniqueItems": true,
             "maxItems": 512,
-            "description": "清除所列网络成员的 MTU 覆盖。非空时不能与 network、node 一起提交。"
+            "description": "Clear MTU overrides for listed members. A nonempty list cannot accompany network or node edits."
           }
         },
         "required": [
@@ -6461,7 +6461,7 @@
         "properties": {
           "sqlite": {
             "type": "boolean",
-            "description": "false 表示 PostgreSQL，目录为空字符串，快照列表为空，备份由数据库端管理。"
+            "description": "False indicates PostgreSQL. The directory and snapshot list are empty. Manage backups at the database."
           },
           "bytes": {
             "type": "integer",
@@ -6587,7 +6587,7 @@
               "null"
             ],
             "minimum": 0,
-            "description": "有效相邻读数的增量字节数，无有效数据时为 null。"
+            "description": "Byte delta between valid adjacent readings. Null without valid data."
           },
           "tx": {
             "type": [
@@ -6595,7 +6595,7 @@
               "null"
             ],
             "minimum": 0,
-            "description": "有效相邻读数的增量字节数，无有效数据时为 null。"
+            "description": "Byte delta between valid adjacent readings. Null without valid data."
           }
         },
         "required": [
@@ -6635,7 +6635,7 @@
                         "null"
                       ],
                       "minimum": 0,
-                      "description": "有效相邻读数的增量字节数，无有效数据时为 null。"
+                      "description": "Byte delta between valid adjacent readings. Null without valid data."
                     },
                     "tx": {
                       "type": [
@@ -6643,7 +6643,7 @@
                         "null"
                       ],
                       "minimum": 0,
-                      "description": "有效相邻读数的增量字节数，无有效数据时为 null。"
+                      "description": "Byte delta between valid adjacent readings. Null without valid data."
                     }
                   },
                   "required": [
@@ -6672,7 +6672,7 @@
             "additionalProperties": {
               "$ref": "#/components/schemas/RuntimeRate"
             },
-            "description": "按时间窗口返回已完成分钟的峰值，键为 15、60、360、1440。"
+            "description": "Peak per completed minute over windows keyed by 15, 60, 360 and 1440."
           }
         },
         "required": [

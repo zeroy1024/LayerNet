@@ -1,85 +1,89 @@
-# 控制面接口与配置语义
+# Control plane API and configuration semantics
 
-请求前缀为 `/api/v1`。可查阅仓库中的 [OpenAPI 3.1 文档](openapi.json)，运行时从 `GET /api/v1/openapi.json` 获取同一份文档。契约在仓库中维护，`python3 -B -m scripts.tests.test_contract` 校验路由、方法、请求结构、主要 DTO 和引用。
+**English** · [简体中文](contract.zh-CN.md)
 
-仅支持本机的 HTTP 请求，要求 `Host` 为 `127.0.0.1` 或 `localhost`，且请求头带 `X-LayerNet: 1`。推荐通过 SSH 本地端口转发访问，若经本机反代则勿透传外部域名 `Host`。管理员认证始终启用。`GET /session` 仅返回布尔字段 `authenticated`，表示当前会话是否已登录。向 `POST /login` 提交管理员凭据后使用 HttpOnly、SameSite=Strict 的 `ln_sid` 会话 Cookie。会话有效期八小时，退出和进程重启都会使原会话失效。不要在 URL 中传递登录信息。管理员凭据不接受 Bearer 方式。
+All paths below use `/api/v1` unless specified. [OpenAPI 3.1](openapi.json) is also available [in Chinese](openapi.zh-CN.json). The server embeds the English version at `GET /api/v1/openapi.json`. Run `python3 -B -m scripts.tests.test_contract` to check paths, methods, request structures, core DTOs and references.
 
-ET 管理与 Gateway 共用一个 TCP 入口。`GET /networks` 和 `GET /status` 的 `management_addr` 是客户端使用的通告地址，`GET /status` 的 `management_listen` 是实际监听地址。两者均为 `主机:端口`，不含凭据。未配置接入地址时，回环监听沿用本机地址，其他监听返回 `null`，涉及签发的操作返回 409。创建节点、轮换和导入返回的 `management_url` 使用 `tcp://<management_addr>/<节点凭据>`。详见[ET 管理直连](../deploy/README.md#et-管理直连)。
+Send `X-LayerNet: 1`. On a loopback listener use `Host: 127.0.0.1` or `localhost`. Prefer SSH local forwarding and configure local reverse proxies to rewrite external Host values. Administrator authentication is mandatory. `GET /session` returns just `authenticated`. Submit the admin credential to `POST /login` and use the HttpOnly, SameSite=Strict `ln_sid` cookie. Sessions expire in eight hours, on logout or at restart. Keep credentials out of URLs. Admin tokens cannot be used as bearer credentials.
 
-管理通道按连接限制 RPC 分片，在认证前累计最多接收 4 条消息、64 KiB，每条最多 64 片。认证后最多同时重组 16 条消息、合计 8 MiB，每条最多 8192 片。分片须按序到达，超过限制会断开管理连接。
+ET management and Gateway share TCP. `GET /networks` and `GET /status` expose the advertised `management_addr`. Status also includes the actual `management_listen`. Both use `host:port` without credentials. Without an explicit endpoint, loopback advertises itself, other listeners return `null` and issuance returns 409. Creation, rotation and import return `management_url` as `tcp://<management_addr>/<node-token>`. See [Direct ET management](../deploy/README.md#direct-et-management).
 
-普通 JSON 请求正文上限为 1 MiB，包含导入预览和正式导入。配置预览、策略发布和网络或节点联合编辑的正文上限为 1 MiB 加 24 KiB，额外空间供版本号、基础字段和批量节点 ID 使用。正文超限返回 HTTP 413 和 JSON 错误。服务端规范化后的完整 `policy` 仍不得超过 1 MiB，超限返回 HTTP 422。[DERP Map](#derp-中继) 单独限制来源和封装大小。
+RPC fragmentation limits per connection before authentication are four messages, 64 KiB cumulative and 64 fragments per message. After authentication allow 16 simultaneous reassemblies, 8 MiB total and 8192 fragments per message. Out-of-order fragments or exceeded limits disconnect management.
 
-| 用途 | 接口与行为 |
-|---|---|
-| 网络 | `GET /networks` 返回管理地址、网络及下属节点。`POST /networks` 创建独立网络。下表中 N 表示 `/networks/{net}`。 |
-| 节点 | `POST N/nodes` 指定名称和可选静态 IP。仅当创建、离线轮换、重新授权或导入时返回接入地址。地址含长期凭据，只存摘要。首次有效连接绑定设备。 |
-| 网络配置 | `PATCH N` 需要 `revision` 和 `mtu`。可同时更新显示名、`cidr` 和完整的 `policy`。此入口限调整默认值、监听端口、对端地址及关联节点、地址池。网段变化须通过现有节点、地址池、路由、服务和 VPN 校验，不会自动重排地址。 |
-| 节点配置 | `PATCH N/nodes/{id}` 使用 `network_revision` 和节点 `revision`，可同时更新主机名、IP、MTU 覆盖和完整的 `policy`。此入口仅允许改变该节点的 `policy.overrides`。显式传入 `mtu_override: null` 恢复 MTU 继承，高级覆盖中省略字段表示继承。 |
-| 中继地图 | `POST N/derp-map` 解析 JSON 或下载公网 HTTPS 地图，返回候选地址和跳过数量。该操作不会写入网络策略。 |
-| 集中策略 | `GET N/policy` 读取设置、地址池、手动对端、路由、服务、防火墙和 VPN。使用同一份完整的 `{revision, policy}` 先 `POST N/preview` 查看影响，再 `PUT N/policy` 发布。引用的节点必须位于当前网络。 |
-| 访问检查 | `POST N/check` 用具体 IPv4 和协议推演新连接。TCP、UDP 还需提供源端口和目标端口。返回首条命中的规则及动作，未命中则使用默认策略。详见[防火墙](#防火墙)。 |
-| VPN | `POST N/vpn/{id}/profile` 的 id 是接入设备 ID。仅限设备、所属网络和当前入口已启用、当前网关已回读且报告新鲜时获取。响应含私钥，不应写入日志和通用请求缓存。详见 [VPN 网络和入口](#vpn-网络和入口)。 |
-| 版本与活动 | `GET N/history` 返回最近 200 个版本，`GET N/history/{rev}` 同时返回历史与当前快照、影响或阻止原因。向 `POST N/history/{rev}/restore` 提交当前网络版本。成员清单变化时拒绝回退。`GET N/events` 返回最近 300 项事件。 |
-| 运行信息 | `GET N/telemetry` 返回直连、选路、ACL 统计和 VPN 状态。`GET N/samples` 支持近 24 小时的节点明细和网络汇总。详见[遥测与流量采样](#遥测与流量采样)。 |
-| 通知 | `GET /stream` 使用 SSE 发送 `config:<网络 UUID>`、`node:<网络 UUID>`、`stats:<网络 UUID>`、`events:<网络 UUID>` 或全局 `refresh`。通知只标识刷新范围，消费者用自身会话重新取数据。 |
-| 指标 | `GET /metrics` 使用管理员会话，或者用可选的 `LAYERNET_METRICS_TOKEN_FILE` 对应的独立 Bearer 凭据，仍需 `X-LayerNet: 1`。 |
-| 导入 | `POST /import/preview` 和 `POST /import` 只接受脱离旧网络身份的草稿。保留原身份请查阅[离线暂存流程](migration.md)。 |
+Ordinary JSON bodies including import and preview are limited to 1 MiB. Configuration preview, policy publication and combined edits allow another 24 KiB for revisions, basic fields and batch IDs. Oversized bodies return 413 with JSON. A normalized `policy` over 1 MiB returns 422. [DERP maps](#derp-relays) have separate source and envelope limits.
 
-## 控制面观测
+In the following endpoints **N** means `/networks/{net}`.
 
-- 根路径 `GET /healthz` 保持本机 Host 和 `X-LayerNet: 1` 检查，返回 204 表示 HTTP 进程存活。`GET /readyz` 同样不返回运行细节，最近一轮存储及状态检查通过时返回 204，首次检查前、检查失败或采集器超过 16 秒未更新时返回 503。单个节点离线不影响就绪。两个探针都不要求管理员登录。
-- `GET /status` 保留原字段，扩展 `runtime`，跨所有网络汇总。首轮采样前为 null，超时为 unknown。健康状态由就绪结果和当前告警决定。进程内计数器随重启清零。PostgreSQL 模式下，`db_bytes` 为当前数据库大小，本地 WAL、数据盘空间、快照时间及备份时限均为 null。管理 RPC 耗时和超时统计覆盖配置核对中使用的六种客户端调用，不包含业务流量。
-- `GET /status/history?range=1h` 每 5 秒一个点，至多 720 点，重启后重新积累。`range=24h` 读取当前数据库，每分钟一条快照，保留 7 天。时间戳为 Unix 秒，CPU 以单个逻辑核心为 100%，RSS 单位为字节，P95 为近 60 秒 HTTP 响应头延迟分桶估算值，单位为毫秒，最高一档为 30000。缺测为 null。
-- `GET /status/events` 返回最近 300 条系统事件，未恢复项优先。开始时间为条件首次满足的时间，持续确认后才触发，同一规则只保留一条活动告警。恢复条件持续 10 秒后更新结束时间，已结束记录保留 90 天。主库异常时待写队列最多 256 条，重启会丢失尚未落库的事件。
-- 以上三个版本化接口沿用管理员会话权限。独立采集凭据仍仅能访问 `GET /metrics`。按节点导出最近一次上报时间，控制面指标按固定名称和规则标识导出，不包含节点名称、端点、私钥或原始错误。
-- 发布耗时按网络跟踪最近一次涉及配置下发的策略变更。起点为数据库事务提交，终点为发布时在线的受影响节点全部回读目标版本。离线节点不阻塞计时，旧版本回读不确认新版本。被后续发布取代、跨进程重启或超出 24 小时的未完成计时丢弃。同步状态不代表业务路径可达。
+| Area | Endpoint behavior |
+| --- | --- |
+| Networks | `GET /networks` lists endpoint, networks and nodes. `POST /networks` creates an independent network. |
+| Nodes | `POST N/nodes` takes a name and optional static IP. Enrollment URLs appear only on creation, offline rotation, reauthorization or import. Only the long-lived token digest is stored. First valid connection binds the machine. |
+| Network settings | `PATCH N` requires `revision` and `mtu`. Include name, `cidr` and full `policy` optionally. Edits are limited to defaults, port, peers and owners, and pool. Validate ranges against nodes, pool, routes, services and VPN without automatic renumbering. |
+| Node settings | `PATCH N/nodes/{id}` requires `network_revision` and node `revision`. Combine hostname, IP, MTU override and full policy. Only this node's `policy.overrides` may change. `mtu_override: null` restores inheritance. Omit inherited advanced fields. |
+| Relay map | `POST N/derp-map` parses JSON or fetches public HTTPS, returning candidates and skipped counts without policy writes. |
+| Policy | `GET N/policy` returns settings, pool, peers, routes, services, firewall and VPN. Send the same complete `{revision, policy}` to `POST N/preview` then `PUT N/policy`. Reference only current network nodes. |
+| Access | `POST N/check` simulates an IPv4 flow by protocol and, for TCP/UDP, both ports. Returns the first [firewall](#firewall) match or default. |
+| VPN | `POST N/vpn/{id}/profile` takes a device ID. Device, network and portal must be enabled with fresh verified gateway readback. Keep private keys out of logs and shared caches. See [VPN networks and portals](#vpn-networks-and-portals). |
+| Revisions | `GET N/history` lists 200 latest revisions. `GET N/history/{rev}` returns both snapshots, impact or blockers. `POST N/history/{rev}/restore` takes the current network revision. Changed membership blocks restore. `GET N/events` lists 300 latest events. |
+| Runtime | `GET N/telemetry` reports direct links, routes, ACL and VPN. `GET N/samples` returns 24-hour detail and network totals. See [sampling](#telemetry-and-traffic-sampling). |
+| Updates | `GET /stream` sends SSE refresh scopes `config:<network-uuid>`, `node:<network-uuid>`, `stats:<network-uuid>`, `events:<network-uuid>` or global `refresh`. Refetch with the consumer's own session. |
+| Metrics | `GET /metrics` accepts an administrator session or a separate bearer credential from `LAYERNET_METRICS_TOKEN_FILE`. Still send `X-LayerNet: 1`. |
+| Import | `POST /import/preview` and `POST /import` take identity-free drafts only. See [offline staging](migration.md) to preserve identities. |
 
-## 全局维护
+## Control plane observability
 
-- `GET /maintenance` 返回 `sqlite`、数据库大小、服务端快照目录和文件元数据，以及当前会话剩余时间与有效会话总数。最近 100 条启动、管理员登录和维护事件只在进程内保留，不包含会话标识或凭据。
-- `sqlite=false` 表示 PostgreSQL，`bytes` 是当前数据库大小，`directory` 为空字符串，`files` 为空数组。`schedule` 为 null。以下 SQLite 专用接口返回 409。配置历史与版本恢复在两种后端均可用。
-- SQLite 的 `schedule` 返回 `policy`、目录可读状态 `readable`、最近备份 `last_at`、下次计划 `next_at` 和出错重试时间 `retry_at`。时间为 Unix 秒，没有记录或未安排时为 null。目录不可读时仍可修改策略。
-- `PUT /maintenance/backup-policy` 提交当前 `revision`、`enabled`、`interval_hours`（6、12、24、168）和 `keep_count`（7、14、30、60）。返回带新版本的策略。版本过期或维护任务冲突返回 409，参数无效返回 422。默认开启，每 24 小时备份，保留 30 份。
-- `GET /backups/{backup}/download` 按 ID 校验并下载手动或自动备份，返回 `application/octet-stream`。需要管理员会话和 `X-LayerNet: 1`。
-- `POST /backups` 在数据库文件名附加 `.snapshots` 的私有目录中创建独立 SQLite 快照。服务端校验 SQLite 完整性、外键、模式和网络密钥格式，成功后返回文件 ID。快照含网络密钥与私钥，备份位于同一主机，需妥善保护并另行保留异地副本。
-- `POST /backups/{backup}/restore` 只接受本机备份 ID，创建经过校验的独立 `.restored` 副本。停服后使用 [restore 命令](backup.md#离线恢复)切换。备份需要包含当前版本所需的表、字段和策略。校验失败不会改写原备份。恢复操作不替换运行库，不会向节点下发配置。
-- `files[].automatic` 标识自动备份。自动备份按策略轮换，手动备份和恢复副本各保留 30 份。只在同类新文件成功发布后清理。
+- Root probes require valid Host and `X-LayerNet: 1`, without admin login. `GET /healthz` returns 204 for a live HTTP process. `GET /readyz` returns 204 after successful storage and status checks, 503 before checks, on failure or after 16 seconds without collector updates. An offline node alone does not affect readiness. Neither exposes runtime details.
+- `GET /status` adds global `runtime`, null before sampling and unknown on timeout. Health combines readiness and alerts. Process counters reset on restart. PostgreSQL returns database size in `db_bytes` and null for local WAL, disk space, snapshot date and backup deadline. Management RPC duration and timeout metrics cover six reconciliation calls, excluding application traffic.
+- `GET /status/history?range=1h` samples every five seconds, up to 720 points, restarting from empty. `range=24h` reads per-minute snapshots retained seven days in the current database. Times are Unix seconds, CPU uses 100% per logical core, RSS uses bytes, p95 estimates 60-second HTTP header latency from buckets up to 30000 ms. Missing values are null.
+- `GET /status/events` returns 300 latest events, unresolved first. One active alert per rule. Record onset at first match and trigger after sustained confirmation. Close after ten seconds of recovery. Keep closed events 90 days. Queue up to 256 events on database failure. Restart loses unpersisted events.
+- These three endpoints require an admin session. Standalone collectors can only access `GET /metrics`. Metrics expose last report times per node and fixed names and rule identifiers without node names, endpoints, keys or raw errors.
+- Measure the latest rollout per network from transaction commit to target revision readback by every affected node online at publication. Ignore offline nodes and older reports. Discard unfinished timers after supersession, restart or 24 hours. Verify data paths separately.
 
-## 版本和下发
+## Global maintenance
 
-主网、VPN 地址池、代理子网（含映射网段）和端口转发目标支持 RFC 1918 私有地址和 RFC 6598 共享地址（`100.64.0.0/10`）。主网与 VPN 地址池的前缀范围为 `/16` 至 `/30`。发布的路由必须完整落在其中一个允许的地址段内。
+- `GET /maintenance` reports `sqlite`, database size, snapshot directory and metadata, remaining session time and active session count. Retain the latest 100 startup, login and maintenance events in memory without session IDs or credentials.
+- For PostgreSQL, `sqlite=false`, `bytes` is database size, `directory` is empty, `files` is an empty array and `schedule` is null. SQLite-only operations below return 409. Revision history and restore work on both.
+- SQLite `schedule` includes `policy`, `readable`, `last_at`, `next_at` and `retry_at`. Unix timestamps are null when absent or unscheduled. Policies remain editable when directory access fails.
+- `PUT /maintenance/backup-policy` takes current `revision`, `enabled`, `interval_hours` (6, 12, 24, 168) and `keep_count` (7, 14, 30, 60). Returns a revised policy. Stale revisions and conflicting jobs return 409, invalid values 422. Default is enabled every 24 hours with 30 copies.
+- `GET /backups/{backup}/download` validates a manual or automatic backup by ID and returns `application/octet-stream`. Requires session and `X-LayerNet: 1`.
+- `POST /backups` writes an independent SQLite snapshot in a private directory named after the database plus `.snapshots`. Check integrity, foreign keys, mode and secret format before returning an ID. Protect snapshots and off-host copies containing network and private keys.
+- `POST /backups/{backup}/restore` takes a local ID and creates a validated `.restored` copy requiring current tables, columns and policy. It leaves the original, running database and nodes untouched. Switch offline with [restore](backup.md#offline-restore).
+- `files[].automatic` identifies scheduled backups. Rotate by policy, retaining 30 manual backups and 30 restore copies separately. Clean only after a successful file of the same type.
 
-网络与节点的基础字段和高级配置可以合并为一次发布。`POST N/preview` 接收网络 `revision` 和完整 `policy`，可再附加 `network: {name, cidr, mtu}` 或 `node: {id, name, ip, mtu_override, revision}` 两者之一。预览和对应的 PATCH 共用版本、修改范围和配置校验。PATCH 省略 `policy` 时只更新基础字段，保留已有策略。
+## Revisions and delivery
 
-批量恢复 MTU 继承时，在 `POST N/preview` 和 `PUT N/policy` 的请求正文中附加相同的 `reset_mtu` 节点 ID 数组。所选节点的 `mtu_override` 将置为 `null`，与策略变更一起提交。省略或传空数组保留原 MTU 覆盖。节点 ID 必须属于当前网络且不能重复，非空数组不能与单节点 `node` 或网络 `network` 编辑同时提交。
+Main networks, VPN pools, real and mapped subnets and port-forward targets accept RFC 1918 and RFC 6598 (`100.64.0.0/10`). Main networks and pools require /16 through /30. Published routes must fit entirely within one allowed block.
 
-配置与版本恢复预览的 `impacts` 按节点 ID 返回 `unchanged`（生效值不变）、`patch`（热更新）或 `rebuild`（重建实例），`affected` 只列后两类。预览按已保存和拟发布的目标配置编译比较。实际下发以客户端当前配置为准，离线节点将在接入后核对，仅观察节点保持只读。单独改变继承来源会保存到网络历史，生效值相同时不增加节点的运行配置版本。导入新网络时没有旧实例可比较，`impacts` 为空，`affected` 列出待创建的节点。
+`POST N/preview` takes `revision`, full `policy` and optionally either `network: {name, cidr, mtu}` or `node: {id, name, ip, mtu_override, revision}`. Preview and PATCH share revision, scope and validation checks. Omit `policy` from PATCH to preserve it.
 
-网络 revision 保护并发编辑。节点 revision 表示要在该节点核对的配置版本。单次事务更新网络、受影响节点和历史快照。预览后如果数据已改变，服务端返回 409，应重新读取再预览。422 表示字段或配置不合法。成功提交数据库事务后仍需检查各个节点的回读结果。
+For batch inheritance restoration, include identical `reset_mtu` node ID arrays in `POST N/preview` and `PUT N/policy`. Set selected overrides to null atomically with policy. Empty or omitted arrays preserve MTU settings. Require unique local members. Nonempty lists exclude `node` and `network` edits.
 
-客户端通过加密升级后的管理连接上报心跳。控制面核对版本、凭据、机器标识和会话。下发前检查目标实例、来源及网络身份。已有其他实例的进程不会被接管。观察模式只读取。仅管理员核对网络版本、节点名称和原 ET 实例 ID，并在该节点完成归属检查后才可用 `POST N/nodes/{id}/activate` 开启同步。
+Preview and restore `impacts` map IDs to `unchanged`, `patch` or `rebuild`. Only the latter two appear in `affected`. Compare compiled saved and proposed targets. Delivery reconciles actual state, offline nodes on reconnect and observation nodes read-only. Source-only changes persist in history without increasing effective node revisions. Imports have empty impacts and list all new nodes as affected.
 
-同一连接、同一节点版本最多尝试一次发布。校验后选择增量更新或重建实例，最后检查客户端配置和运行信息。失败或发生漂移时继续只读核对，不反复重建。排查后可以对当前报错且在线的节点提交 `POST N/nodes/{id}/retry`，正文带当前网络 revision。重试产生独立的网络和节点版本，不能解除观察锁。已有实例的配置与目标一致时，仅在本次手动重试中收到客户端明确的 `running=false` 才会重新启动实例。运行快照缺失或读取失败不会触发重启。客户端重新连接时会重新核对最新目标。
+Network revisions protect concurrent editing. Node revisions track runtime targets. Commit network, affected nodes and snapshots atomically. On 409 refetch and preview again. 422 indicates invalid fields or policy. Verify client reports after commit.
 
-历史快照不包含网络密钥、WireGuard 入口私钥、接入凭据、设备绑定、撤销状态及观察锁。恢复旧策略可能重新启用曾被关闭的服务、规则或 VPN 设备。请先看差异。删除或撤销节点无法销毁离线机器已有的本地配置，也不会轮换整个网络的共享密钥。
+Authenticated encrypted heartbeats check version, credential, machine and session. Verify target instance, origin and network identity before delivery. Never take over a process hosting other instances. Observation permits reads only. `POST N/nodes/{id}/activate` requires verified ownership and administrator confirmation of network revision, node name and original ET instance ID.
 
-## 防火墙
+Attempt delivery once per connection and node revision. Validate, patch or rebuild and check configuration and runtime. On failure or drift continue read-only checks. `POST N/nodes/{id}/retry` with current network revision creates fresh network and node revisions only for an online failed node. It cannot unlock observation. For a matching instance only an explicit `running=false` during manual retry triggers restart. Missing or failed runtime reads do not. Reconnect checks the latest target.
 
-`policy.firewall.objects` 可选，保存当前网络自定义的静态地址对象（最多 256 个，名称不区分大小写唯一）。每个对象包含 `id`、`name`，以及可选的 `entries`（最多 128 项，允许单 IPv4、起止 IPv4 范围如 `172.28.61.10-172.28.61.20` 或规范 CIDR，禁止 `*`）和 `children`（最多 64 个同网络其他对象 ID，禁止循环嵌套，最多嵌套 5 层）。对象展开后至少包含 1 个有效地址，合并拆分为最少 CIDR 后不超过 256 项。被其他对象嵌套或被防火墙规则引用的对象删除前须先解除引用。
+Snapshots exclude network secrets, WireGuard portal keys, credentials, bindings, revocation and observation locks. Inspect changes before restoring services, rules or VPN devices. Deleting or revoking a node neither erases offline settings nor rotates the shared secret.
 
-`policy.firewall.rules` 按数组顺序匹配新连接，首条命中的启用规则决定动作，未命中时使用 `default_action`。规则作用于 EasyTier 入站和转发链。
+## Firewall
 
-- `sources` 和 `destinations` 各包含 1 至 128 项，可混用 IPv4 地址、IPv4 范围、规范 CIDR 和地址对象引用（`object:<uuid>`），展开后最多 256 个 CIDR。任意地址写作 `["*"]`，不能与其他地址或对象混用。网段的主机位必须为零。即使规则停用，也不接受节点、VPN 网络或设备 ID。
-- `protocols` 为非空无重复协议数组，支持多选 `tcp`、`udp`、`icmp` 或单独使用 `["any"]`。规则不接受单数 `protocol` 字段。编译时按固定顺序展开为对应的 ET 规则并汇总命中统计。
-- `source_ports` 为可选源端口，`ports` 为必填目标端口。仅当 `protocols` 全部属于 `tcp`、`udp` 时可指定单个端口或闭区间，例如 `"22,443,8000-8100"`，范围为 1 至 65535。空串代表不限，省略 `source_ports` 也代表不限源端口。包含 `icmp` 或 `any` 时端口字段只能为空串，源端口也可省略。
-- 同一字段内多项任选其一，来源、目标、协议和两端端口须同时匹配。控制台显示的节点、设备和路由名称仅作提示。**规则和地址对象中的地址固定不变**，节点改址或设备移除后，规则仍匹配原地址。重新分配 IP 前请核对相关对象和规则。
+Optional `policy.firewall.objects` holds up to 256 static objects with case-insensitive unique names. Each has `id`, `name`, optional `entries` (up to 128 IPv4 addresses, ranges like `172.28.61.10-172.28.61.20` or canonical CIDRs, no `*`) and optional `children` (up to 64 other local IDs, no cycles, five levels maximum). Expansion needs at least one address and at most 256 minimized CIDRs. Remove references before deletion.
 
-`POST N/check` 按已发布规则推演新连接，不向目标发包。`source` 和 `destination` 必须是单个 IPv4 地址，不能使用 ID、`*` 或 CIDR（包括 `/32`）。`protocol` 为 `tcp` 或 `udp` 时，`source_port` 和 `port` 都必须是 1 至 65535 的整数。`icmp` 的两个端口可省略或填 0。
+`policy.firewall.rules` uses the first enabled match in array order for new connections, otherwise `default_action`, on ET inbound and forward chains.
 
-结果中的 `revision` 标明所用的网络版本，顶层 `action` 和 `rule_id` 仅针对输入的地址与端口。匹配已启用的端口转发时，`forwarding[]` 返回服务 ID、匹配位置（`target` 或 `listener`）及 `entry`。对固定虚拟 IP 或全部接口的监听，`entry` 使用原来源、源端口、监听节点虚拟 IP 和监听端口单独匹配入站规则。仅宿主机监听或无 TUN 时，`entry` 为 `null`，不能据此判断放行或拒绝。
+- `sources` and `destinations` each require 1–128 IPv4 addresses, ranges, canonical networks or `object:<uuid>` references, expanding to at most 256 CIDRs. Use `["*"]` alone for any. Host bits must be zero. Node, device and VPN network IDs are invalid even in disabled rules.
+- `protocols` requires a nonempty unique array of `tcp`, `udp`, `icmp` or just `["any"]`. Singular `protocol` is invalid here. ET expands in fixed order and aggregates hits.
+- Optional `source_ports` and required `ports` accept comma-separated ports and inclusive ranges from 1–65535 such as `"22,443,8000-8100"` for TCP/UDP only. Empty strings or absent source ports mean unrestricted. With ICMP or any, ports must be empty or omitted for the source.
+- Alternatives within a field are ORed. Source, destination, protocol and both port fields must all match. Names are hints. **Addresses stay fixed** after a move or removal. Review before reassigning IPs.
 
-例如，节点在 `10.42.0.2:8080` 接收连接并转到 `192.168.1.9:80`。限制虚拟网来源时，规则目标应填 `10.42.0.2` 和 `8080`。只拒绝 `192.168.1.9:80` 不会自动关闭入口。转发节点到后端是另一条连接，宿主机直连不会经过 ET 入站链。全部接口监听还需在宿主机防火墙上限制来源。
+`POST N/check` simulates published rules without packets. Supply individual IPv4 `source` and `destination`, excluding IDs, wildcards and CIDRs including /32. TCP/UDP require integer `source_port` and `port` from 1–65535. For ICMP omit both or use zero.
+
+`revision` identifies the policy. Top-level `action` and `rule_id` cover the input tuple. Matching enabled forwards add `forwarding[]` with service ID, `target` or `listener` match and `entry`. For virtual or wildcard listeners, evaluate inbound separately with original source and port, listener virtual IP and bind port. Host-only or no-TUN entries return null and imply no verdict.
+
+For `10.42.0.2:8080` forwarding to `192.168.1.9:80`, restrict the virtual listener at `10.42.0.2` port `8080`. Denying the backend alone leaves the entry open. The backend connection is separate. Direct host traffic bypasses ET inbound. Restrict wildcard listeners on the host firewall too.
 
 ```json
 {
@@ -91,184 +95,184 @@ ET 管理与 Gateway 共用一个 TCP 入口。`GET /networks` 和 `GET /status`
 }
 ```
 
-## VPN 网络和入口
+## VPN networks and portals
 
-`policy.vpn` 保存 WireGuard 入口。一个正式节点最多配置一个入口，多个 VPN 网络可共用该入口的 UDP 端口、外部地址和服务端密钥。设备只保存在 `policy.vpn_networks[].clients` 中，地址从所属 VPN 网络分配，必须指定 `portal_id`。入口不接受 `clients` 字段。
+`policy.vpn` stores one WireGuard portal per full node at most. Networks can share its UDP port, external endpoint and server key. Store devices exclusively under `policy.vpn_networks[].clients` with pool-specific addresses and mandatory `portal_id`. Portals reject `clients`.
 
-`policy.vpn_networks` 可省略。每个 VPN 网络有独立的 `id`、`name`、`enabled`、`cidr`、`portal_ids`、`clients` 及可选的 `allowed_ips`。
+Optional `policy.vpn_networks` entries have `id`, `name`, `enabled`, `cidr`, `portal_ids`, `clients` and optional `allowed_ips`.
 
-- `cidr` 使用私有或共享 IPv4 网段，前缀 /16 至 /30。地址池不能与 ET 主网、其他 VPN 池或已启用代理的实际及映射网段重叠。控制台预填第一个空闲地址，提交的设备 `ip` 必须是池内可用的固定地址。停用设备保留地址，停用网络保留地址池。
-- `portal_ids` 列出关联的入口 ID。没有设备时列表可为空。每台设备只选择其中一个 `portal_id`。修改关联前，先转移或移除仍引用该入口的设备。每个 ET 网络最多 128 个入口、128 个 VPN 网络，每个 VPN 网络最多 512 条设备记录。每个入口合计最多 64 台启用设备，跨所有关联 VPN 网络统计。该上限来自 [EasyTier 2.7.2 的 `MAX_VPN_PORTAL_CLIENTS`](https://github.com/EasyTier/EasyTier/blob/2d5d1c9ee8538dbed4e3111f4f19e73a279a7d3c/easytier-core/src/gateway/vpn_portal/runtime.rs#L35)，创建实例和热更新均调用 [`validate_clients`](https://github.com/EasyTier/EasyTier/blob/2d5d1c9ee8538dbed4e3111f4f19e73a279a7d3c/easytier-core/src/gateway/vpn_portal/runtime.rs#L810-L816) 校验。停用网络或入口不会释放其启用设备的名额。
-- 切换时修改设备的 `portal_id`，保留设备 ID 和 IP，按该 IP 匹配的防火墙规则继续生效。控制面同时通知新旧入口，各自异步同步。等待两端回读后，停用旧隧道并导入新配置。离线网关重连前仍保留旧配置。不同入口使用独立密钥，单改 `Endpoint` 无法切换。切回原入口后，若入口和设备身份均未变，原密钥仍可用。
-- `AllowedIPs` 按设备、VPN 网络的顺序取第一个非空列表。均为空时，使用 ET 主网、设备所属 VPN 网段和启用代理的通告网段。自定义列表只能包含 ET、VPN 或启用代理通告范围内的网段及子段。路由更新后需重新导入配置。防火墙可填写 VPN 网络的 CIDR 匹配整个地址池，或填写设备 IP 匹配单台设备。分池本身不提供访问隔离。
-- 控制面只接受 ET 2.7.2 的标准 WireGuard 客户端字段，校验密钥格式、设备地址、监听端口和路由后重新生成文件，外部接入地址取自当前策略。字段缺失、重复、额外配置段或脚本指令均阻止导出并返回 HTTP 409。
+- Use private or shared /16–/30 pools disjoint from the ET network, other pools and active proxy real and mapped ranges. The UI suggests the first available IP. Submit a usable fixed `ip`. Disabled devices and networks retain addresses and pools.
+- `portal_ids` may be empty without devices. Assign each device one associated gateway. Move or remove dependents before detaching. Each ET network allows 128 portals and 128 VPN networks, each VPN network 512 device records. Each portal allows 64 enabled devices across all associated pools, even with disabled portals or networks. ET 2.7.2 checks [MAX_VPN_PORTAL_CLIENTS](https://github.com/EasyTier/EasyTier/blob/2d5d1c9ee8538dbed4e3111f4f19e73a279a7d3c/easytier-core/src/gateway/vpn_portal/runtime.rs#L35) via [validate_clients](https://github.com/EasyTier/EasyTier/blob/2d5d1c9ee8538dbed4e3111f4f19e73a279a7d3c/easytier-core/src/gateway/vpn_portal/runtime.rs#L810-L816) at startup and patch time.
+- Changing `portal_id` retains device ID, IP and matching rules. Notify both gateways asynchronously. Wait for both reports, disable the old tunnel and import the new profile. Offline gateways keep old settings until reconnection. Each portal has distinct keys. Changing only `Endpoint` is insufficient. Returning to unchanged portal and device identities can reuse the original key.
+- `AllowedIPs` takes the first nonempty list from device then network. Otherwise include ET, the device pool and enabled proxy advertisements. Custom routes must be within ET, VPN or advertised ranges. Reimport after changes. Use pool CIDRs or individual IPs in firewall rules. Separate pools alone do not isolate access.
+- Accept standard ET 2.7.2 WireGuard fields only. Validate keys, device IP, port and routes. Regenerate using the current external endpoint. Missing, duplicated or extra sections and script directives block export with 409.
 
-ET 2.7.2 将 VPN 设备加入组网时只注册单个虚拟节点。为让宿主系统能向其他网段的设备回包，控制面会给各节点追加所有启用 VPN 网段的 TUN 路由。有手动路由的节点保留用户列表，其余节点按本控制面管理的其他节点已启用代理通告生成列表，使用映射后的地址。此时未纳管节点的动态通告不会自动加入。最后一个独立池停用或删除后恢复原有接收模式。以上派生路由不写回用户设置。
+ET 2.7.2 registers a VPN device as a single virtual node. Append TUN return routes for all enabled pools to each node. Preserve manual routes. Otherwise derive mapped advertisements from other enabled managed gateways. Dynamic unmanaged announcements are omitted in that mode. Disabling or deleting the last pool restores original reception. Derived routes never enter saved settings.
 
-## 子网路由接收
+## Subnet route reception
 
-在网络默认或节点覆盖的 `advanced` 中，`enable_manual_routes` 是接收模式，`route_ids` 和 `routes` 共同表示接收列表。只覆盖其中一个列表时，另一个视为空，避免合并两套来源。接收模式和列表支持分别继承。按节点编辑时界面保存完整策略。`excluded_route_ids` 单独继承，只在自动接收时生效。选择「继承网络默认」会清除该节点的接收模式、两个接收列表和排除列表。
+In network or node `advanced` settings, `enable_manual_routes` sets the mode. `route_ids` and `routes` form one list. Overriding only one clears the other. Mode and list inherit independently. Per-node UI edits save the entire reception policy. `excluded_route_ids` inherits separately and affects automatic reception only. Inherit clears the node's mode, lists and exclusions.
 
-| 接收策略 | 字段和行为 |
-|---|---|
-| 全部接收 | `enable_manual_routes=false`，包括后续新增的子网。启用独立 VPN 地址池时，自动接收范围限于本控制面管理的通告。 |
-| 全部接收，排除指定路由 | `enable_manual_routes=false` 或缺省，`excluded_route_ids` 按路由 ID 排除，最多 128 项。存在生效的排除项时，控制面按其余已启用的托管通告生成 ET 手动列表，自动跟随后续新增、映射和停启。未纳管节点的动态通告不在此列表中，VPN 回程路由仍会追加。最后一个有效排除项消失且没有独立 VPN 回程路由时，恢复 ET 自动接收。 |
-| 指定接收 | `enable_manual_routes=true`。`route_ids` 按路由 ID 跟随启停、目标网段及映射，`routes` 保存额外的固定 CIDR。两者合计最多 128 项。 |
-| 不接收 | `enable_manual_routes=true` 且两列表均为空，不自动安装子网路由。独立 VPN 地址池需要的系统回程路由仍由控制面维护。 |
+| Mode | Effect |
+| --- | --- |
+| All | `enable_manual_routes=false` includes future subnets. An independent VPN pool restricts automatic inclusion to controller-managed advertisements. |
+| All except selected | False or omitted mode with up to 128 `excluded_route_ids`. Active exclusions generate an explicit ET list of remaining enabled managed routes. It follows additions, mappings and toggles, omits unmanaged dynamic advertisements and appends VPN return routes. ET automatic reception resumes after the last effective exclusion and independent return route disappear. |
+| Selected | `enable_manual_routes=true`. `route_ids` follow changes in availability, target and mapping. `routes` holds additional literal CIDRs. Combined limit 128. |
+| None | True with both lists empty suppresses automatic subnet installation. Independent VPN returns remain. |
 
-下发时按有效通告网段编译为官方 ET 2.7.2 支持的配置。默认选择自动排除本机发布的路由，禁止显式选择自身和不存在的路由。停用时保留选择，重新启用后继续跟随。删除路由必须在同一个草稿中清除所有接收和排除 ID 引用，修改网关必须清除新网关对该路由的显式选择和排除项。界面自动处理这两种变更并保留空列表。独立填写的 CIDR、服务目标和防火墙地址不自动改写。
+Compile effective advertised prefixes for official ET 2.7.2. Defaults exclude self. Explicit self and missing references are invalid. Keep selections while disabled. Deletion must remove all included and excluded ID references in one draft. Gateway changes must remove the new gateway's explicit references to its own route. The UI handles both while preserving empty lists. Literal CIDRs, service targets and firewall addresses stay fixed.
 
-在子网路由或出口网关上分配节点时，配置与分配变更使用同一份预览和发布草稿。「全部节点」包含之后继承默认的新节点，「指定节点」只选择当前名单。更改某个出口的使用范围时保持其他出口的相对顺序，新加入的出口默认排在末尾。未修改范围时保留原有继承和节点策略。
+Subnet and exit assignments share a preview and published draft with resource edits. All nodes includes future inheriting members. Selected nodes is a fixed list. Preserve other exits' relative order and append new exits last unless specified. Unedited scopes preserve inheritance and node settings.
 
-详情里的预计接收名单按策略计算，排除网关本身、撤权、仅观察和无 TUN 节点。配置同步状态来自节点回读，通告来自接收端近期上报的 ET 路由表。两者都不能单独证明宿主系统已安装路由或业务可达。接收策略不能替代防火墙。
+Predicted receivers exclude the gateway, revoked, observing and no-TUN nodes. Sync reflects node readback. Advertisements come from recent receiver ET route reports. Neither proves OS installation or service reachability. Use the firewall for access control.
 
-## 高级配置
+## Advanced settings
 
-`policy.defaults.advanced` 与 `policy.overrides[节点 ID].advanced` 使用同一份 [Advanced 字段定义](openapi.json)。两个对象均为可选。按键覆盖，列表整体替换。删除节点配置中的某个键会恢复继承，显式传入 `false`、`0` 或空列表会保留该选择。
+Optional `policy.defaults.advanced` and `policy.overrides[node_id].advanced` use the same [Advanced schema](openapi.json). Override per key and replace lists wholesale. Removing a key restores inheritance. Explicit `false`, `0` and empty lists persist.
 
-| 入口 | 行为 |
-|---|---|
-| 网络配置与节点配置 | 共用常规与地址、组网与中继、DNS 管理、接入与安全、传输与性能五类设置，包含 5 个基础开关和 36 个高级字段。批量恢复继承会同时重置独立 MTU 和本页覆盖，保留路由接收、出口和 SOCKS5 设置。 |
-| 监听与端口 | `listener_urls` 缺省时沿用 `listen_port`，默认 TCP 和 UDP 11010。传空列表停止监听。`mapped_listeners` 通告外部可达地址，不创建网关端口映射。 |
-| 传输与性能 | `instance_recv_bps_limit` 为十进制字符串，单位为字节每秒，空串表示不限速。套接字标记适用于 Linux。广播中继需要 Windows 支持。公网 IPv6 提供端依赖 Linux、编译特性及可用前缀。 |
-| 子网路由 → 新增或编辑 | 可指定等长的 `mapped_cidr`。按通告网段校验重叠、匹配服务目标、VPN 路由和防火墙。不同网关的实际网段可重叠。系统转发时请另行核对宿主机 NAT。 |
-| 子网路由 → 策略设置 | 在网络默认或单个节点选择全部接收、排除指定路由、指定接收或不接收。高级设置保留独立填写的 IPv4 网段。 |
-| 出口网关 → 提供出口 | `enable_exit_node` 允许节点转发出口流量。停用时可一并清理引用，保留的引用会提示不可用。 |
-| 出口网关 → 策略设置 | `exit_nodes` 按顺序指定本网络内的出口地址，自动排除本机。仅处理已进入 ET 且没有匹配路由的流量。不会自动改变宿主机默认路由，也不探测出口外网连通性。 |
-| 服务 → 端口转发 | `services[].bind_ip` 默认仅本机。还可选择本节点虚拟 IP、全部接口或指定 IPv4。详见[端口转发监听地址](#端口转发监听地址)。 |
-| 服务 → SOCKS5 代理 | `socks5_port` 为 0 时关闭，启用后官方客户端绑定所有 IPv4 接口。请在主机限制访问来源。 |
-| 网络 → DNS 管理 | `network_options.dns` 设置域名、区域、记录及 TTL。发布前通过 ET 官方 DNS 编译器校验。变更需要重建网络实例，以重新加载权威记录。 |
-| 网络 → 接入与安全 | 所有网络强制开启安全模式和传输加密。正式节点持有网络密钥，凭证节点使用独立密钥。控制面按成员 ID 保存期限、中继许可和复用选择，按发布的子网生成代理授权。手动对端（Peers）可绑定对端公钥。 |
+| Editor | Behavior |
+| --- | --- |
+| Network and node | General and addresses, Mesh and relays, DNS, Access and security, Transport and performance share five switches and 36 advanced fields. Batch reset clears independent MTUs and editable overrides, preserving reception, exits and SOCKS5. |
+| Listeners and ports | Absent `listener_urls` uses `listen_port`, default TCP/UDP 11010. Empty disables listeners. `mapped_listeners` advertises external endpoints without creating port mappings. |
+| Transport and performance | `instance_recv_bps_limit` is a decimal bytes/second string, empty for unlimited. Socket marks require Linux. Broadcast relay requires Windows. Public IPv6 providers require Linux, build support and a usable prefix. |
+| Subnet editor | Optional `mapped_cidr` must have equal prefix length. Use advertised ranges for overlap, service matching, VPN and firewall. Real ranges may overlap across gateways. Verify host NAT with system forwarding. |
+| Reception policy | Select all, exclusions, specific or none per network or node. Advanced settings retain additional fixed IPv4 networks. |
+| Exit provider | `enable_exit_node` allows exit forwarding. Clean references on disable or retain them with unavailable warnings. |
+| Exit consumer | Ordered local exit IPs in `exit_nodes` exclude self. Applies only to traffic already in ET without a matching route. Leaves the host default route unchanged and performs no internet probes. |
+| Port forwarding | `services[].bind_ip` defaults to local only. See [bind addresses](#port-forward-bind-addresses). |
+| SOCKS5 | `socks5_port` zero disables it. When enabled the official client binds all IPv4 interfaces. Limit sources on the host. |
+| DNS | `network_options.dns` sets domain, zones, records and TTL. Validate with the official ET DNS compiler. Changes rebuild instances to reload authoritative records. |
+| Access and security | Enforce secure mode and encryption. Full members hold network secrets. Credential nodes use separate keys. Store expiry, relay and reuse by member ID and authorize proxy subnets from publications. Manual peers may pin keys. |
 
-控制面统一分配固定虚拟 IPv4。创建节点时省略 `ip` 或留空，默认从 `policy.ipv4_pool` 的起止地址范围内依次选择空闲地址。未设置地址池时使用整个网络的可用主机地址。关闭 `automatic` 后必须手动指定地址。手动指定的地址可以在池外，但必须属于当前网段，且不能与其他节点冲突。调整地址池不会改变已分配的地址。
+The controller assigns static IPv4 addresses. Empty or omitted `ip` selects the next free host in `policy.ipv4_pool` or the whole usable network if unset. With `automatic` off specify an address. Manual addresses may be outside the pool but must be unique within the network. Pool edits keep existing assignments.
 
-`node.ip` 是下发目标，`observed_ip` 是上次核验通过的地址。节点的运行地址和前缀必须与控制面配置一致，才能标记为已同步。
+`node.ip` is desired. `observed_ip` is last verified. Both runtime IP and prefix must match before synchronization is confirmed.
 
-安全模式下的密钥由控制面生成并保存在数据库中。策略、历史、草稿与诊断不接收或返回私钥。将正式节点改为凭证节点不能撤销该设备曾经取得的网络密钥。将凭证节点转回正式节点或恢复相应历史版本会下发网络密钥。限时凭证约束新连接，管理连接的接入凭据单独维护。
+The controller generates keys and stores them in the database. Policies, snapshots, drafts and diagnostics exclude private keys. Converting a full member cannot take back its network secret. Conversion back or restoring that policy sends the secret. Expiry limits new connections. Management tokens are separate.
 
-组网方法和实例标识由控制面维护。固定公网服务器可作为手动对端（Peers）。与官方集中管理一样，不向客户端下发任意 `credential_file` 路径。仅存在于 ET 底层 Flags、未映射到 2.7.2 管理协议的选项不作为可发布设置。增量更新可能仅部分应用，失败后先核对实际状态再重试。
+The controller owns connection methods and instance IDs. Fixed public servers can be manual peers. Arbitrary `credential_file` paths and low-level flags absent from the 2.7.2 management protocol are unavailable. Check actual state after failed partial updates.
 
-## 端口转发监听地址
+## Port forward bind addresses
 
-服务将监听节点的 TCP 或 UDP 端口转发到私有或共享 IPv4 目标。策略使用 `bind_ip` 保存实际地址。新建服务或切换监听节点时，控制台默认选择「仅本机」。
+Forward a node's TCP/UDP port to a private or shared IPv4 target. `bind_ip` stores the actual address. Creation and listener changes default to loopback.
 
-| 地址选项 | 监听范围 |
-|---|---|
-| 仅本机 | `127.0.0.1`，供监听节点本机使用。 |
-| 虚拟网络 | 本节点固定虚拟 IP。启用此绑定需开启 TUN。修改节点 IP 前需先调整关联服务，包括停用的服务。 |
-| 全部接口 | `0.0.0.0`，包括局域网和可能存在的公网 IPv4 接口。请在宿主机防火墙限制来源。 |
-| 指定 IPv4 | 填写监听节点已有的单播地址，例如 `192.168.1.10`。控制面无法确认远端网卡是否持有该地址。当前虚拟网段内仅接受本节点的固定地址，按「虚拟网络」校验。 |
+| Option | Scope |
+| --- | --- |
+| Local only | `127.0.0.1` on this host |
+| Virtual network | This node's fixed virtual IP. Requires TUN when enabled. Update all associated services, including disabled ones, before changing the node IP. |
+| All interfaces | `0.0.0.0` includes LAN and possibly public IPv4. Limit sources on the host firewall. |
+| Specific IPv4 | A local unicast address such as `192.168.1.10`. The controller cannot verify remote interface ownership. Inside the virtual network only the node's fixed IP qualifies, with the virtual binding rules. |
 
-同一节点上，启用的服务不能与其他监听复用相同协议和端口。同一协议、同一端口在全部接口和具体地址之间切换时，EasyTier 2.7.2 无法在释放旧监听前绑定新地址。控制面会在预览中提示重建该节点的网络实例，连接可能短暂中断。发布后请核对节点回读并从预期来源验证连通性。
+Enabled services cannot reuse another listener's protocol and port on the same node. Switching between wildcard and specific addresses on the same protocol and port requires releasing the old listener first in ET 2.7.2. Preview flags an instance rebuild and possible interruption. Check readback and test from expected sources after publishing.
 
-## DERP 中继
+## DERP relays
 
-每个网络独立管理 `policy.network_options.derp`，缺省或 `enabled=false` 时不下发地址。示例为网络选项对象中的相关字段，提交策略时需保留已有选项及其他策略字段。
+Each network owns `policy.network_options.derp`. If missing or `enabled=false`, no endpoints are sent. Preserve all other options and policy fields when submitting this fragment.
 
 ```json
 {
   "derp": {
     "enabled": true,
     "endpoints": [
-      {"url": "derp://relay.example.com:443", "region": "北展厅", "enabled": true}
+      {"url": "derp://relay.example.com:443", "region": "North Hall", "enabled": true}
     ]
   }
 }
 ```
 
-- 每个网络最多保存 256 个地址。主机可用域名、IPv4 或带方括号的 IPv6，端口默认 443。按主机和端口去重，禁止 URL 凭据、查询参数、路径和片段。地区只用于筛选和展示。ET 逐一维护启用地址的连接，地址顺序不表示优先级。
-- 开启时至少启用一个地址。托管网络已启用安全模式。服务端核对真实 ET 网络名和密钥。按节点凭证接入的客户端没有可供 DERP 使用的正式网络身份。仅观察节点在接管前不下发。Gateway 和手动对端仍可使用。
-- 改动生效地址会重建相应实例。仅修改地区、调整顺序或编辑停用的地址只记录网络版本。手动对端的公钥绑定不会附加到 DERP 地址。官方 2.7.2 客户端通过 TLS 连接中继，服务端证书需受客户端信任且与主机匹配。
-- `POST N/derp-map` 接收 `{"source":"…"}`，返回 `{endpoints, skipped}`。来源为 JSON 文本或公网 HTTPS 地址。请求封装上限为 2 MiB 加 1 KiB，源文本及下载内容各不超过 1 MiB。下载限时 10 秒，仅连接本次校验过的公网地址，不走代理或重定向。地图最多 256 个区域，每区最多 32 个节点，跳过纯 STUN 节点和重复地址。导入只生成候选项，发布后仅保存选中的地址和地区。不会保留原文或定时拉取。
-- `stats.derp_overlay` 表示官方 2.7.2 上报了本机内部通道。`stats.routes[].via_derp` 表示该节点已核验，按当前选路偏好得到的下一跳指向该通道。内部通道不进入业务节点直连矩阵。两个字段均不能证明中继服务器在线、TLS 已建立或业务流量正在转发。
+- Store up to 256 unique host and port pairs per network. Accept DNS, IPv4 or bracketed IPv6. Default port 443. Reject credentials, queries, paths and fragments. Region is for filtering and display. ET maintains each enabled connection independently of order.
+- Require at least one enabled endpoint when active. Managed secure mode is mandatory. Check the real ET network name and secret. Credential nodes lack full identity for DERP. Observation nodes wait for takeover. Gateway and manual peers remain available.
+- Effective endpoint changes rebuild instances. Region, order or disabled-entry edits alone change network revision only. Manual peer pins do not apply. Official ET 2.7.2 requires a trusted matching TLS certificate.
+- `POST N/derp-map` takes `{"source":"…"}` and returns `{endpoints, skipped}`. Supply JSON or public HTTPS. Envelope limit 2 MiB plus 1 KiB, source and download each 1 MiB. Fetch for at most ten seconds using only validated public addresses without proxies or redirects. Limit 256 regions and 32 nodes per region. Skip STUN-only entries and duplicates. Import produces candidates. Publish stores selected addresses and regions only. No scheduled fetching or original text retention.
+- `stats.derp_overlay` indicates a reported local internal channel. `stats.routes[].via_derp` identifies a verified next hop through it under current preferences. Exclude internal channels from direct matrices. Neither flag proves server availability, TLS establishment or traffic forwarding.
 
-## 组网入口与手动对端
+## Mesh entry points and manual peers
 
-`POST /networks` 新建网络时默认开启 TCP、UDP 打洞，关闭节点中继，手动对端列表为空。创建网络不会修改系统 Gateway 或业务中继开关。已有网络和导入草稿保留原有打洞配置。
+`POST /networks` enables TCP/UDP punching, disables node relay and starts with no manual peers. System Gateway and relay choices, existing networks and imported punching settings remain unchanged.
 
-控制面只提供 Gateway 和手动对端两种组网入口，不从节点上报的网卡、监听端口或 STUN 地址推算其他节点应连接的地址。节点发现、路由交换和直连由 EasyTier 处理。管理连接在线不代表业务互通。
+LayerNet supplies Gateway and manual peers. It never infers connection endpoints from interface, listener or STUN reports. ET handles discovery, route exchange and direct links. Online status alone cannot prove reachability.
 
-策略的 `peers` 只保存手动对端地址，可以留空。在「设置 → 组网与中继 → 组网入口」维护手动对端（Peers）。可选字段 `peer_owners` 以 `peers` 中的完整 URL 为键、当前网络的节点 ID 为值。控制面不会向关联节点下发它自己的地址。未关联的地址按外部节点处理。删除关联节点前先更新手动对端列表。修改手动对端仍走策略预览和发布流程，可能重建实例。
+Under Settings → Mesh and relays → Mesh entry points, edit `peers`, a possibly empty list of manual URLs. Optional `peer_owners` maps complete URLs to local node IDs. A node never receives its own address. Unowned addresses are external. Remove associations before deleting nodes. Peer edits go through preview and publication and may rebuild instances.
 
-## 节点授权与撤销
+## Node authorization and revocation
 
-- 控制面统一启用安全模式和传输加密。策略不接受 `secure_mode`、`disable_encryption` 或 XOR 算法。启动、导入、暂存、发布、读取历史和校验备份时均使用当前策略格式，不自动转换旧字段。
-- `POST N/nodes/{id}/revoke` 提交当前网络 `revision`，允许节点在线。服务端撤回本网络的公钥许可，关闭管理连接、Gateway 连接和已识别身份的在途握手。成功返回 204 后节点显示 `revoked=true`、`online=false`。旧管理凭据失效。节点配置、静态地址和资源引用保留。其他网络与其他正式节点的许可不受影响。
-- `POST N/nodes/{id}/rotate` 同样提交网络 `revision`。适用于离线轮换与重新授权。新接入凭据只返回一次，重新核对设备并分配新身份，禁止复用旧节点密钥。轮换或撤销凭证节点会触发正式节点同步凭证列表，可能重建网络实例。
-- 管理连接临时断开不撤销许可。控制面重启后从空许可表开始，由节点重新完成管理认证。已撤销身份不会因心跳、策略历史恢复或重启重新获得许可。数据库全量恢复会把授权状态回滚到备份时点，恢复后须在开放入口前复核撤销记录。
-- 撤销仅保证本控制面的管理和 Gateway 入口失效。已建立的直连、独立中继和已下发的共享密钥不在此保证范围内。授权绑定节点密钥，无法区分持有同一份私钥的设备。
+- Enforce secure mode and encryption. Reject `secure_mode`, `disable_encryption` and XOR. Startup, import, staging, publication, history and backup checks require current policy format without legacy conversion.
+- `POST N/nodes/{id}/revoke` takes current network `revision`, including for online nodes. Withdraw network public-key permission and close management, Gateway and identified in-flight handshakes. After 204 expect `revoked=true` and `online=false`. The old management credential expires. Keep configuration, address and references. Other networks and full members retain permissions.
+- `POST N/nodes/{id}/rotate` also takes network `revision`. Offline rotation and reauthorization return a credential once, recheck the device and assign a fresh identity without reusing keys. Rotating or revoking a credential node updates full members' credential lists and may rebuild instances.
+- Temporary disconnection keeps permission. On restart the permission table starts empty and clients authenticate again. Heartbeats, policy restore and restart cannot reinstate revoked identities. Full database restore rolls authorization back to backup time. Review revocations before reopening.
+- Revocation covers this controller's management and Gateway entry points. Existing direct links, independent relays and distributed secrets can persist. Authorization cannot distinguish devices sharing a private key.
 
 ## Gateway
 
-管理员通过 `GET /gateway` 读取 `listen`、`effective_address` 和 `settings`。将完整的 `settings` 对象（`revision`、`address`、`enabled`、`relay_data`）提交给 `PUT /gateway`，返回与读取相同的结构。过期版本返回 409，非法地址、缺少 Gateway 地址或未开启 Gateway 就启用中继返回 422。初始版本 0，默认关闭两项功能。保存后在线客户端按心跳同步，已有管理地址需在客户端更新。
+`GET /gateway` returns `listen`, `effective_address` and `settings`. Send complete `settings` (`revision`, `address`, `enabled`, `relay_data`) to `PUT /gateway` for the same response shape. Stale revisions return 409. Bad or missing required addresses and relay without Gateway return 422. Revision starts at zero with both switches off. Online clients sync on heartbeat. Update installed management URLs manually.
 
-启用后，`GET /networks` 在顶层返回 `gateway.address`（客户端使用的完整 TCP 地址）和 `gateway.relay_data`（是否允许转发业务流量）。停用时省略此对象。
+When enabled, `GET /networks` includes top-level `gateway.address` (full TCP URL) and `gateway.relay_data`. Otherwise omit the object.
 
-控制面首次核对通过正式托管节点时，为其网络启动独立的 ET 入站实例。多个实例共用一个 TCP 入口。只接受带静态公钥的 Noise 握手。首帧的网络名和声明公钥用于匹配已授权节点，官方 ET 2.7.2 继续验证完整握手、持钥证明与网络身份。仅观察和临时凭证节点均无 Gateway 准入资格。Gateway 没有虚拟 IP，不占用地址池和节点名额，不分配 TUN。删除网络内最后一台托管节点后回收该网络的实例，暂时离线不回收。
+Start an isolated ET inbound instance on first verified full member per network. Instances share TCP. Accept only Noise handshakes with static keys. Match the first frame's network name and claimed public key to an authorized node. Official ET 2.7.2 verifies the complete handshake, key possession and network identity. Observation and credential nodes cannot join. Gateway requires no virtual IP, node slot or TUN. Remove the instance after deletion of the last managed node, retaining it across temporary outages.
 
-正式节点回读通过后，控制面只通过 `ListConnector` 和 `PatchConfig` 同步一个 Gateway 入口。相同目标已由手动对端提供时不重复添加。未接管的观察节点不写入，临时凭证节点不下发 Gateway。同步不修改 `peers`、历史快照和业务节点版本。
+After verified full-member readback, synchronize one Gateway connector via `ListConnector` and `PatchConfig`. Skip manual duplicates, observation nodes and credential nodes. Preserve `peers`, history and business node revisions.
 
-修改或停用 Gateway 后，托管节点在下次有效同步时撤回带本节点专属标记的过期 Gateway TCP 连接器。保留手动对端及不属于该节点的连接器。撤回连接器不强制断开已建立的业务通道。
+On change or disable, the next valid sync removes obsolete TCP connectors marked for that node only. Keep manual and unrelated connectors. Removing a connector does not forcibly close established data channels.
 
-`GET N/telemetry` 中的 `stats.gateway` 可能为 `connected`（与该网络的 Gateway 实例已有实际通道）、`connecting`（等待建立通道）或 `error`（实例或同步异常）。未启用或未获得数据时省略。Gateway 连接不计入业务直连列表或节点拓扑。默认仅转发信令，此时经过 Gateway 的学习路由和流量均不计入业务统计；显式允许业务中继时，保留经 Gateway 的路由并将其转发字节计入节点收发汇总。
+In `GET N/telemetry`, `stats.gateway` is `connected` for an actual channel to this network's instance, `connecting` while pending or `error` for instance or sync failure. Omit when disabled or unavailable. Exclude Gateway connections from business topology and direct lists. Signaling-only mode excludes learned Gateway routes and traffic from business totals. Explicit relay keeps these routes and counts forwarded bytes.
 
-## 遥测与流量采样
+## Telemetry and traffic sampling
 
-`GET /networks` 同时提供各网络的资源摘要 `resources` 和已确认通信质量下降或严重异常的节点对数 `degraded`。摘要包含资源计数、启用的网关、通告网段和覆盖字段名。完整策略仍由对应网络的策略接口读取。
+`GET /networks` returns `resources` with counts, enabled gateways, advertised ranges and overridden field names, plus `degraded` counting confirmed degraded or critical pairs. Read full policies separately.
 
-`GET N/telemetry` 的 `online` 表示管理连接状态。`stats` 仅返回与节点当前版本一致且采集未满 30 秒的数据，缺少有效报告时返回 `stats=null`、`updated_at=0`。有遥测数据不代表配置已通过回读核对。缺失的计数或延迟不能当作零。ET 2.7.2 直连通道尚未测得往返延迟时，`latency_ms` 为 `null`。
+In `GET N/telemetry`, `online` describes management. `stats` requires a current revision under 30 seconds old, otherwise `stats=null` and `updated_at=0`. Telemetry alone does not confirm configuration. Missing counters and latency are distinct from zero. Unmeasured ET 2.7.2 direct RTT has `latency_ms=null`.
 
-节点 `stats.rx_bytes_per_sec` 和 `stats.tx_bytes_per_sec` 使用相邻采样的实际时间间隔，单位为字节/秒。每个方向只累计可测通道的增量。新连接、计数归零后尚未获得有效差值时返回 `null`。节点的 `rank` 按收发速率之和从 0 排序，未测得时省略。`direct` 按对端去重。
+`stats.rx_bytes_per_sec` and `stats.tx_bytes_per_sec` divide measurable directional deltas by actual elapsed seconds. A new or reset counter with no valid delta returns null. Zero-based `rank` orders by combined rate and is omitted when unmeasured. `direct` counts unique peers.
 
-控制面持续保留每个节点最近 15 分钟的速率，按 5 秒刻度记录测量区间的平均值，最多 180 个点。节点 `trend` 按分钟聚合，网络 `summary.current`、`summary.points` 和 `summary.peak` 均以 bit/s 表示。网络汇总两端的收发，同一传输会在两端分别计入。控制面重启后重新积累内存窗口，数据库中的分钟历史继续保留。前端只共享同一网络的快照，按节点版本、在线状态及时间逐项淘汰。
+Record 15 minutes of interval averages on a five-second grid, up to 180 points per node. `trend` aggregates by minute. Network `summary.current`, `summary.points` and `summary.peak` use bit/s. Both endpoints count the same transfer. Restart clears live windows and keeps database history. Share frontend snapshots only within a network. Expire individual reports by revision, online state and time.
 
-控制面按上报方向维护[链路质量和历史](#链路质量和历史)。当前告警按节点对合并，活动记录保留方向。判定和入库均不依赖浏览器。
+Track [link quality](#link-quality-and-history) per direction. Deduplicate current alerts by pair and retain direction in activity. Evaluation and persistence run without a browser.
 
-节点的 `rx_bytes`、`tx_bytes` 在每个 `counter_epoch` 开始时取当前通道计数总和，之后按同一通道相邻两次读数的非负增量累加。连接关闭不会扣减已统计的流量。新通道先记录基线，计数回退或缺测的间隔不补算。管理连接重建、运行信息读取失败、实例 ID 或本机 peer ID 变化、采样间隔超过 15 秒时，下一次采样会开始新的计数周期。单通道速率只在收发计数均未回退、两次有效读数间隔为 1 到 15 秒时计算。
+`rx_bytes` and `tx_bytes` start each `counter_epoch` at the sum of current channel counters. Add nonnegative consecutive deltas per channel. Closed connections retain totals. New channels establish baselines. Never fill missing or decreasing intervals. Reconnecting management, failed runtime reads, changed instance or local peer ID or gaps over 15 seconds start a new epoch. Single-channel rates require both counters to be nondecreasing with 1–15 seconds between valid readings.
 
-| 查询 | 近 24 小时的返回内容 |
-|---|---|
-| `GET N/samples` | `samples` 按分钟升序列出各节点累计读数，包含计算首分钟增量所需的前一分钟基线。每条含 `node_id`、`minute`、`rx`、`tx`、`counter_epoch`。 |
-| `GET N/samples?node_id={id}` | 仅返回指定节点的样本，适合节点详情页。 |
-| `GET N/samples?overview=true` | `points` 为全网每分钟收发增量，`nodes` 按节点返回 24 小时合计 `day` 和最近 15 分钟增量 `recent`。`peaks` 返回 15、60、360、1440 分钟窗口内已完成分钟的最高平均速率（bit/s）。与 `node_id` 同时提交返回 HTTP 422。 |
+| Query | Last 24 hours |
+| --- | --- |
+| `GET N/samples` | `samples` in ascending minute order plus the preceding baseline. Each contains `node_id`, `minute`, `rx`, `tx` and `counter_epoch`. |
+| `GET N/samples?node_id={id}` | Only this node's readings |
+| `GET N/samples?overview=true` | `points` gives per-minute network deltas. `nodes` includes 24-hour `day` and 15-minute `recent`. `peaks` gives highest completed-minute averages in bit/s over 15, 60, 360 and 1440 minutes. Combining with `node_id` returns 422. |
 
-`minute` 为 Unix 时间戳按分钟取整，`rx` 和 `tx` 的单位为字节。每个节点每分钟保留最后一条读数。只有同一节点相邻两分钟的 `counter_epoch` 相同才按方向求差。缺少计数周期的读数不返回，也不参与计算。缺测、跨计数周期或计数回退的部分不参与汇总。
+`minute` uses Unix time rounded down to the minute. RX/TX use bytes. Keep the last reading per node and minute. Compute directional deltas only across adjacent minutes in the same epoch. Omit records without epochs. Exclude missing, reset and decreasing portions.
 
-## 链路质量和历史
+## Link quality and history
 
-`GET N/telemetry` 的 `nodes[].quality` 按目标节点 UUID 返回方向质量。只有同网络、有效期内且两端观测身份仍匹配的读数才能参与评价。`state` 和 `reason` 说明当前方向，`pair_state` 取双方较重状态，缺少一侧按未知处理。`summary.quality` 将已观测节点对按以下状态去重计数，只有后两种触发告警。
+`GET N/telemetry` returns `nodes[].quality` by destination UUID. Require a shared network, fresh reports and matching observed identities at both ends. `state` and `reason` describe one direction. `pair_state` takes the worse direction, treating missing sides as unknown. `summary.quality` counts observed pairs once. Only the last two states alert.
 
-| 状态 | 含义 |
-|---|---|
-| `healthy` | 直连测量正常，有默认或活跃通道的证据 |
-| `unknown` | 测量或通道角色不足，或选路经中继且缺少端到端测量 |
-| `partial` | 存在待确认或非主用通道异常，或中继选路下的直连异常 |
-| `degraded` | 默认、活跃或全部直连通道持续丢包，含恢复和切换观察期 |
-| `critical` | 全部直连通道均有有效测量，并持续处于严重或更高等级 |
+| State | Meaning |
+| --- | --- |
+| `healthy` | Normal direct measurements with default or active channel evidence |
+| `unknown` | Insufficient measurements or roles, or relay without end-to-end data |
+| `partial` | Pending or secondary channel problems, or abnormal direct links while using relay |
+| `degraded` | Sustained loss on default, active or all direct channels, including recovery and switch observation |
+| `critical` | All direct channels measured and persistently severe or worse |
 
-`stats.peers[]` 保留每条直连通道的探测丢包 `loss_rate`、瞬时等级 `loss_band` 及持续确认等级 `confirmed_level`。ET 探测窗口可能重叠，按连续观测的经过时间计时。各档并行，缺测或超过 15 秒没有新采样时中止计时。低档仍持续超限时保留同一事件。
+`stats.peers[]` reports probe `loss_rate`, instantaneous `loss_band` and sustained `confirmed_level`. ET probe windows may overlap. Measure continuous elapsed time with parallel thresholds. Missing data or gaps over 15 seconds stop timers. Preserve the incident while a lower threshold still holds.
 
-| 瞬时等级 | 进入条件 | 退出条件 |
-|---|---|---|
-| `mild` | > 2% 持续 120 秒 | ≤ 1% 持续 120 秒 |
-| `high` | > 5% 持续 60 秒 | ≤ 2% 持续 120 秒 |
-| `severe` | > 10% 持续 30 秒 | ≤ 5% 持续 60 秒 |
-| `extreme` | > 20% 持续 15 秒 | ≤ 10% 持续 60 秒 |
+| Band | Enter | Exit |
+| --- | --- | --- |
+| `mild` | > 2% for 120 s | ≤ 1% for 120 s |
+| `high` | > 5% for 60 s | ≤ 2% for 120 s |
+| `severe` | > 10% for 30 s | ≤ 5% for 60 s |
+| `extreme` | > 20% for 15 s | ≤ 10% for 60 s |
 
-- `channel` 是来源端的本地观测编号。`observed_seconds` 从首次连续观测起算。`jitter_ms` 是最近一分钟相邻有效 RTT 读数差的绝对值均值。缺少有效对时为 `null`。
-- `is_default` 来自客户端的默认连接标识，无法匹配时为 `null`。告警判定最多沿用 15 秒前的默认标识。已告警通道失去主用角色后，如仍在持续丢包，观察至最后一次主用后 60 秒，避免瞬时切换造成告警反复。
-- `active` 是流量估计，至少需要两个有效速率样本。最近 60 秒内有两个区间出现 FEC 原始包且最近 15 秒内仍有，或最近 15 秒平均收发速率至少 256 B/s，同时占该方向至少 25% 或近一分钟平均达到 1 KiB/s。未满足为低流量，证据不足为 `null`。收发量包含协议流量。
-- `fec.active` 取 UDP 实际状态，`supported` 取已激活或对端声明支持。保留原始包、纠错包、发送字节、恢复包、重复包和无效包计数。`delta` 仅在相邻采样均激活且各计数未回退时返回。原始发送为零时，冗余开销未知。
-- `worst_loss` 是全部有效通道的最高探测丢包。`alert_loss` 和 `peak_loss` 仅取涉及告警的通道。`detected_at` 和 `since` 分别为首次连续超限与确认告警的 Unix 秒。每次故障只写一条 `loss`，严重程度和峰值在原记录上更新。持续恢复后改为 `recovered`，断连、换实例、配置变化、遥测中断或不再主用时改为 `link_ended` 并保留原因。
+- `channel` is source-local. `observed_seconds` measures continuous observation. `jitter_ms` averages absolute differences between adjacent valid RTT readings over one minute, null without valid pairs.
+- `is_default` derives from the client's default connection ID, null if unmatched. Alert evaluation may reuse the marker for 15 seconds. Observe a still-lossy alerted channel for 60 seconds from its last primary role to avoid flapping.
+- `active` estimates traffic from at least two valid rates. Require original FEC packets in two intervals in 60 seconds with activity in the latest 15 seconds, or a 15-second mean of at least 256 B/s and either 25% directional share or a one-minute mean of 1 KiB/s. Otherwise classify as low traffic, or null for insufficient evidence. Counts include protocol traffic.
+- `fec.active` reflects actual UDP state. `supported` indicates activation or peer support. Retain original, repair, sent byte, recovery, duplicate and invalid counters. Return `delta` only across adjacent active samples without decreases. Overhead is unknown with zero original transmissions.
+- `worst_loss` covers all valid channels. `alert_loss` and `peak_loss` cover affected channels only. `detected_at` and `since` are Unix seconds of first continuous exceedance and confirmation. Update severity and peak in one `loss` record per incident. Sustained recovery changes it to `recovered`. Disconnection, instance replacement, configuration changes, telemetry interruption or loss of primary role yield `link_ended` with a reason.
 
-`GET N/link-history?source={id}&target={id}&range={range}` 仅允许同网络的两个不同节点。时段为 `15m`、`1h`、`24h` 或 `7d`。`span` 依次为 5、60、60、300 秒。最短时段按实际采样时间返回，其余按区间起始时间返回，包含正在汇总的区间。
+`GET N/link-history?source={id}&target={id}&range={range}` requires distinct nodes in one network. Ranges `15m`, `1h`, `24h` and `7d` use `span` values 5, 60, 60 and 300 seconds. The shortest returns actual observation times. Others return bucket starts, including open buckets.
 
-`points[].protocols` 按协议分别给出探测丢包、RTT、RTT 波动的最高值，收发速率为每次采样同协议通道速率之和的峰值。FEC 使用区间增量之和。通道关闭后再次观测到同协议新连接计一次重连，整个方向消失后重建直连按一次计。`changes` 记录建连、关闭、默认切换和活跃集合变化，每个区间最多 12 项，其余计入 `omitted`。`gap` 表示与前一读数间不应连线。时段和容量限制见[存储说明](storage.md#链路历史)。
+`points[].protocols` reports per-protocol maxima for probe loss, RTT and jitter. Rates peak over per-sample sums across same-protocol channels. FEC sums interval deltas. A new connection after a same-protocol closure counts as a reconnect. Restoration of a completely lost direction counts once. `changes` records opens, closures, default switches and active-set changes, up to 12 per bucket with excess counted in `omitted`. Break the chart at `gap`. See [storage limits](storage.md#link-history).
 
-## NAT 与直连通道
+## NAT and direct channels
 
-配置事务提交后，控制面通知受影响的在线连接重新鉴权并获取最新目标。心跳继续处理离线重连和漏掉的通知。使用 TUN 时，修改静态 IPv4 或前缀会重建对应 ET 网络实例，避免官方 2.7.2 仅修改内部地址却未更新 TUN。回读使用客户端上报的配置与运行状态，不能单独证明操作系统路由和业务已恢复。修改打洞开关同样需要重建实例，业务可能短暂中断。
+After commit, notify affected online connections to reauthenticate and fetch new targets. Heartbeats cover reconnections and missed notifications. With TUN, static IPv4 or prefix changes rebuild the ET instance because ET 2.7.2 may otherwise update only its internal address. Configuration and runtime readback alone cannot prove OS routing or service recovery. Punching changes also rebuild and may interrupt traffic.
 
-`GET N/telemetry` 中每个节点的 stats.udp_nat_type、stats.tcp_nat_type 是该节点上报的 NAT 类型，未探明时为 null。peers 数组按通道列出，两个节点间可能同时有 UDP 和 TCP 多条连接。每条通道的 hole_punched 仅表示建连方式，不能代表此时业务实际走哪条通道。
+`GET N/telemetry` reports `stats.udp_nat_type` and `stats.tcp_nat_type`, null until known. `peers` lists each channel, including concurrent TCP and UDP links between a pair. `hole_punched` describes establishment only.
 
-对官方 ET 2.7.2 实例，控制面核对节点 ID 和连接 ID 后，使用 ET 返回的普通直连 ID 集合区分打洞和普通直连。无法确认归属、缺少有效标识或版本不符时不推断。true 表示打洞直连，false 表示普通直连，null 表示未知。判断当前是否经过中继应结合来源节点上报的 routes.next_hop 和目标 peer_id。排查连接切换时，两端上报的时间可能不同，请检查 updated_at 与后续采样。
+For official ET 2.7.2 verify node and connection IDs against ordinary direct connection IDs. True means punched, false ordinary direct, null unknown when ownership, IDs or version cannot be verified. Compare source `routes.next_hop` with destination `peer_id` for actual relaying. Check `updated_at` and subsequent samples because reports on the two ends may differ in time.

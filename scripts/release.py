@@ -21,9 +21,10 @@ ROOT = Path(__file__).resolve().parents[1]
 def version():
     cargo = tomllib.loads((ROOT / "Cargo.toml").read_text())["workspace"]["package"]["version"]
     web = json.loads((ROOT / "web/package.json").read_text())["version"]
-    api = json.loads((ROOT / "docs/openapi.json").read_text())["info"]["version"]
-    if not (cargo == web == api and TAG.fullmatch("v" + cargo)):
-        raise ValueError("请统一 Cargo.toml、web/package.json 和 docs/openapi.json 的版本")
+    versions = [json.loads((ROOT / "docs" / name).read_text())["info"]["version"]
+                for name in ("openapi.json", "openapi.zh-CN.json")]
+    if not (cargo == web and all(v == cargo for v in versions) and TAG.fullmatch("v" + cargo)):
+        raise ValueError("请统一 Cargo.toml、web/package.json 和中英文 OpenAPI 的版本")
     return "v" + cargo
 
 
@@ -85,18 +86,35 @@ def package():
     smoke(binary, tag)
     folder = f"layernet-{tag}-linux-{arch}"
     source = os.getenv("RELEASE_SOURCE", "")
-    files = ["LICENSE", "THIRD_PARTY_NOTICES.md", "licenses/GPL-3.0.txt",
+    files = ["LICENSE", "THIRD_PARTY_NOTICES.md", "THIRD_PARTY_NOTICES.zh-CN.md", "licenses/GPL-3.0.txt",
              "licenses/LGPL-3.0.txt", "web/public/assets/third-party.html",
              "deploy/layernet.service"]
-    readme = f"""# LayerNet {tag} · Linux {arch}
+    english = f"""# LayerNet {tag} · Linux {arch}
 
-解压后设置管理员凭据环境变量即可启动（32 至 256 个可见 ASCII 字符，可用 openssl rand -hex 16 生成并妥善保存）：
+**English** · [简体中文](README.zh-CN.md)
 
-    export LAYERNET_ADMIN_TOKEN='<填入生成的凭据>'
+Extract the archive. Generate an admin token with `openssl rand -hex 16`,
+store it securely and replace `<admin-token>` below. Use 32–256 visible ASCII characters.
+
+    export LAYERNET_ADMIN_TOKEN='<admin-token>'
     ./layernet-server
 
-打开 http://127.0.0.1:18080/ 登录。
-systemd 部署示例见 deploy/layernet.service。许可和重新构建说明见 LICENSE 与 THIRD_PARTY_NOTICES.md。
+Sign in at [the local console](http://127.0.0.1:18080/).
+See the [systemd example](deploy/layernet.service), [license](LICENSE)
+and [third-party notices and rebuild instructions](THIRD_PARTY_NOTICES.md).
+
+Source code is available at {source or 'the LayerNet source directory used to build this archive'}.
+"""
+    chinese = f"""# LayerNet {tag} · Linux {arch}
+
+[English](README.md) · **简体中文**
+
+解压后用 `openssl rand -hex 16` 生成管理员凭据，妥善保存并替换下方的 `<admin-token>`。凭据长度为 32 至 256 个可见 ASCII 字符。
+
+    export LAYERNET_ADMIN_TOKEN='<admin-token>'
+    ./layernet-server
+
+登录[本机控制台](http://127.0.0.1:18080/)。另见 [systemd 示例](deploy/layernet.service)、[许可证](LICENSE)和[第三方声明与重新构建说明](THIRD_PARTY_NOTICES.zh-CN.md)。
 
 对应源码见 {source or '构建本包的 LayerNet 源码目录'}。
 """
@@ -104,10 +122,11 @@ systemd 部署示例见 deploy/layernet.service。许可和重新构建说明见
         archive.add(binary, arcname=f"{folder}/layernet-server")
         for name in files:
             archive.add(ROOT / name, arcname=f"{folder}/{name}")
-        data = readme.encode()
-        info = tarfile.TarInfo(f"{folder}/README.md")
-        info.size = len(data)
-        archive.addfile(info, io.BytesIO(data))
+        for name, readme in (("README.md", english), ("README.zh-CN.md", chinese)):
+            data = readme.encode()
+            info = tarfile.TarInfo(f"{folder}/{name}")
+            info.size = len(data)
+            archive.addfile(info, io.BytesIO(data))
 
 
 if __name__ == "__main__":

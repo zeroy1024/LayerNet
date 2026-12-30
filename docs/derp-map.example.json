@@ -2,32 +2,32 @@
   "Regions": {
     "1": {
       "RegionID": 1,
-      "RegionCode": "hkg",
-      "RegionName": "香港 · 演示",
+      "RegionCode": "north",
+      "RegionName": "North Hall · Demo / 北展厅 · 演示",
       "Nodes": [
         {
           "RegionID": 1,
           "Name": "1a",
-          "HostName": "hk1.example.invalid",
+          "HostName": "north-a.example.invalid",
           "DERPPort": 443
         },
         {
           "RegionID": 1,
           "Name": "1b",
-          "HostName": "hk2.example.invalid",
+          "HostName": "north-b.example.invalid",
           "DERPPort": 8443
         }
       ]
     },
     "2": {
       "RegionID": 2,
-      "RegionCode": "sin",
-      "RegionName": "新加坡 · 演示",
+      "RegionCode": "south",
+      "RegionName": "South Hall · Demo / 南展厅 · 演示",
       "Nodes": [
         {
           "RegionID": 2,
           "Name": "2a",
-          "HostName": "sg.example.invalid"
+          "HostName": "south.example.invalid"
         },
         {
           "RegionID": 2,

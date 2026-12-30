@@ -1,58 +1,60 @@
-# CI 与版本发布
+# CI and releases
 
-[CI](../.github/workflows/ci.yml) 使用只读仓库权限。[Release](../.github/workflows/release.yml) 只处理新创建的 `v*` 标签。普通分支推送、PR 和本地打包均不会发布镜像。
+**English** · [简体中文](release.zh-CN.md)
 
-## 本地检查
+[CI](../.github/workflows/ci.yml) uses read-only permissions. [Release](../.github/workflows/release.yml) processes newly created `v*` tags. Branch pushes, PRs and local packages do not publish images.
 
-在仓库根目录运行，环境要求见[容器开发](../deploy/dev/README.md)。这些目标复用隔离测试卷，不读取开发库。
+## Local checks
 
-| 命令 | 用途 |
-|---|---|
-| `make ci` | 格式、Clippy、前端单测与组件规范、类型检查与构建、Rust 单测、API、备份和迁移、发布策略测试 |
-| `make test-release-tools` | 单独检查项目版本、版本标签与发布渠道规则 |
-| `make test-upgrade` | 在本地用上一正式镜像和当前工作区镜像进行[双后端升级演练](../deploy/dev/README.md#跨版本升级)，已包含在标签推送前的 `make test-all` 中 |
-| `make package` | 生成本机 Linux 架构的压缩包，检查版本、启动临时库登录并核对内嵌首页 |
-| `make build` | 从源码构建本机 Docker 镜像，供部署和调试使用 |
+Run at the repository root using the [development prerequisites](../deploy/dev/README.md). Targets use isolated test volumes.
 
-发布目录为仓库内的 `release/`，Git 会忽略它。验证本机包对应的镜像时，指定实际版本和架构，例如 `make verify-package RELEASE_TAG=v0.1.0 RELEASE_ARCH=arm64`。该命令检查版本，对比镜像与压缩包中程序的 SHA-256，并在隔离容器中用临时数据库和自定义 HTTP 端口确认 Docker 健康状态变为 `healthy`。
+| Command | Checks |
+| --- | --- |
+| `make ci` | Formatting, Clippy, frontend tests, components, types, build, Rust tests, APIs, backup, migration and release rules |
+| `make test-release-tools` | Project version, tags and channels |
+| `make test-upgrade` | [Upgrade both databases](../deploy/dev/README.md#cross-version-upgrades) from the previous stable image. Included in pre-release `make test-all`. |
+| `make package` | Native Linux archive, version, temporary login and embedded homepage |
+| `make build` | Local source image for deployment or debugging |
 
-## 首次配置 GitHub
+Git ignores `release/`. To check an archive against its image, supply the actual version and architecture, e.g. `make verify-package RELEASE_TAG=v0.1.0 RELEASE_ARCH=arm64`. This checks the version, compares binary SHA-256 hashes and waits for `healthy` in an isolated container with a temporary database and custom HTTP port.
 
-1. 使用无旧历史的源码目录初始化独立仓库，默认分支设为 `main`，保留 `.github/` 和 `.githooks/`。本地钩子需要[单独启用](../deploy/dev/README.md#推送前验收)。
-2. 允许 GitHub Actions 使用工作流中固定到提交的 GitHub、Docker Actions，以及 `ubuntu-24.04` 和 `ubuntu-24.04-arm` 托管运行器。首轮成功后，建议在 `main` 的规则集中将 `LayerNet CI` 设为必需检查。
-3. **限制 `v*` 标签的创建、更新和删除权限**，仅允许维护者发布。标签指向的提交必须属于 `main` 的历史。只有发布任务申请 `contents: write` 和 `packages: write`。使用 GitHub 自动提供的 `GITHUB_TOKEN`，无需保存个人令牌。
-4. 确认组织允许创建 GHCR 包。同名包已存在时，检查该仓库的 Actions 写权限。首次发布后在包设置中核对可见性，计划公开拉取时需允许匿名读取。
+## First GitHub setup
 
-## CI 触发规则
+1. Initialize a fresh repository without prior history. Use `main`, keep `.github/` and `.githooks/`, and [enable local hooks](../deploy/dev/README.md#pre-push-checks).
+2. Allow the commit-pinned GitHub and Docker actions and hosted `ubuntu-24.04` and `ubuntu-24.04-arm` runners. After the first success consider requiring `LayerNet CI` on main.
+3. Restrict creation, updates and deletion of `v*` tags to maintainers. Tags must reference main history. Only publication requests `contents: write` and `packages: write`. Use the supplied `GITHUB_TOKEN`.
+4. Allow GHCR package creation and repository Actions write access to existing packages. Check visibility and anonymous read access for public images after publishing.
 
-向 `main` 推送、向 `main` 发起或更新 PR 时运行。新提交会取消同一 PR 的过期任务。已知基线且仅变更工作流列出的说明文档、截图或原型时，检查仍会返回结果并跳过编译。首次推送、无法确定基线、修改 OpenAPI 或发布标签时完整执行基础检查。
+## CI triggers
 
-云端使用一个 CI 任务，复用同一份 Rust 编译输出和前端依赖。按架构缓存工具镜像层、Cargo 与 pnpm 下载，凭据、数据库和编译产物不进入依赖缓存。浏览器、官方 ET 客户端、TUN、WireGuard 和 NAT 专项保留在本地 `make test-all`。Dependabot 每周检查 Actions、Cargo 和前端依赖，EasyTier 两个库保持同一固定提交，升级时单独验证。
+Pushes and PRs to main run checks. Later PR commits cancel obsolete runs. With a known base, documentation and asset paths listed in the workflow still produce a check result but skip compilation. First pushes, unknown bases, OpenAPI changes and releases run the full baseline.
 
-## 发布一个版本
+One cloud CI job reuses Rust outputs and frontend dependencies. Architecture-specific caches hold image layers and Cargo and pnpm downloads, excluding credentials, databases and build outputs. Browser, ET client, TUN, WireGuard, NAT and upgrade tests run locally in `make test-all`. Dependabot checks Actions, Cargo and frontend dependencies weekly. Keep both EasyTier libraries pinned together and verify upgrades separately.
 
-1. 同步修改 `Cargo.toml` 的工作区版本、`web/package.json` 和 `docs/openapi.json`。版本字段不含前缀 `v`。同步更新 `Cargo.lock` 中的工作区包版本，提交到 `main`。预发布版本也必须完全一致。
-2. 单独推送 `main`，等目标提交的 GitHub CI 通过后，在该提交上创建版本标签。按[推送前验收](../deploy/dev/README.md#推送前验收)执行检查。已启用项目钩子时，普通推送只做轻量检查，推送 `v*` 标签时钩子会额外运行一次 `make test-all`，无需提前重复运行。未启用时手动完成相同检查。下面第二条命令会触发真实发布，仅在确认目标仓库与版本无误时执行。
+## Publish a version
+
+1. Update the workspace version in `Cargo.toml`, `web/package.json`, `docs/openapi.json` and `docs/openapi.zh-CN.json` without the `v` prefix. Update workspace entries in `Cargo.lock` and commit to main. Prereleases must match exactly too.
+2. Push main separately and wait for CI on that commit. Create the tag there. Follow [pre-push checks](../deploy/dev/README.md#pre-push-checks). The hook runs lightweight checks and adds one `make test-all` for version tags. Run equivalent checks manually only if hooks are disabled. **The second command below publishes a real release.** Verify the repository and version first.
 
 ```sh
 git tag -a v0.1.0 -m "LayerNet v0.1.0"
 git push origin refs/tags/v0.1.0
 ```
 
-3. 工作流检查标签、提交归属和项目版本，再对标签提交调用同一份 CI。两个原生架构并行下载 CI 生成的同一份前端资源，各编译一次 Release 程序。每个架构先验证临时实例和单架构镜像。两个任务都通过后，发布任务从压缩包提取程序、生成校验文件并发布多架构镜像，检查镜像索引后创建 GitHub Release，最后更新浮动标签。
+3. The workflow checks the tag, main ancestry and versions, then runs CI on that commit. Both native architectures download identical CI web assets and build one Release binary each. Each verifies a temporary instance and image. After both pass, the publishing job extracts binaries, generates checksums, publishes the multi-architecture image, verifies its index, creates the GitHub Release and finally updates floating tags.
 
-| Git 标签 | GitHub Release | GHCR 标签 |
-|---|---|---|
-| `v0.1.0-alpha.1`、`v0.1.0-beta.1`、`v0.1.0-rc.1` | 预发布 | 仅精确版本，如 `0.1.0-rc.1` |
-| `v0.1.0` | 正式版 | `0.1.0`，若为首个稳定版再更新 `0.1` 和 `latest` |
-| 已发布 `v0.2.0` 后补发 `v0.1.2` | 历史分支补丁 | `0.1.2`，若为该系列最新则更新 `0.1`，保留 `latest` |
+| Git tag | GitHub Release | GHCR tags |
+| --- | --- | --- |
+| `v0.1.0-alpha.1`, `v0.1.0-beta.1`, `v0.1.0-rc.1` | Prerelease | Exact only, e.g. `0.1.0-rc.1` |
+| `v0.1.0` | Stable | `0.1.0` plus `0.1` and `latest` for the first stable release |
+| `v0.1.2` after `v0.2.0` | Maintenance | `0.1.2` plus `0.1` if newest in series. Keep `latest`. |
 
-版本号只接受三段数字或带上述预发布后缀与数字序号的形式。一次推送一个版本，等当前发布结束再推送下一版本。已发布版本拒绝覆盖。镜像和 GitHub Release 分步写入，发生中断时检查精确版本镜像、Release 和浮动标签的实际状态。若 Release 已创建，仅按其记录的镜像摘要核对和修复缺失的别名，不要移动 Git 标签。
+Use three numeric components with an optional numbered prerelease suffix as above. Publish serially. Existing versions cannot be overwritten. After an interruption check the exact image, Release and aliases separately. Once a Release exists, use its recorded digest to repair missing aliases only. Never move the Git tag.
 
-## 下载与核对
+## Download and verify
 
-每个版本提供 `layernet-vX.Y.Z-linux-amd64.tar.gz`、`layernet-vX.Y.Z-linux-arm64.tar.gz` 和 `SHA256SUMS`。压缩包包含程序、启动说明、systemd 示例、许可证与第三方声明。下载匹配的压缩包及校验文件后，在 Linux 上执行 `sha256sum --ignore-missing --check SHA256SUMS`。
+Download `layernet-vX.Y.Z-linux-amd64.tar.gz` or `layernet-vX.Y.Z-linux-arm64.tar.gz` with `SHA256SUMS`. On Linux run `sha256sum --ignore-missing --check SHA256SUMS`. Archives include the binary, launch instructions, systemd sample, license and third-party notices.
 
-镜像地址为 `ghcr.io/<owner>/<repo>:<version>`，仓库名使用小写，版本去掉 `v`。正式部署建议固定精确版本或 Release 记录的摘要。使用 [deploy/compose.yaml](../deploy/compose.yaml) 直接替换 `image`（或设置 `LAYERNET_IMAGE`）并保留原有 `./data` 数据目录；从源码本地构建使用 [deploy/compose.build.yaml](../deploy/compose.build.yaml)。升级前先[备份](backup.md)。
+Use lowercase `ghcr.io/<owner>/<repo>:<version>` without the leading `v`. Pin an exact tag or the published digest. Replace `image` in [Compose](../deploy/compose.yaml) or set `LAYERNET_IMAGE`. Preserve `./data`. Use [the build template](../deploy/compose.build.yaml) for source builds. [Back up](backup.md) before upgrades.
 
-每次公开分发前还需核对[第三方声明](../THIRD_PARTY_NOTICES.md)，确保对应源码和构建材料可供下载。
+Review [third-party notices](../THIRD_PARTY_NOTICES.md) and provide corresponding source and build materials before public distribution.

@@ -79,7 +79,7 @@ test-upgrade: test-release image-browser
 	@set -eu; . ./deploy/dev/temporary.sh; temporary_image "$(PROJECT)-upgrade"; \
 	  arch=$$($(TOOLS) dpkg --print-architecture); \
 	  $(TOOLS) tar -cf - --transform="s|^target/release/|release/bin/$$arch/|" \
-	    deploy/Dockerfile LICENSE THIRD_PARTY_NOTICES.md \
+	    deploy/Dockerfile LICENSE THIRD_PARTY_NOTICES.md THIRD_PARTY_NOTICES.zh-CN.md \
 	    licenses/GPL-3.0.txt licenses/LGPL-3.0.txt web/public/assets/third-party.html \
 	    target/release/layernet-server | \
 	    $(BUILD) $(TEMP_LABELS) --target packaged -t "$$resource" -f deploy/Dockerfile -; \

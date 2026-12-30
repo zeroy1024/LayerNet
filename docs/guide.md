@@ -1,83 +1,83 @@
-# 管理第一个网络
+# Manage your first network
 
-本指南以正式托管节点为例，适用于官方 EasyTier 2.7.2 客户端。先[启动控制面](../deploy/README.md)，用管理员凭据登录。已有 ET Web 网络且希望保留原身份时，请先读[迁移指南](migration.md)，避免两套控制面同时管理同一实例。
+**English** · [简体中文](guide.zh-CN.md)
 
-## 接入两个节点
+[Start the control plane](../deploy/README.md) and sign in as administrator. This walkthrough uses full members running official EasyTier 2.7.2 clients. To retain existing ET Web identities, [plan the migration](migration.md) before connecting clients. Only one controller should manage an instance.
 
-1. **创建网络。** 在顶部网络选择器中新建网络，从私有 IPv4 地址段或共享地址段 `100.64.0.0/10` 中选择一个子网，例如 `100.100.0.0/24`。避开宿主机、运营商和其他 VPN 已用的网段。
-2. **配置入口。** 跨主机时，先按[部署说明](../deploy/README.md#et-管理直连)配置监听与放行范围。在「系统 → Gateway」设置两台客户端组网前就能访问的地址。希望由 Gateway 帮助节点发现彼此时，开启 Gateway 并保存。业务中继可以保持关闭。
-3. **分别签发。** 在「节点」中添加第一台设备，复制它的启动命令到目标主机运行，或在官方客户端填写配置服务器地址并开启安全模式。第二台设备单独添加、单独签发。命令内含长期凭据，请妥善保管。
-4. **验证连通性。** 在「节点」确认两台设备均在线且已同步，在「连接 → 网络拓扑」查看链路。最后从一台设备通过对方的虚拟 IP 访问一个已知开放的服务，确认实际业务可达。
+## Connect two nodes
 
-| 看到的现象 | 优先检查 |
-|---|---|
-| 节点始终离线 | 客户端能否在组网前访问控制面的 TCP 入口，配置服务器地址是否属于该节点 |
-| 两端都在线，拓扑没有链路 | 是否启用了 Gateway，或配置了可达的手动对端 |
-| 已发现对端，仍无法传输 | 先看链路和路径分析。若直连失败且没有备用路径，再决定是否启用业务中继 |
-| 已同步，子网服务不可达 | 核对接收端实际路由、网关转发、防火墙和服务监听地址 |
+1. **Create a network.** Use the top network picker. Choose a private subnet or one in `100.64.0.0/10`, for example `100.100.0.0/24`. Avoid host, ISP and VPN ranges.
+2. **Set the endpoint.** For remote clients [configure the listener and firewall](../deploy/README.md#direct-et-management). Under System → Gateway set an address both clients can reach before joining. Enable Gateway for discovery and save. Traffic relay can stay off.
+3. **Enroll each device.** In Nodes, add the first device. Run its command on that host or set the configuration server URL in the official client and enable secure mode. Issue a separate credential for the second device. Keep each command private.
+4. **Verify connectivity.** Check that both nodes are online and synced. Inspect Connections → Topology, then reach a known service at the other node's virtual IP.
 
-## 组网与中继
+| Symptom | Check first |
+| --- | --- |
+| Always offline | Pre-join access to the TCP endpoint and the device's own configuration URL |
+| Both online, no link | Gateway or a reachable manual peer |
+| Peers visible, no traffic | Link and path analysis. Consider traffic relay if direct connections fail and there is no fallback. |
+| Synced, subnet service unreachable | Receiver OS routes, gateway forwarding, firewall and service listener |
 
-新建网络默认开启 TCP 和 UDP 打洞，关闭节点中继。已有网络和导入配置保持原有设置。节点管理和业务组网分别建立连接，以下两种组网入口可以同时使用。
+## Mesh and relays
 
-- **Gateway**　进入「系统 → Gateway」[设置接入地址并启用 Gateway](../deploy/README.md#gateway)。正式节点通过 Gateway 交换信令，由 EasyTier 发现对端并尝试直连。可在「设置 → 组网与中继」调整打洞协议。业务中继默认关闭。
-- **手动对端（Peers）**　在「设置 → 组网与中继 → 组网入口」指定可达的 ET 节点。适合固定公网地址、端口映射或独立的组网入口。临时凭证节点不能接入 Gateway，可为它配置可达的正式节点。
+New networks enable TCP and UDP hole punching and disable node relay. Imports and existing networks keep their settings. Management and peer connections are separate. Both discovery methods can coexist.
 
-正式部署默认关闭 Gateway。两种入口都没有时，管理连接仍可在线，但新节点可能找不到其他成员。详见[客户端连接器同步](contract.md#组网入口与手动对端)。
+- **Gateway.** [Set and enable the endpoint](../deploy/README.md#gateway) in System → Gateway. Full members exchange signaling through it and ET tries direct connections. Adjust punching in Settings → Mesh and relays (组网与中继). Traffic relay defaults off.
+- **Manual peers.** Under Settings → Mesh and relays → Mesh entry points (组网入口), specify reachable ET nodes. Useful for fixed public addresses, port mappings and independent entry points. Credential nodes cannot use Gateway. Give them a reachable full member.
 
-### DERP 中继
+Gateway defaults off in production. Without either method, a new node may be online but unable to discover peers. See [connector synchronization](contract.md#mesh-entry-points-and-manual-peers).
 
-在托管网络的「设置 → 组网与中继 → DERP 中继」添加已有的 `derp://relay.example.com:443`，或导入 DERP Map。支持粘贴 JSON、选择本地文件和一次性读取公网 HTTPS 地址。可先用[离线示例地图](derp-map.example.json)体验筛选与预览，示例域名不可连接。生产使用时，先筛选所需地区，再预览并发布。客户端会分别尝试连接每个启用的地址，建议只使用受信任且获准接入的中继。
+### DERP relays
 
-DERP 默认关闭。托管网络始终启用安全模式。正式节点收到地址，凭证节点跳过。调整生效地址会重建受影响的 ET 网络实例，可能短暂断网。关闭中继保留地址和安全模式。控制面不代建 DERP 服务器。详细行为见[接口与配置语义](contract.md#derp-中继)。
+Under Settings → Mesh and relays → DERP, add a trusted address such as `derp://relay.example.com:443` or import a map by pasting JSON, choosing a file or fetching a public HTTPS URL once. Try filtering and previewing the [offline sample](derp-map.example.json). Its hosts are placeholders. Select only authorized regions and servers before previewing and publishing. Clients try every enabled address.
 
-## 发布与回退
+DERP defaults off. Managed networks always use secure mode. Only full members receive endpoints. Changes to effective endpoints rebuild affected ET instances and can interrupt traffic. Disabling DERP keeps the addresses and secure mode. Provide your own relays. See [DERP behavior](contract.md#derp-relays).
 
-在「设置 → 常规与地址」调整网络和地址分配策略。点击节点名查看详情，点击配置来源或「配置」单独编辑。基础与高级配置共用一次变更预览和版本校验。发布前按每台节点的有效配置估算热更新或重建，最终以客户端实际状态为准。
+## Publish and roll back
 
-配置在数据库中原子保存，客户端逐台收敛。写入成功后还要核对实例归属、客户端实际配置与运行状态。主机名等支持增量更新，MTU 等变化会重建实例，可能短暂断网。客户端离线时保留最近的回读。若启动失败，排除原因后可在节点详情手动重试，控制面会重新启动已确认停止的实例。客户端回读只能证明配置和运行状态，不能代替跨主机可达性测试。
+Set network and allocation defaults in Settings → General and addresses. Select a node name for details or its configuration source or Configure action to edit. Basic and advanced settings share a preview and revision check. The preview estimates which effective configurations need a patch or rebuild.
 
-发布前先在「活动 → 配置版本」确认当前配置版本，保留独立的管理通道。需要回退时预览目标版本的影响范围，确认后生成新版本。成员发生变化时可能无法直接恢复。配置历史与[整库恢复](backup.md)的作用范围不同。
+The database commits atomically. Clients converge individually. Check instance ownership, applied settings and running state. Hostname changes can apply live. MTU changes rebuild the instance and can interrupt traffic. Offline nodes keep their last report. After correcting a startup failure, retry from node details to restart a confirmed stopped instance. Test actual reachability separately.
 
-Gateway 仅接受完成管理认证、拥有本网络有效节点公钥的正式托管节点。可以在节点详情在线撤销授权，立即终止管理和 Gateway 连接。重新授权会重发接入地址并更新节点身份。此操作不切断已有 P2P、独立 DERP 路径，也不轮换共享网络密钥。详情见[节点授权与撤销](contract.md#节点授权与撤销)。
+Check Activity → Configuration history before publishing and keep independent management access. Preview a prior revision's impact and confirm to create a new revision. Membership changes can block rollback. [Database recovery](backup.md) covers the entire instance.
 
-## 功能与限制
+Gateway requires an authenticated full member with a valid public key in this network. Revoking a node closes management and Gateway connections immediately. Reauthorization issues a new URL and identity. Existing P2P and independent DERP paths can survive. The shared network key stays unchanged. See [Authorization and revocation](contract.md#node-authorization-and-revocation).
 
-| 范围 | 当前行为 |
-|---|---|
-| 网络和节点 | 主网支持私有和共享 IPv4 地址，前缀 /16 至 /30。控制面默认从地址池自动分配固定地址，也可在接入节点时手动指定网段内的空闲地址。在「设置 → 常规与地址 → 编辑地址池」可调整范围或关闭自动分配，已有地址保持不变。 |
-| 配置继承 | 除 MTU 和五个基础开关外，可在网络与节点配置页编辑 36 个高级字段，路由接收、出口和 SOCKS5 由各自的功能页管理。显式设置相同值也保留覆盖。批量恢复继承会清除所选节点的独立 MTU 和配置页覆盖，保留路由、出口和 SOCKS5 设置。详见[高级配置](contract.md#高级配置)。 |
-| 路由、服务 | 子网路由可按网段查看发布、映射与通告，按节点设置全部接收、指定接收或不接收。出口节点分为提供出口和使用出口，支持调整优先顺序。TCP/UDP [端口转发](contract.md#端口转发监听地址)默认仅本机，还支持本节点虚拟 IP、全部接口和指定 IPv4。SOCKS5 默认关闭，启用后监听所有 IPv4 接口。 |
-| DNS 与身份 | 托管网络强制开启 ET 安全模式。网络内集中管理 DNS 区域、记录、默认域名和限时节点凭证。Magic DNS 开关可单独覆盖。 |
-| [防火墙](contract.md#防火墙) | 按顺序首条匹配，支持默认策略、静态地址对象（IP、IP 范围、CIDR 及嵌套对象）、多选协议（TCP/UDP/ICMP 或任意）、源端口和目标端口范围。规则可混用地址对象与手输地址，`*` 表示任意地址。规则与对象中的地址固定不变，不会随节点改址而改变。规则作用在 ET 入站和转发链。访问检查只推演新连接，不发起网络探测。 |
-| VPN | [独立 VPN 地址池](contract.md#vpn-网络和入口)可关联多个 WireGuard 入口，同一入口可服务多个地址池。切换入口保留设备 IP，需重新导入配置。设备地址只从所属 VPN 网络分配。 |
-| 观测与恢复 | 拓扑、链路矩阵、路径、24 小时流量、活动与版本差异、SSE 更新和 Prometheus 指标。保留七天分钟采样，[流量统计](contract.md#遥测与流量采样)跳过缺测和计数重置的间隔。恢复旧配置生成新版本，成员列表变化时阻止自动恢复。接入凭据与迁移观察锁不随历史配置恢复。 |
+## Features and limits
 
-## 使用独立 VPN 地址池
+| Area | Behavior |
+| --- | --- |
+| Addresses | Private or shared IPv4, /16 through /30. Automatic fixed addresses by default. Manually pick a free in-network IP at enrollment. Edit the pool or disable automatic assignment under General and addresses without moving existing nodes. |
+| Inheritance | MTU, five basic switches and 36 [advanced settings](contract.md#advanced-settings). Explicit equal values remain overrides. Batch reset clears selected MTU and form overrides, preserving route reception, exits and SOCKS5. |
+| Routes and services | Inspect publications, mappings and advertisements. Accept all, exclude some, select specific routes or accept none. Choose exit providers and ordered consumers. [TCP/UDP forwarding](contract.md#port-forward-bind-addresses) defaults to loopback and also supports the local virtual IP, all interfaces or a specific IPv4. SOCKS5 defaults off and binds all IPv4 interfaces when enabled. |
+| DNS and identity | Mandatory ET secure mode, centrally managed zones, records, default domain and expiring credentials. Override Magic DNS per node. |
+| [Firewall](contract.md#firewall) | First match, default action, static IPs, ranges, CIDRs, nested objects, TCP/UDP/ICMP or any protocol, source and destination port ranges. Mix objects and literal addresses. `*` matches any address. Rules stay at their original IPs after renumbering. ET checks inbound and forwarded traffic. Access checks simulate new flows without sending packets. |
+| VPN | [Dedicated pools](contract.md#vpn-networks-and-portals) can share WireGuard gateways. A device keeps its pool IP when switching gateways and needs an updated profile. |
+| Operations | Topology, matrix, paths, 24-hour traffic, activity, version diffs, SSE and Prometheus. Minute samples last seven days. [Traffic totals](contract.md#telemetry-and-traffic-sampling) skip gaps and counter resets. Revision restore requires unchanged membership and preserves enrollment credentials and observation locks. |
 
-1. 在「VPN → 接入网关」选择「新增接入网关」，选择正式节点，填写 UDP 监听端口和客户端可达的外部接入地址。已有网关可直接复用。
-2. 在「VPN → VPN 网络」新建网络，填写与 ET 主网及现有路由不重叠的私有或共享 IPv4 子网，例如 `10.203.32.0/24`。在「关联接入网关」中搜索并选择一个或多个已有网关。也可以先保存空网络，之后通过列表的编辑按钮关联网关。需要切换入口时，至少关联两个网关。
-3. 点击 VPN 网络名，在「接入设备」中添加设备，确认预分配的固定 IP 和当前入口。发布后等待网关同步，下载含私钥的 `.conf`，交给该设备导入。
-4. 在设备行切换接入网关并发布。等新旧网关都已同步后，停用终端旧隧道，下载并导入新入口配置。切换期间连接会中断。各地址池的访问权限由防火墙控制。
+## Dedicated VPN pools
 
-在 VPN 网络列表中切换启停状态，点击编辑按钮可修改名称、地址池、关联网关和默认设备路由。解除网关关联前，先转移或移除本网络中引用它的设备，包含停用的设备。然后在编辑窗口移除网关标签，或在下拉列表中取消选择，预览后保存。解除关联不会删除网关，也不影响其他网络。
+1. In VPN → Gateways, reuse an entry or select a full member, UDP port and externally reachable endpoint.
+2. Create a VPN network with a private or shared IPv4 pool such as `10.203.32.0/24`, disjoint from ET and existing routes. Search for gateways and associate one or more. You may save an empty network and edit it later. Switching requires at least two gateways.
+3. Open the network, add a device and confirm its reserved IP and gateway. Publish, wait for sync and securely transfer the downloaded `.conf` containing its private key to the device.
+4. To switch, change the device's gateway, publish and wait for both gateways to sync. Disable the old tunnel and import the new profile. Expect an interruption. Firewall rules control access across pools.
 
-网关用量汇总所有关联 VPN 网络中分配给该网关的启用设备，设备离线仍占名额。EasyTier 2.7.2 每个网关最多配置 64 台启用设备。要为 256 台设备分配入口，可使用一个与现有网段不重叠的 `/23` 地址池，关联四个各有 64 个空闲名额的网关，再为设备分别指定入口。关联多个网关不会自动分配负载。
+Use the list to toggle a VPN network or edit its name, pool, gateways and default routes. Before detaching a gateway, move or remove every referencing device in that network, including disabled ones. Remove the tag or deselect the gateway, preview and save. The gateway and other networks remain intact.
 
-共享的监听端口和外部地址统一在「VPN → 接入网关」修改。设备统一在所属 VPN 网络中管理。节点详情仅展示已配置网关的状态及关联资源。
+Each ET 2.7.2 gateway supports 64 enabled devices across all associated networks, including offline devices. For 256 devices, use a non-overlapping `/23` and four gateways with 64 free slots each. Assign devices explicitly. Multiple gateways do not imply load balancing.
 
-会为独立地址池下发回程路由。若有未纳管节点动态通告的代理网段，请在「路由 → 子网路由 → 按节点 → 指定接收 → 高级设置」中补充额外网段。
+Edit shared ports and endpoints under VPN → Gateways. Manage devices in their VPN network. Node details show gateway status and links only. LayerNet supplies return routes. Add any dynamic subnets advertised by unmanaged peers under Routes → Subnets → Policy settings → Select routes → Advanced.
 
-## 如何判断丢包是否需要处理
+## Interpret packet loss
 
-先看概览里的通信质量。比如同一对节点有两条直连，TCP 是默认且活跃的通道，探测丢包为 0%，另一条低流量 UDP 丢包为 16%。此时会显示「部分通道异常」。如果这条 UDP 成为默认或活跃通道且丢包持续，控制面才会提示通信风险。所有直连通道都持续严重丢包时会标为「严重异常」。
+Start with communication quality. If the default active TCP channel has 0% probe loss and a lightly used UDP channel has 16%, the overview flags partial degradation. Sustained loss on that UDP channel puts communication at risk if it becomes active or default. Sustained severe loss on every direct channel is critical.
 
-在链路矩阵切换「质量」「丢包」和「FEC」。丢包可分别查看最差、默认和活跃通道。进入路径分析后，先核对实际选路，再看去程和回程的通道明细。通道编号、时长和切换次数以本次连续观测为准。交换来源和目标可以查看另一端的历史。
+Switch among Quality, Loss and FEC in the matrix. Compare worst, default and active loss. Check the selected path, then the channels in both directions. Channel numbers, durations and switches cover the current continuous observation. Swap endpoints to inspect reverse history.
 
-UDP 显示「已激活」时，可查看原始包、纠错包、恢复包和冗余开销。ET 的探测丢包不会因为业务数据被 FEC 恢复而自动下降。恢复包为零也可能是这条连接没有承载可纠错的数据。实际业务是否受影响还需结合业务侧观测。
+Active UDP FEC exposes original, repair and recovered packets and overhead. FEC recovery does not reduce measured probe loss. Zero recoveries can mean no eligible traffic. Confirm impact with application metrics.
 
-## 如何读懂流量图
+## Read traffic charts
 
-网络概览和完整拓扑按每条直连的实际收发速率展示流向，聚焦时仅显示关联链路的流量。各方向独立发出光点，采样更新只调整发射频率和连线亮度。速率归零或采样过期时停止发射，已出发的光点自然抵达。光点反映相邻采样间的字节增量，包含 EasyTier 自身通信，不代表单个数据包的时间或数量。点击连线可看双向速率。可在画布上暂停，系统开启减少动态效果时保留数值。
+The overview and full topology animate each direction using measured rates. Focus limits animation to associated links. New rates change pulse frequency and brightness. Zero or expired samples stop new pulses while existing ones finish. Pulses reflect byte deltas including ET overhead, without representing individual packets or timing. Select a link for both rates. Pause animation on the canvas or use reduced motion to keep numeric readings.
 
-更多细节见[遥测与流量采样](contract.md#遥测与流量采样)和[控制面监控](../deploy/monitoring/README.md)。
+See [Telemetry](contract.md#telemetry-and-traffic-sampling) and [Monitoring](../deploy/monitoring/README.md).

@@ -25,7 +25,7 @@ done
 check_inputs() {
     changes=$(git status --porcelain --untracked-files=normal -- \
         Makefile Cargo.toml Cargo.lock crates migrations docs web scripts deploy .githooks \
-        .github .gitignore LICENSE licenses THIRD_PARTY_NOTICES.md README.md README.en.md)
+        .github .gitignore LICENSE licenses THIRD_PARTY_NOTICES.md THIRD_PARTY_NOTICES.zh-CN.md README.md README.zh-CN.md)
     if [ -n "$changes" ] || [ "$(git rev-parse --verify HEAD)" != "$head" ]; then
         echo "工作区与待推送的测试输入不一致，已停止推送。" >&2
         exit 1

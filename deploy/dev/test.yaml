@@ -11,6 +11,7 @@ x-runner: &runner
     - ../../Cargo.lock:/work/Cargo.lock:ro
     - ../../LICENSE:/work/LICENSE:ro
     - ../../THIRD_PARTY_NOTICES.md:/work/THIRD_PARTY_NOTICES.md:ro
+    - ../../THIRD_PARTY_NOTICES.zh-CN.md:/work/THIRD_PARTY_NOTICES.zh-CN.md:ro
     - ../../licenses:/work/licenses:ro
     - ../../deploy:/work/deploy:ro
     - ../../crates:/work/crates:ro

@@ -5,6 +5,7 @@ Run with python3 -B -m scripts.tests.test_contract. No server, client or databas
 Checks the Axum routing and DTO conventions in this repository, not every rule
 in the OpenAPI specification.
 """
+from copy import deepcopy
 import json
 import re
 import unittest
@@ -189,6 +190,29 @@ class ContractTest(unittest.TestCase):
         self.assertEqual(handler_arguments(sources, owner, "networks::save"), "b: Body<NetworkPatch>")
         with self.assertRaisesRegex(ValueError, "missing module"):
             handler_arguments(sources, owner, "missing::save")
+
+    def test_translations_share_one_contract(self):
+        localized = json.loads((ROOT / "docs/openapi.zh-CN.json").read_text(encoding="utf-8"),
+                               object_pairs_hook=unique)
+
+        def contract(doc):
+            # Tag labels are localized, but their assignment to operations must match.
+            labels = [tag["name"] for tag in doc["tags"]]
+            self.assertEqual(len(labels), len(set(labels)))
+            for index, tag in enumerate(doc["tags"]):
+                tag["name"] = index
+            for path in doc["paths"].values():
+                for method, operation in path.items():
+                    if method in METHODS and "tags" in operation:
+                        operation["tags"] = [labels.index(name) for name in operation["tags"]]
+            for item in walk(doc):
+                for key in ("title", "description", "summary"):
+                    if isinstance(item.get(key), str):
+                        self.assertTrue(item[key].strip())
+                        item[key] = ""
+            return doc
+
+        self.assertEqual(contract(deepcopy(self.doc)), contract(localized))
 
     def test_references_and_fields(self):
         self.assertTrue(self.doc["openapi"].startswith("3.1."))

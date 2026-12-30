@@ -21,7 +21,7 @@ COPY --from=web /build/web/dist ./web/dist
 RUN cargo build --release --locked -p layernet-server
 
 FROM scratch AS notices
-COPY LICENSE THIRD_PARTY_NOTICES.md /
+COPY LICENSE THIRD_PARTY_NOTICES.md THIRD_PARTY_NOTICES.zh-CN.md /
 COPY licenses/GPL-3.0.txt licenses/LGPL-3.0.txt /licenses/
 COPY web/public/assets/third-party.html /web/public/assets/
 
