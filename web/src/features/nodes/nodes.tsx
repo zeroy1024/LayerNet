@@ -1,4 +1,4 @@
-import {TableAction} from '@/components/table-action'
+import {TableAction,revealTableControl} from '@/components/table-action'
 import {useCallback, useMemo, useState} from 'react'
 import {useQuery} from '@tanstack/react-query'
 import {Check, Circle, CircleAlert, Hexagon, KeyRound, Plus, Search, Settings2, X} from 'lucide-react'
@@ -15,6 +15,7 @@ import {
   HintTrigger, Tooltip, TooltipContent,
 } from '@/components/ui'
 import {NodeDetail} from './node-detail'
+import {SelectedNodes} from './selected-nodes'
 import {BatchConfig} from './batch-config'
 import type {NodesProps} from './node-types'
 import {MemberMenu, MemberRow} from './member-row'
@@ -25,10 +26,11 @@ export function Nodes({gateway, network, initialStatus, open, create, allNetwork
   const [search, setSearch] = useState('')
   const filter = initialStatus ?? (focus==='issues' ? 'attention' : focus==='applied' || focus==='online' ? focus : undefined)
   const [status, setStatus] = useState<Status>(filter??'all')
+  const [reviewSelection,setReviewSelection]=useState(false)
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   // Keep the original selection and policy for the life of the editor. New
   // revisions and query errors block Publish without unmounting the draft.
-  const [batch, setBatch] = useState<{nodes:NetworkNode[];policy:Policy}>()
+  const [batch, setBatch] = useState<{nodes:NetworkNode[];policy:Policy;hiddenCount:number}>()
   const members = network.nodes
   const selected = members.find(n=>n.id===detail)
   const online = members.filter(n=>n.online).length
@@ -64,7 +66,7 @@ export function Nodes({gateway, network, initialStatus, open, create, allNetwork
     retryPolicy:overviewError ? retryOverview : policy.isError && !policy.isFetching ? ()=>void policy.refetch() : undefined,
   }
   const {prevNode,nextNode}=neighbors(members,nodes,detail)
-  const {pickedSet,pickedNodes,allVisibleSelected,someVisibleSelected}=nodeSelection(members,nodes,selectedIds)
+  const {pickedSet,pickedNodes,allVisibleSelected,someVisibleSelected,visibleSelectedCount,hiddenCount}=nodeSelection(members,nodes,selectedIds)
   const toggleAllVisible=(checked:boolean)=>setSelectedIds(prev=>changeSelection(members,prev,nodes.map(n=>n.id),checked))
   const toggleNode=useCallback((id:string,checked:boolean)=>{
     setSelectedIds(prev=>changeSelection(members,prev,[id],checked))
@@ -132,7 +134,7 @@ export function Nodes({gateway, network, initialStatus, open, create, allNetwork
         在 EasyTier 客户端填入已保存的管理地址。地址遗失时可轮换凭据，旧地址将失效。
       </p>}
       {feedback}
-      <div className="table-wrap">
+      <div className="table-wrap" onClickCapture={revealTableControl} onFocusCapture={revealTableControl}>
         <Table className="node-list" aria-label="网络内节点">
           <TableHeader><TableRow>
             <TableHead>
@@ -177,16 +179,21 @@ export function Nodes({gateway, network, initialStatus, open, create, allNetwork
         {!!nodes.length && (!!query || status!=='all') && <Button variant="link" onClick={()=>{setSearch('');setStatus('all')}}>清除筛选</Button>}
       </div>}
       {pickedNodes.length > 0 && <div className="batch-bar floating-bar" role="status">
-        <span className="floating-bar-status"><Circle aria-hidden className="dot blue"/>已选 <strong>{pickedNodes.length}</strong> 台节点</span>
+        <span className="floating-bar-status"><Circle aria-hidden className="dot blue"/>已选 <strong>{pickedNodes.length}</strong> 台节点{hiddenCount>0 && <>
+          <span>· 可见 {visibleSelectedCount} 台 · 隐藏 {hiddenCount} 台</span>
+          <Button variant="link" onClick={()=>setReviewSelection(true)}>查看已选</Button>
+        </>}</span>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <Button variant="ghost" onClick={()=>setSelectedIds([])}>取消选择</Button>
           <Button disabled={!!policyScope.unavailable || !policy.isSuccess} onClick={()=>{
-            if (!policyScope.unavailable && policy.isSuccess) setBatch({nodes:pickedNodes,policy:policy.data})
+            if (!policyScope.unavailable && policy.isSuccess) setBatch({nodes:pickedNodes,policy:policy.data,hiddenCount})
           }}><Settings2/>批量修改覆盖配置</Button>
         </div>
       </div>}
     </>}
-    {batch && <BatchConfig nodes={batch.nodes} scope={{...policyScope,policy:batch.policy}} onClose={()=>setBatch(undefined)} onPublished={()=>setSelectedIds([])}/>}
+    {reviewSelection && <SelectedNodes nodes={pickedNodes} visible={nodes}
+      close={()=>setReviewSelection(false)} restrict={setSelectedIds}/>}
+    {batch && <BatchConfig nodes={batch.nodes} hiddenCount={batch.hiddenCount} scope={{...policyScope,policy:batch.policy}} onClose={()=>setBatch(undefined)} onPublished={()=>setSelectedIds([])}/>}
   </section>
   {inspecting && <>
     <div className="node-inspector-scrim" aria-hidden="true" onClick={()=>showDetail()}/>

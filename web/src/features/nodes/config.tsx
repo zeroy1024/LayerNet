@@ -1,3 +1,4 @@
+import {retryNotice} from './node-types'
 import {nodeActions} from '@/lib/engine/admission'
 import {nodeApi} from '@/api/nodes'
 import {useSubmission} from '@/hooks/use-submission'
@@ -193,7 +194,7 @@ export function EditConfig({network,node,onClose,onSuccess,unavailable,retryOver
             <>
               {node?.error && <Alert variant="destructive"><CircleAlert/><AlertDescription>{node.error}</AlertDescription></Alert>}
               {canRetry && <section className="note-stack">
-                <p className="hint" id={id+'-retry'}>请先排查失败原因。重新下发使用已保存的配置，可能重建此节点的网络实例。</p>
+                <p className="hint" id={id+'-retry'}>{retryNotice}</p>
                 <Button type="button" variant="secondary" onClick={()=>void apply('retry')} disabled={!unchanged || locked || !ready}
                   aria-describedby={id+'-retry'}>{pending==='retry' ? '重新下发中…' : '重新下发已保存的配置'}</Button>
               </section>}

@@ -11,23 +11,34 @@ import {flagText, implicitValue, options, togglePolarity} from '@/lib/engine/ind
 import type {Scope} from '@/components/policy-scope'
 import {Publish} from '@/components/publish'
 
-const baseChoices:{value:Choice;label:string}[] = [
-  {value:'keep',label:'保持原状'},
-  {value:'true',label:'统一开启'},
-  {value:'false',label:'统一关闭'},
-  {value:'inherit',label:'恢复继承'},
-]
+type BatchChoices = {core:Partial<Record<CoreKey,Choice>>;adv:Record<string,Choice>}
 
-export function BatchConfig({scope, nodes, onClose, onPublished}:{
+function choicesFor(inherited:string,resetAll:boolean):{value:Choice;label:string}[] {
+  const choices:{value:Choice;label:string}[]=[
+    {value:'keep',label:resetAll?'继承（'+inherited+'）':'保持原状'},
+    {value:'true',label:'统一开启'},
+    {value:'false',label:'统一关闭'},
+  ]
+  if(!resetAll)choices.push({value:'inherit',label:'恢复继承（'+inherited+'）'})
+  return choices
+}
+
+export function BatchConfig({scope, nodes, hiddenCount, onClose, onPublished}:{
   scope:Scope
   nodes:NetworkNode[]
+  hiddenCount:number
   onClose:()=>void
   onPublished:()=>void
 }) {
   const uid = useId()
-  const [core, setCore] = useState<Partial<Record<CoreKey, Choice>>>({})
-  const [adv, setAdv] = useState<Record<string, Choice>>({})
-  const [resetAll, setResetAll] = useState(false)
+  // Resetting all overrides is a separate proposal. Cancelling it restores
+  // the complete draft that was on screen before the reset, including flags.
+  const [draftChoices,setDraftChoices]=useState<BatchChoices>({core:{},adv:{}})
+  const [resetChoices,setResetChoices]=useState<BatchChoices>()
+  const resetAll=!!resetChoices
+  const current=resetChoices??draftChoices
+  const {core,adv}=current
+  const change=resetAll?setResetChoices:setDraftChoices
 
   const {draft,resetMtu,changed,summaryParts,flagGroups} = batchPlan(scope.policy,nodes,core,adv,resetAll)
   const port = scope.policy.listen_port ?? 11010
@@ -39,13 +50,11 @@ export function BatchConfig({scope, nodes, onClose, onPublished}:{
     onClose={onClose} onPublished={onPublished}>
     <div className="split-line wrap">
       <p className="hint min-w-0">已选：{nodes.slice(0,5).map(n=>n.name).join('、')}{nodes.length>5?' 等 '+nodes.length+' 台节点':''}</p>
-      <Button type="button" variant="link" onClick={()=>{
-        setResetAll(v=>!v)
-        if (!resetAll) { setCore({}); setAdv({}) }
-      }}>
+      <Button type="button" variant="link" onClick={()=>setResetChoices(resetAll?undefined:{core:{},adv:{}})}>
         <RotateCcw/>{resetAll ? '取消全部恢复继承' : '所选节点全部恢复继承'}
       </Button>
     </div>
+    {hiddenCount>0 && <p className="notice" role="status">包含筛选范围外的 {hiddenCount} 台节点。</p>}
     {resetAll && <p className="notice-row">
       将清除所选 {nodes.length} 台节点的基础与高级覆盖配置，含独立 MTU。路由接收、出口网关和 SOCKS5 代理设置保持不变。下方仍可继续指定需要统一开启或关闭的开关。
     </p>}
@@ -57,16 +66,14 @@ export function BatchConfig({scope, nodes, onClose, onPublished}:{
         {options.map(({id, name, note}) => {
           const field = uid + '-' + id
           const value = core[id] ?? 'keep'
-          const choices = baseChoices.map(c => c.value === 'inherit'
-            ? {value:c.value, label:'恢复继承（' + flagText(scope.policy.defaults[id]) + '）'}
-            : c)
+          const choices=choicesFor(flagText(scope.policy.defaults[id]),resetAll)
           return <Field key={id} className="setting-line" orientation="horizontal">
             <div>
               <HelpLabel htmlFor={field} label={name} help={note} descriptionId={field+'-help'}/>
             </div>
             <Select items={choices} value={value} onValueChange={next=>{
               if (!next) return
-              setCore(prev => ({...prev, [id]: next as Choice}))
+              change({...current,core:{...core,[id]:next}})
             }}>
               <SelectTrigger id={field} aria-label={name} aria-describedby={field + '-help'}
                 className={value !== 'keep' ? 'flag-select' : undefined}>
@@ -99,9 +106,7 @@ export function BatchConfig({scope, nodes, onClose, onPublished}:{
                     implicitValue(option, scope.policy.defaults.udp_punch, port)
                   const inheritedLabel = typeof inheritedVal === 'boolean'
                     ? flagText(togglePolarity(option.id, inheritedVal)) : '默认'
-                  const choices = baseChoices.map(c => c.value === 'inherit'
-                    ? {value:c.value, label:'恢复继承（' + inheritedLabel + '）'}
-                    : c)
+                  const choices=choicesFor(inheritedLabel,resetAll)
                   return <Field key={option.id} className="setting-line" orientation="horizontal">
                     <div>
                       <HelpLabel htmlFor={field} label={option.name} help={option.note} descriptionId={field+'-help'}/>
@@ -109,7 +114,7 @@ export function BatchConfig({scope, nodes, onClose, onPublished}:{
                     </div>
                     <Select items={choices} value={value} onValueChange={next=>{
                       if (!next) return
-                      setAdv(prev => ({...prev, [option.id]: next as Choice}))
+                      change({...current,adv:{...adv,[option.id]:next}})
                     }}>
                       <SelectTrigger id={field} aria-label={option.name} aria-describedby={field+'-help'+(option.constraint?' '+field+'-constraint':'')}
                         className={value !== 'keep' ? 'flag-select' : undefined}>

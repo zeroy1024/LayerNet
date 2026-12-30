@@ -44,6 +44,8 @@
   .node-filters button[aria-pressed=true]:hover { background: color-mix(in srgb,currentColor 12%,var(--filter-bg)); }
 }
 .node-select-row { display: flex; align-items: center; gap: var(--s2); min-width: 0; max-width: 100%; }
+.batch-bar .floating-bar-status { flex-wrap: wrap; }
+.batch-bar .floating-bar-status button { min-width: 0; padding-inline: var(--s1); }
 .node-alert-row {
   display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--s3); width: 100%;
 }

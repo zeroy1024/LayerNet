@@ -1,6 +1,6 @@
 // Keep operator workflows independent of real networks and of one another.
 import {workspace,withBrowser,id} from './workspace-fixture.mjs'
-import {choose} from './choices.mjs'
+import {choose,choice} from './choices.mjs'
 import assert from 'node:assert/strict'
 await withBrowser(async browser=>{
   async function scenario(title,run,options={}) {
@@ -23,10 +23,29 @@ await withBrowser(async browser=>{
     await expect(row.getByText('73')).toBeVisible()
     await enabled.click()
     await expect(button('预览并发布')).toBeEnabled()
+    await expect(row.getByText('将停用',{exact:true})).toBeVisible()
+    await expect(row.getByText('当前已启用',{exact:true})).toBeVisible()
+    await expect(row.getByText('73')).toBeVisible()
     await button('撤销调整').click()
     await expect(enabled).toBeChecked()
     await expect(row.getByText('73')).toBeVisible()
   })
+
+  await scenario('窄屏待发布栏不遮挡当前开关与实际状态',async({page,go,button,expect})=>{
+    await go('firewall')
+    const toggle=page.getByRole('switch',{name:'工作站访问'})
+    await toggle.tap()
+    await expect(button('预览并发布')).toBeEnabled()
+    const bar=page.locator('.draft-bar')
+    await bar.evaluate(async el=>{await Promise.allSettled(el.getAnimations().map(a=>a.finished))})
+    await expect.poll(()=>toggle.evaluate(el=>{
+      const status=el.closest('td').getBoundingClientRect()
+      const panel=document.querySelector('.draft-bar').getBoundingClientRect()
+      return status.bottom<=panel.top && status.top>=document.querySelector('header.topbar').getBoundingClientRect().bottom
+    })).toBe(true)
+    await toggle.tap()
+    await expect(bar).toHaveCount(0)
+  },{width:320,height:640,theme:'dark'})
 
   await scenario('筛选后的批量编辑保留全部目标，未选节点不受影响',async({a,b,c,page,go,button,dialog,expect,handlers,path,network,policy})=>{
     a.mtu_override=1300
@@ -37,14 +56,76 @@ await withBrowser(async browser=>{
     for(const n of [a,b])await page.getByRole('checkbox',{name:'选择节点 '+n.name}).check()
     await page.getByLabel('搜索节点',{exact:true}).fill(b.name)
     await expect(page.locator('.node-row')).toHaveCount(1)
+    await expect(page.locator('.batch-bar')).toContainText('可见 1 台 · 隐藏 1 台')
     await button('批量修改覆盖配置').click()
+    await expect(dialog).toContainText('包含筛选范围外的 1 台节点')
     await button('所选节点全部恢复继承',dialog).click()
+    await expect(choice(dialog,'延迟优先')).toContainText('继承（')
     await button('预览变更',dialog).click()
     await expect(button('确认发布',dialog)).toBeEnabled()
     await expect(dialog.getByText(a.name+'、'+b.name,{exact:true})).toBeVisible()
     await button('返回修改',dialog).click()
     await expect(button('取消全部恢复继承',dialog)).toBeVisible()
     return [{method:'POST',key:path+'/preview',data:{revision:network.revision,policy,reset_mtu:[a.id]}}]
+  })
+
+  await scenario('仅保留当前结果不扩大选择，取消恢复时基础与高级草稿都还在',async({a,b,page,go,button,dialog,expect})=>{
+    await go('nodes')
+    const select=n=>page.getByRole('checkbox',{name:'选择节点 '+n.name})
+    await select(a).check()
+    await select(b).check()
+    await page.getByLabel('搜索节点',{exact:true}).fill('不匹配')
+    await button('查看已选').click()
+    await expect(button('仅保留当前结果',dialog)).toHaveCount(0)
+    await button('返回',dialog).click()
+    await dialog.waitFor({state:'hidden'})
+    await page.getByLabel('搜索节点',{exact:true}).fill(b.name)
+    await button('查看已选').click()
+    await expect(dialog).toContainText(a.name)
+    await button('仅保留当前结果',dialog).click()
+    await dialog.waitFor({state:'hidden'})
+    await button('清空节点搜索').click()
+    await expect(select(a)).not.toBeChecked()
+    await expect(select(b)).toBeChecked()
+    await button('批量修改覆盖配置').click()
+    await choose(dialog,'延迟优先','统一开启')
+    await button('监听与网卡',dialog).click()
+    await choose(dialog,'自动端口映射','统一关闭')
+    await button('所选节点全部恢复继承',dialog).click()
+    await expect(choice(dialog,'自动端口映射')).toContainText('继承（')
+    await choose(dialog,'延迟优先','统一关闭')
+    await button('取消全部恢复继承',dialog).click()
+    await expect(choice(dialog,'延迟优先')).toContainText('统一开启')
+    await expect(choice(dialog,'自动端口映射')).toContainText('统一关闭')
+  },{width:390,height:844})
+
+  await scenario('草稿顺序和开关独立显示，实际命中按已发布的规则计算',async({policy,telemetry,go,page,button,expect})=>{
+    const rule=policy.firewall.rules[0]
+    policy.firewall.rules.push({...rule,id:id(40),name:'备用规则',action:'deny',enabled:false})
+    telemetry.summary.firewall[rule.id]={packets:127,reporting:2}
+    await go('firewall')
+    await page.getByRole('switch',{name:'备用规则'}).click()
+    await button('下移 工作站访问').click()
+    const rows=page.getByRole('table',{name:'网络规则'}).locator('tbody tr')
+    await expect(rows.first()).toContainText('将启用')
+    await expect(rows.first()).toContainText('当前已停用')
+    await expect(rows.first()).toContainText('已发布第 2 条 → 第 1 条')
+    await expect(rows.last()).toContainText('127')
+    await button('撤销调整').click()
+    await expect(rows.first()).toContainText('工作站访问')
+    await expect(rows.last()).not.toContainText('将启用')
+  })
+
+  await scenario('重新下发提示风险，连续触发只提交一次当前版本',async({a,network,go,button,path,handlers,expect})=>{
+    Object.assign(a,{state:'error',error:'同步失败'})
+    const key=path+'/nodes/'+a.id+'/retry'
+    handlers.set('POST '+key,reply=>reply({accepted:true}))
+    await go('nodes&detail='+a.id)
+    const retry=button('重新下发已保存配置')
+    await expect(retry).toHaveAccessibleDescription(/可能重建此节点的网络实例/)
+    await retry.evaluate(el=>{el.click();el.click()})
+    await expect(retry).toBeEnabled()
+    return [{method:'POST',key,data:{revision:network.revision}}]
   })
 
   await scenario('路径按双方各自的通道和选路展示，单向缺测仍能选择反向',async({a,b,telemetry,go,page,button,expect})=>{

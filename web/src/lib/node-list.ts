@@ -43,7 +43,8 @@ export function nodeSelection(members:NetworkNode[],nodes:NetworkNode[],selected
   const allVisibleSelected = nodes.length > 0 && visibleSelectedCount === nodes.length
   const someVisibleSelected = visibleSelectedCount > 0 && !allVisibleSelected
 
-  return {pickedSet,pickedNodes,allVisibleSelected,someVisibleSelected}
+  return {pickedSet,pickedNodes,allVisibleSelected,someVisibleSelected,visibleSelectedCount,
+    hiddenCount:pickedNodes.length-visibleSelectedCount}
 }
 
 export function changeSelection(members:NetworkNode[],previous:string[],ids:string[],checked:boolean){

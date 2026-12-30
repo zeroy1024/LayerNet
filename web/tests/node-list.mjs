@@ -25,6 +25,10 @@ test('仅对筛选结果全选，批量编辑仍按成员顺序保留隐藏项�
   const old=[d.id,'gone',a.id]
   const selection=nodeSelection(members,[a,b],old)
   assert.deepEqual(selection.pickedNodes,[a,d])
+  assert.equal(selection.visibleSelectedCount,1)
+  assert.equal(selection.hiddenCount,1)
+  assert.equal(nodeSelection(members,[],old).hiddenCount,2)
+  assert.equal(nodeSelection(members,members,old).hiddenCount,0)
   assert.equal(selection.someVisibleSelected,true)
   assert.equal(selection.allVisibleSelected,false)
   const updated=changeSelection(members,old,[a.id,b.id],true)

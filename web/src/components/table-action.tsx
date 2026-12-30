@@ -1,4 +1,4 @@
-import type {ComponentProps,ReactNode} from 'react'
+import type {ComponentProps,ReactNode,SyntheticEvent} from 'react'
 import {
   ChevronDown, ChevronUp, CirclePause, Download, Ellipsis, Eye, FileKey, FunnelX, GitCompare,
   GripVertical, History, KeyRound, Pencil, RotateCcw, SearchX, Settings2, Trash2,
@@ -56,4 +56,20 @@ export function Actions({name, edit, remove, disabled, disableRemove, children}:
     <TableAction action="edit" target={name} disabled={disabled} onClick={edit}/>
     <TableAction action="delete" target={name} disabled={disabled || disableRemove} onClick={remove}/>
   </div>
+}
+
+// A new sticky action bar can cover the control which just opened it.
+// Move only the page, and only far enough to reveal the current cell.
+export function revealTableControl(event:SyntheticEvent<HTMLElement>) {
+  const {currentTarget:table,target}=event
+  if(!(target instanceof Element))return
+  const cell=target.closest('[data-slot=switch],[data-slot=checkbox],[data-action=up],[data-action=down]')?.closest('th,td')
+  if(!cell)return
+  requestAnimationFrame(()=>{
+    if(!cell.isConnected)return
+    const bar=table.parentElement?.querySelector(':scope > .floating-bar')
+    if(!bar)return
+    const overlap=cell.getBoundingClientRect().bottom-bar.getBoundingClientRect().top
+    if(overlap>0)document.getElementById('page-viewport')?.scrollBy({top:Math.ceil(overlap)+12})
+  })
 }

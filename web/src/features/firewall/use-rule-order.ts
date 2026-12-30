@@ -1,4 +1,4 @@
-import {useState} from 'react'
+import {useMemo,useState} from 'react'
 import {arrayMove} from '@dnd-kit/sortable'
 import type {Rule} from '@/policy'
 import type {Scope} from '@/components/policy-scope'
@@ -8,8 +8,9 @@ function sameOrderAndToggle(a: Rule[], b: Rule[]) {
   return a.length === b.length && a.every((item, i) => item.id === b[i].id && item.enabled === b[i].enabled)
 }
 
-function describeDraftChanges(base: Rule[], next: Rule[]) {
-  const before = new Map(base.map((r, i) => [r.id, {enabled: r.enabled, index: i}]))
+export type PublishedRule = {enabled:boolean;index:number}
+
+function describeDraftChanges(before:Map<string,PublishedRule>, next: Rule[]) {
   const toggledOn: string[] = []
   const toggledOff: string[] = []
   let reordered = false
@@ -33,7 +34,9 @@ export function useRuleOrder(scope:Scope){
   const activeRules = draft && !staleDraft ? draft.rules : rules
   const locked = staleDraft || !!scope.unavailable
   const editingDisabled = locked || !!draft
-  const draftSummary = draft ? describeDraftChanges(rules, draft.rules) : ''
+  const published = useMemo(()=>activeRules===rules ? undefined :
+    new Map(rules.map((r,index)=>[r.id,{enabled:r.enabled,index}])),[activeRules,rules])
+  const draftSummary = published ? describeDraftChanges(published,activeRules) : ''
 
   function updateDraft(next: Rule[]) {
     if (sameOrderAndToggle(next, rules)) setDraft(null)
@@ -48,5 +51,5 @@ export function useRuleOrder(scope:Scope){
     updateDraft(upsert(activeRules, {...rule, enabled: !rule.enabled}))
   }
 
-  return {draft,discard:()=>setDraft(null),staleDraft,activeRules,locked,editingDisabled,draftSummary,reorder,toggleRule}
+  return {draft,published,discard:()=>setDraft(null),staleDraft,activeRules,locked,editingDisabled,draftSummary,reorder,toggleRule}
 }

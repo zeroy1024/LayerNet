@@ -23,7 +23,8 @@ import {NodeIdentityEditor} from './identity'
 import {formatGrantDate} from '@/lib/network-options'
 import {nodeActions} from '@/lib/engine/admission'
 import type {Scope} from '@/components/policy-scope'
-import type { NodesProps } from './node-types'
+import {useSubmission} from '@/hooks/use-submission'
+import {retryNotice,type NodesProps} from './node-types'
 
 const roleIcons = {
   '普通节点': Hexagon,
@@ -105,8 +106,8 @@ function ActivateDialog({network, node, onClose, onSuccess}:{
 
 export function NodeDetail({gateway,network,node,showDetail,open,openResource,rotate,onSuccess,
   info,policy,policyScope,readings,direct,prevNode,nextNode,menu,openVpnNetwork,vpnFocus,feedback}:DetailProps) {
-  const [retrying, setRetrying] = useState(false)
-  const [actionError, setActionError] = useState('')
+  const retryId=useId()
+  const {pending:retrying,error:actionError,begin,release,fail}=useSubmission<'retry'>()
   const [activating, setActivating] = useState(false)
   const [identityDraft, setIdentityDraft] = useState<{id:string;policy:Policy}>()
 
@@ -148,17 +149,12 @@ export function NodeDetail({gateway,network,node,showDetail,open,openResource,ro
   const {canRetry,canActivate}=nodeActions(node)
 
   async function retryNode() {
-    if (!node || retrying || !canRetry) return
-    setRetrying(true)
-    setActionError('')
+    if (!node || !canRetry || !begin('retry')) return
     try {
       await nodeApi.retry(network,node)
       onSuccess('已为 '+node.name+' 重新发起同步。')
-    } catch (e) {
-      setActionError(message(e))
-    } finally {
-      setRetrying(false)
-    }
+      release()
+    } catch (e) {fail(e)}
   }
 
   const grant = policy?.network_options?.credentials?.[node.id]
@@ -233,8 +229,10 @@ export function NodeDetail({gateway,network,node,showDetail,open,openResource,ro
       </div>
     </div>}
     {node.error && <Alert variant="destructive"><CircleAlert/><AlertDescription className="node-alert-row">
-      <span className="min-w-0">{node.error}</span>
-      {canRetry && <Button variant="secondary" className="shrink-0" disabled={retrying} onClick={()=>void retryNode()}>
+      <div className="min-w-0">{node.error}
+        {canRetry && <p id={retryId} className="hint mt-1">{retryNotice}</p>}
+      </div>
+      {canRetry && <Button variant="secondary" aria-describedby={retryId} className="shrink-0" disabled={retrying} onClick={()=>void retryNode()}>
         <RefreshCw/>{retrying ? '重新下发中…' : '重新下发已保存配置'}
       </Button>}
     </AlertDescription></Alert>}
