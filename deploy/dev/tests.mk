@@ -22,7 +22,7 @@ unit-server: image-tools
 	@$(TOOLS) cargo test --workspace --locked -- "$(CASE)"
 
 test-web: test-deps
-	@$(TOOLS) node --test $(addprefix web/tests/,$(addsuffix .mjs,advanced-settings api-contract connectivity data-boundaries derp gateway firewall forwarding navigation network-fields node-removal policy-drafts session traffic vpn))
+	@$(TOOLS) node --test $(addprefix web/tests/,$(addsuffix .mjs,advanced-settings api-contract connectivity data-boundaries derp gateway firewall forwarding navigation network-fields node-removal policy-drafts publication-rules session traffic vpn))
 	@$(TOOLS) node web/tests/ui-contract.mjs
 
 test-architecture: image-tools
@@ -82,6 +82,7 @@ review-ui: test-dist test-debug image-browser
 
 test-browser: test-dist test-debug image-browser
 	@$(BROWSER) node web/tests/publication.mjs
+	@$(BROWSER) node web/tests/publication-recovery.mjs
 	@$(BROWSER) node web/tests/editor-lifetime.mjs
 	@$(BROWSER) node web/tests/navigation-flow.mjs
 	@$(BROWSER) node web/tests/boundaries.mjs

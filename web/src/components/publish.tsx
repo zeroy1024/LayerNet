@@ -1,3 +1,4 @@
+import {staleTarget,draftStatus,directSave,canPublish,requiresConfirmation} from '@/lib/policy/publication'
 import {keys} from '@/queries/keys'
 import type {Scope} from './policy-scope'
 import {useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode} from 'react'
@@ -60,14 +61,13 @@ export function Publish({scope, title, subject, facts, description, draft, reset
   const [initialDraft] = useState(proposal)
   const overlay = useDraftOverlay(onClose, pending, !!children && (!!inputDirty || initialDraft!==proposal))
   const {rootProps, close} = overlay
-  const stale = network.id !== base.id || network.revision !== base.revision
-  const unavailableDraft = !rootProps.open || disabled || stale || !!unavailable
+  const stale = staleTarget(base,network)
+  const {unavailableDraft,blocked}=draftStatus({open:rootProps.open,disabled,stale,unavailable,pending})
   // A direct save spans two requests. A changed proposal, stale base,
   // loss of availability or unmount invalidates the pending preview.
   const previewEpoch = useRef(0)
   useLayoutEffect(()=>()=>{previewEpoch.current++},[unavailableDraft, proposal])
-  const blocked = unavailableDraft || pending
-  const saveDirectly = !!direct && !danger && !stop && !batch
+  const saveDirectly = directSave({direct,danger,stop,batch})
   const preview = useQuery({
     queryKey: keys.policyPreview(base,review ? {draft,resetMtu} : null),
     queryFn: () => policyApi.preview(base, draft, undefined, resetMtu),
@@ -78,7 +78,8 @@ export function Publish({scope, title, subject, facts, description, draft, reset
   })
   const previewData = prefetched ?? preview.data
   const checking = !prefetched && preview.fetchStatus !== 'idle'
-  const confirmable = review && (compact || canConfirm) && !blocked && !!previewData && !checking && !preview.error
+  const confirmable = canPublish({review,canConfirm:compact||canConfirm,blocked,checking,
+    success:!!previewData,error:preview.error})
 
   async function commit(checked:Preview) {
     await policyApi.save(base, draft, resetMtu)
@@ -103,8 +104,7 @@ export function Publish({scope, title, subject, facts, description, draft, reset
         setPending(false)
         return
       }
-      const hasRebuild = Object.values(res.impacts ?? {}).includes('rebuild')
-      if (hasRebuild || (res.affected.length > 0 && res.warnings.length > 0)) {
+      if (requiresConfirmation(res)) {
         setPrefetched(res)
         setPending(false)
         startReview()
@@ -118,7 +118,7 @@ export function Publish({scope, title, subject, facts, description, draft, reset
   }
 
   async function confirm() {
-    if (!confirmable) return
+    if (!confirmable || !previewData) return
     setPending(true)
     setError('')
     try {
