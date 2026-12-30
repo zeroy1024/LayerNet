@@ -1,19 +1,20 @@
 import {useState} from 'react'
 import type {Portal, VpnClient, VpnNetwork} from '@/policy'
 import {networkHints} from '@/lib/network-fields'
-import {deviceRoutes, portalLimit, portalLoads, splitRoutes, vpnAddressError, vpnBindings, vpnNetworkLabel, vpnRoutesError} from '@/lib/vpn'
 import {
-  Checkbox, Field, FieldError, FieldLabel, HelpLabel, Input, Label, Textarea,
-  Select, SelectTrigger, SelectValue, SelectContent, SelectItem,
-} from '@/components/ui'
+  deviceRoutes, portalLimit, portalLoads, splitRoutes, vpnAddressError, vpnBindings,
+  vpnNetworkLabel, vpnRoutesError,
+} from '@/lib/vpn'
+import {Checkbox, Field, FieldError, FieldLabel, HelpLabel, Input, Label, Textarea} from '@/components/ui'
 import type {ReviewFact} from '@/components/review'
 import {EnableSwitch} from '@/components/confirm-action'
 import {Actions, TableAction} from '@/components/table-action'
 import type {Scope} from '@/components/policy-scope'
 import {upsert} from '@/lib/policy/resources'
 import {Publish} from '@/components/publish'
-import {allowedIpsHelp, portalLabel} from './vpn-networks'
-import {Profile, profileUnavailable} from './vpn-profile'
+import {Profile} from './vpn-profile'
+import {portalLabel, profileUnavailable, allowedIpsHelp} from './portal'
+import {gatewayChoices, PortalPicker} from './portal-picker'
 
 // Capture the owner alongside the device so an edit stays scoped to its original address pool.
 export type DeviceAction = {
@@ -45,26 +46,6 @@ export function DeviceActions({scope,entry,client,portal,open}:DeviceControls) {
     </Actions>
     {reason && <small id={'vpn-disabled-'+client.id} className="micro">{reason}</small>}
   </>
-}
-
-export function gatewayChoices(network:Scope['network'], portals:Portal[]) {
-  return portals.map(p=>({
-    value:p.id,label:portalLabel(network,p)+(p.enabled?'':' · 停用'),
-  }))
-}
-
-export function PortalPicker({client,label,change,choices,loads,id}:{
-  client:VpnClient; label:string; change:(id:string)=>void; choices:ReturnType<typeof gatewayChoices>
-  loads:Map<string,number>; id?:string
-}) {
-  return <Select items={choices} value={client.portal_id} onValueChange={value=>{if (value) change(value)}}>
-    <SelectTrigger className="vpn-choice" aria-label={label} id={id}
-      aria-describedby={id && id+'-help'}><SelectValue placeholder="选择网关"/></SelectTrigger>
-    <SelectContent>{choices.map(({value,label})=>{
-      const blocked=client.enabled && value!==client.portal_id && (loads.get(value)??0)>=portalLimit
-      return <SelectItem key={value} value={value} disabled={blocked}>{label}{blocked?' · 已满':''}</SelectItem>
-    })}</SelectContent>
-  </Select>
 }
 
 export function DeviceDialog({scope,action,close}:{scope:Scope;action:DeviceAction;close:()=>void}) {

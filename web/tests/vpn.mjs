@@ -1,3 +1,5 @@
+import {linkedNetworks,portalError,profileUnavailable} from '../src/features/vpn/portal.ts'
+import {networkDraft} from '../src/features/vpn/network-draft.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {activeBinding, deviceRoutes, portalLoads, vpnAddressError, vpnBindings, vpnCidrError, vpnOverlapError, vpnRoutesError, vpnStates, vpnUsage} from '../src/lib/vpn.ts'
@@ -113,4 +115,30 @@ test('入口限额按跨网络已启用设备累计，入口切换后仅新网�
   assert.deepEqual(info.get('A').firewallIds,['net'])
   assert.deepEqual(info.get('B').firewallIds,['net','ip'])
   assert.deepEqual(info.get('B').serviceIds,['service'])
+})
+
+test('网关取消再选保持提交顺序，停用设备仍阻止解除入口关联',()=>{
+  const initial={...group,name:'Mobile'}
+  const reordered=networkDraft(mesh,policy,initial,{...initial,portal_ids:['b','a']},'')
+  assert.deepEqual(reordered.value.portal_ids,['a','b'])
+  assert.equal(reordered.detaching,false)
+  assert.equal(reordered.inUse,false)
+  const removed=networkDraft(mesh,policy,initial,{...initial,portal_ids:['a']},'')
+  assert.deepEqual(removed.removed,['b'])
+  assert.equal(removed.inUse,true)
+  assert.deepEqual(linkedNetworks(policy,'a').map(n=>n.id),['g','h'])
+})
+test('配置获取要求当前入口可用、已同步且未撤销，网关配置校验保留凭证限制',()=>{
+  const node={...mesh.nodes[0],online:true,state:'applied',revision:3,applied_revision:3}
+  const portal={...policy.vpn[0],endpoint:'example.invalid:51820',listen_port:51820,name:'Primary'}
+  const canRead=patch=>profileUnavailable({network:{nodes:[{...node,...patch}]},policy},portal,first,group)
+  assert.equal(canRead({}),'')
+  assert.match(canRead({revoked:true}),/撤销/)
+  assert.match(canRead({observing:true}),/接管/)
+  assert.match(canRead({applied_revision:2}),/同步/)
+  assert.match(canRead({online:false}),/未连接/)
+  const scope={network:mesh,policy:{...policy,network_options:{credentials:{A:{}}}}}
+  assert.match(portalError(scope,portal),/限时凭证/)
+  assert.equal(portalError(scope,{...portal,enabled:false}),'')
+  assert.match(portalError(scope,{...portal,id:'new'}),/一个/)
 })
