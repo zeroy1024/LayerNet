@@ -86,6 +86,7 @@ review-ui: test-dist test-debug image-browser
 	@$(BROWSER) env LAYERNET_REDUCED_MOTION="$(LAYERNET_REDUCED_MOTION)" LAYERNET_INTERACTIONS="$(LAYERNET_INTERACTIONS)" python3 -B -m scripts.tests.lab --review
 
 test-browser: test-dist test-debug image-browser
+	@$(BROWSER) node web/tests/operator-flows.mjs
 	@$(BROWSER) node web/tests/publication.mjs
 	@$(BROWSER) node web/tests/publication-recovery.mjs
 	@$(BROWSER) node web/tests/editor-lifetime.mjs
