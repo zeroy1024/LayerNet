@@ -1,13 +1,16 @@
 import {ReviewChanges} from '@/components/review'
 import {useId, useState} from 'react'
-import {ChevronRight, RotateCcw} from 'lucide-react'
+import type {SettingsSection} from '@/lib/navigation'
+import {ConfigTabs} from './config-tabs'
+import {SettingsGroup} from '@/components/settings-controls'
+import {RotateCcw} from 'lucide-react'
 import type {NetworkNode} from '@/api'
 import {batchPlan,type Choice,type CoreKey} from '@/lib/policy/batch'
 import {
-  Button, Collapsible, CollapsibleContent, CollapsibleTrigger, Field, FieldDescription, HelpLabel, HelpTip,
+  Button, Field, FieldDescription, HelpLabel, HelpTip,
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui'
-import {flagText, implicitValue, options, togglePolarity} from '@/lib/engine/index'
+import {flagText, implicitValue, groups, togglePolarity} from '@/lib/engine/index'
 import type {Scope} from '@/components/policy-scope'
 import {Publish} from '@/components/publish'
 
@@ -31,6 +34,7 @@ export function BatchConfig({scope, nodes, hiddenCount, onClose, onPublished}:{
   onPublished:()=>void
 }) {
   const uid = useId()
+  const [section,setSection]=useState<SettingsSection>('general')
   // Resetting all overrides is a separate proposal. Cancelling it restores
   // the complete draft that was on screen before the reset, including flags.
   const [draftChoices,setDraftChoices]=useState<BatchChoices>({core:{},adv:{}})
@@ -40,7 +44,7 @@ export function BatchConfig({scope, nodes, hiddenCount, onClose, onPublished}:{
   const {core,adv}=current
   const change=resetAll?setResetChoices:setDraftChoices
 
-  const {draft,resetMtu,changed,summaryParts,flagGroups} = batchPlan(scope.policy,nodes,core,adv,resetAll)
+  const {draft,resetMtu,changed,summaryParts} = batchPlan(scope.policy,nodes,core,adv,resetAll)
   const port = scope.policy.listen_port ?? 11010
 
   return <Publish scope={scope} title={'批量修改节点配置（' + nodes.length + ' 台）'}
@@ -49,7 +53,7 @@ export function BatchConfig({scope, nodes, hiddenCount, onClose, onPublished}:{
     draft={draft} resetMtu={resetMtu.length ? resetMtu : undefined} disabled={!changed}
     onClose={onClose} onPublished={onPublished}>
     <div className="split-line wrap">
-      <p className="hint min-w-0">已选：{nodes.slice(0,5).map(n=>n.name).join('、')}{nodes.length>5?' 等 '+nodes.length+' 台节点':''}</p>
+      <p className="hint min-w-0"><HelpTip label="批量配置">仅提交有变化的覆盖项。保留各节点名称和虚拟 IP，未选择全部恢复继承时也会保留独立 MTU。</HelpTip> 已选 {nodes.slice(0,5).map(n=>n.name).join('、')}{nodes.length>5?' 等 '+nodes.length+' 台节点':''}</p>
       <Button type="button" variant="link" onClick={()=>setResetChoices(resetAll?undefined:{core:{},adv:{}})}>
         <RotateCcw/>{resetAll ? '取消全部恢复继承' : '所选节点全部恢复继承'}
       </Button>
@@ -58,79 +62,41 @@ export function BatchConfig({scope, nodes, hiddenCount, onClose, onPublished}:{
     {resetAll && <p className="notice-row">
       将清除所选 {nodes.length} 台节点的基础与高级覆盖配置，含独立 MTU。路由接收、出口网关和 SOCKS5 代理设置保持不变。下方仍可继续指定需要统一开启或关闭的开关。
     </p>}
-    <section className="config-section">
-      <div className="help-caption"><h3>基础开关</h3>
-        <HelpTip label="批量配置">仅提交有变化的覆盖项。保留各节点名称和虚拟 IP，未选择全部恢复继承时也会保留独立 MTU。</HelpTip>
-      </div>
-      <div className="config-flags">
-        {options.map(({id, name, note}) => {
-          const field = uid + '-' + id
-          const value = core[id] ?? 'keep'
-          const choices=choicesFor(flagText(scope.policy.defaults[id]),resetAll)
-          return <Field key={id} className="setting-line" orientation="horizontal">
-            <div>
-              <HelpLabel htmlFor={field} label={name} help={note} descriptionId={field+'-help'}/>
-            </div>
-            <Select items={choices} value={value} onValueChange={next=>{
-              if (!next) return
-              change({...current,core:{...core,[id]:next}})
-            }}>
-              <SelectTrigger id={field} aria-label={name} aria-describedby={field + '-help'}
-                className={value !== 'keep' ? 'flag-select' : undefined}>
-                <SelectValue/>
-              </SelectTrigger>
-              <SelectContent>{choices.map(c =>
-                <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>
-              )}</SelectContent>
-            </Select>
-          </Field>
-        })}
-      </div>
-    </section>
-    <section className="config-section">
-      <h3>高级开关</h3>
-      <div className="advanced-groups">
-        {flagGroups.map(({name, items}) => {
-          const count = items.filter(({id}) => (adv[id] ?? 'keep') !== 'keep').length
-          return <Collapsible key={name} className="advanced-section">
-            <CollapsibleTrigger type="button" aria-label={name}>
-              <ChevronRight aria-hidden/>{name}
-              <span className={count ? 'blue' : 'sub'}>{count ? '已设 ' + count + ' 项' : items.length + ' 项'}</span>
-            </CollapsibleTrigger>
-            <CollapsibleContent>
-              <div className="config-flags">
-                {items.map(option => {
-                  const field = uid + '-' + option.id
-                  const value = adv[option.id] ?? 'keep'
-                  const inheritedVal = scope.policy.defaults.advanced?.[option.id] ??
-                    implicitValue(option, scope.policy.defaults.udp_punch, port)
-                  const inheritedLabel = typeof inheritedVal === 'boolean'
-                    ? flagText(togglePolarity(option.id, inheritedVal)) : '默认'
-                  const choices=choicesFor(inheritedLabel,resetAll)
-                  return <Field key={option.id} className="setting-line" orientation="horizontal">
-                    <div>
-                      <HelpLabel htmlFor={field} label={option.name} help={option.note} descriptionId={field+'-help'}/>
-                      {option.constraint && <FieldDescription id={field+'-constraint'}>{option.constraint}</FieldDescription>}
-                    </div>
-                    <Select items={choices} value={value} onValueChange={next=>{
-                      if (!next) return
-                      change({...current,adv:{...adv,[option.id]:next}})
-                    }}>
-                      <SelectTrigger id={field} aria-label={option.name} aria-describedby={field+'-help'+(option.constraint?' '+field+'-constraint':'')}
-                        className={value !== 'keep' ? 'flag-select' : undefined}>
-                        <SelectValue/>
-                      </SelectTrigger>
-                      <SelectContent>{choices.map(c =>
-                        <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>
-                      )}</SelectContent>
-                    </Select>
-                  </Field>
-                })}
-              </div>
-            </CollapsibleContent>
-          </Collapsible>
-        })}
-      </div>
-    </section>
+    <ConfigTabs section={section} change={setSection}>
+      {groups.filter(g=>g.section===section).map(group=>{
+        const fields=[
+          ...group.flags.map(option=>({...option,constraint:undefined,kind:'core' as const})),
+          ...group.items.filter(item=>item.kind==='flag'),
+        ]
+        if (!fields.length) return null
+        return <SettingsGroup key={group.name} title={group.name}>
+          <div className="config-flags">
+            {fields.map(option=>{
+              const {id,name,note,constraint}=option
+              const field=uid+'-'+id
+              const value=(option.kind==='core'?core[option.id]:adv[id])??'keep'
+              const inherited=option.kind==='core' ? scope.policy.defaults[option.id] :
+                scope.policy.defaults.advanced?.[option.id]??implicitValue(option,scope.policy.defaults.udp_punch,port)
+              const label=typeof inherited!=='boolean'?'默认':flagText(option.kind==='core'?inherited:togglePolarity(option.id,inherited))
+              const choices=choicesFor(label,resetAll)
+              return <Field key={id} className="setting-line" orientation="horizontal">
+                <div>
+                  <HelpLabel htmlFor={field} label={name} help={note} descriptionId={field+'-help'}/>
+                  {constraint && <FieldDescription id={field+'-constraint'}>{constraint}</FieldDescription>}
+                </div>
+                <Select items={choices} value={value} onValueChange={next=>{
+                  if (!next) return
+                  change(option.kind==='core'?{...current,core:{...core,[id]:next}}:{...current,adv:{...adv,[id]:next}})
+                }}>
+                  <SelectTrigger id={field} aria-label={name} aria-describedby={field+'-help'+(constraint?' '+field+'-constraint':'')}
+                    className={value!=='keep'?'flag-select':undefined}><SelectValue/></SelectTrigger>
+                  <SelectContent>{choices.map(c=><SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>)}</SelectContent>
+                </Select>
+              </Field>
+            })}
+          </div>
+        </SettingsGroup>
+      })}
+    </ConfigTabs>
   </Publish>
 }

@@ -211,6 +211,7 @@ try {
   await go('nodes')
   await page.getByRole('checkbox',{name:'选择节点 '+a.name}).check()
   await button('批量修改覆盖配置').click()
+  await dialog.getByRole('tab',{name:'组网与中继'}).click()
   await choose(dialog,'延迟优先','统一开启')
   holdPolicy=Promise.withResolvers()
   net.revision++

@@ -7,7 +7,7 @@ export const pages=[
   ['vpn','VPN 网络'],['vpn/gateways','接入网关'],
   ['activity/events','事件与日志'],['activity/versions','配置版本'],['activity/incidents','系统事件'],
   ['network/general','常规与地址'],['network/mesh','组网与中继'],['network/dns','DNS 管理'],
-  ['network/security','接入安全'],['network/engine','引擎默认'],
+  ['network/security','接入与安全'],['network/engine','传输与性能'],
   ['system','控制面'],['system/gateway','Gateway'],['system/account','账户与安全'],
   ['system/appearance','界面外观'],['system/maintenance','系统维护'],
 ]

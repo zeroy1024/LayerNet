@@ -4,14 +4,15 @@ import {Button, FieldLabel, HelpLabel, HelpTip, InputGroup, InputGroupAddon, Inp
 import {DraftGuard} from './draft-guard'
 import {preventRepeat} from '@/hooks/use-review-step'
 
-export function SettingsGroup({title, count, help, actions, children}:{
+export function SettingsGroup({title, count, help, actions, children, anchor}:{
+  anchor?:string
   title:string
   count?:ReactNode
   help?:string
   actions?:ReactNode
   children:ReactNode
 }) {
-  return <section className="settings-group">
+  return <section data-setting={anchor} className="settings-group">
     <div className="heading wrap">
       <div className="help-caption">
         <h3>{title}{count!==undefined && <small> {count}</small>}</h3>

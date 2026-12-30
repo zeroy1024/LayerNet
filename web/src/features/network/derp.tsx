@@ -1,9 +1,9 @@
 import {TableAction} from '@/components/table-action'
 import {EnableSwitch} from '@/components/confirm-action'
 import {useId, useState} from 'react'
-import {ChevronRight, CloudUpload, Plus} from 'lucide-react'
+import {CloudUpload, Plus} from 'lucide-react'
 import {
-  Button, Collapsible, CollapsibleContent, CollapsibleTrigger,
+  Button,
   Field, FieldError, FieldLabel, HelpLabel, Input, Label, Checkbox,
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui'
@@ -42,14 +42,14 @@ export function DerpPage({scope,openSecurity}:{scope:Scope;openSecurity?:()=>voi
     <Button disabled={locked || full} onClick={()=>setEdit({kind:'add'})}><Plus/>添加中继地址</Button>
   </>
   return <div className="derp">
-    <SettingsGroup title="DERP 中继" help={help} actions={controls}>
+    <SettingsGroup anchor="derp" title="DERP 中继" help={help} actions={controls}>
       <div className="settings-row derp-summary">
         <Label htmlFor="derp-master">中继状态</Label>
         <div>
           <div className="split-line">
             <EnableSwitch id="derp-master" describedBy="derp-status" name="DERP 中继总开关" enabled={enabled}
               disabled={locked || (!enabled && !selected)} onChange={()=>setEdit({kind:'master'})}/>
-            {credentials>0 && openSecurity && <Button variant="link" onClick={openSecurity}>接入安全</Button>}
+            {credentials>0 && openSecurity && <Button variant="link" onClick={openSecurity}>接入与安全</Button>}
           </div>
           <p className="hint" id="derp-status">{enabled
             ? '已向 '+included.length+' 个正式节点下发 '+selected+' 个中继地址。'
@@ -57,27 +57,25 @@ export function DerpPage({scope,openSecurity}:{scope:Scope;openSecurity?:()=>voi
             {credentials>0 && ' '+credentials+' 个凭证节点不接收 DERP 地址。'}</p>
         </div>
       </div>
-      {enabled && reports.length>0 && <Collapsible>
-        <CollapsibleTrigger className="derp-report" aria-label="查看下发范围与路由">
-          <ChevronRight/><span>下发范围与路由</span>
+      {enabled && reports.length>0 && <>
+        <div className="split-line derp-report">
+          <h4>下发范围与路由</h4>
           <span className="sub">已同步 {synced} / {included.length} · {scope.statsPending?'正在读取路由…':routes?'经 DERP 路由 '+routes+' 条':'未上报 DERP 路由'}</span>
-        </CollapsibleTrigger>
-        <CollapsibleContent>
-          <div className="table-wrap">
-            <Table aria-label="DERP 下发范围"><TableHeader><TableRow>
-              <TableHead>节点</TableHead><TableHead>配置同步</TableHead><TableHead>本地适配器</TableHead><TableHead>经 DERP 的路由</TableHead>
-            </TableRow></TableHeader><TableBody>{reports.map(({node,included,credential,synced,overlay,routes})=>
-              <TableRow key={node.id}>
-                <TableCell data-label="节点" data-kind="title"><strong>{node.name}</strong></TableCell>
-                <TableCell data-label="配置同步">{node.revoked?'已撤销授权 · 不下发':credential?'凭证节点 · 不下发':!included?'待接管 · 不下发':
-                  !synced && node.state==='applied'?'同步中':<State node={node}/>}</TableCell>
-                <TableCell data-label="本地适配器">{!included?'—':overlay?'已上报':'未上报'}</TableCell>
-                <TableCell data-label="经 DERP 的路由">{!included?'—':routes?routes+' 条':'未上报'}</TableCell>
-              </TableRow>
-            )}</TableBody></Table>
-          </div>
-        </CollapsibleContent>
-      </Collapsible>}
+        </div>
+        <div className="table-wrap">
+          <Table aria-label="DERP 下发范围"><TableHeader><TableRow>
+            <TableHead>节点</TableHead><TableHead>配置同步</TableHead><TableHead>本地适配器</TableHead><TableHead>经 DERP 的路由</TableHead>
+          </TableRow></TableHeader><TableBody>{reports.map(({node,included,credential,synced,overlay,routes})=>
+            <TableRow key={node.id}>
+              <TableCell data-label="节点" data-kind="title"><strong>{node.name}</strong></TableCell>
+              <TableCell data-label="配置同步">{node.revoked?'已撤销授权 · 不下发':credential?'凭证节点 · 不下发':!included?'待接管 · 不下发':
+                !synced && node.state==='applied'?'同步中':<State node={node}/>}</TableCell>
+              <TableCell data-label="本地适配器">{!included?'—':overlay?'已上报':'未上报'}</TableCell>
+              <TableCell data-label="经 DERP 的路由">{!included?'—':routes?routes+' 条':'未上报'}</TableCell>
+            </TableRow>
+          )}</TableBody></Table>
+        </div>
+      </>}
     </SettingsGroup>
     {!!endpoints.length && <SettingsGroup title="中继地址"
       count={query.trim()?rows.length+' / '+endpoints.length+' 个':selected+' 个启用 · 共 '+endpoints.length+' 个'}

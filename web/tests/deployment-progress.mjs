@@ -165,6 +165,7 @@ await withBrowser(async browser=>{
     await button('放弃修改',prompt).click()
     await expect(dialog.locator('input[name=mtu]')).toHaveValue('1340')
     await expect(button('预览变更',dialog)).toBeDisabled()
+    await dialog.getByRole('tab',{name:'组网与中继'}).click()
     await expect(dialog.getByRole('combobox',{name:'延迟优先',exact:true})).toContainText('开启')
     assert.deepEqual(writes.map(w=>w.method),['POST','PATCH','POST'])
     console.log('✓ 冲突时单一提示、只读核对、取消放弃和重新编辑均保留版本保护，不重发')

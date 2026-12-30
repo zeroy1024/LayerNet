@@ -2,18 +2,14 @@ import type {NetworkNode} from '../../api/networks.ts'
 import type {Policy,Settings} from '../../api/policy.ts'
 import {withAdvanced,restoreInherited} from '../engine/inheritance.ts'
 import {togglePolarity} from '../engine/presentation.ts'
-import {options,groups} from '../engine/fields.ts'
+import {options,advancedOptions} from '../engine/fields.ts'
 
 export type Choice = 'keep' | 'true' | 'false' | 'inherit'
 export type CoreKey = Exclude<keyof Settings, 'advanced'>
 
 export function batchPlan(policy:Policy,nodes:NetworkNode[],core:Partial<Record<CoreKey,Choice>>,adv:Record<string,Choice>,resetAll:boolean) {
-  const flagGroups = groups
-    .map(g => ({name:g.name, items:g.items.filter(item => item.kind === 'flag')}))
-    .filter(g => g.items.length > 0)
-
   const activeCore = options.filter(({id}) => (core[id] ?? 'keep') !== 'keep')
-  const activeAdv = flagGroups.flatMap(g => g.items).filter(({id}) => (adv[id] ?? 'keep') !== 'keep')
+  const activeAdv = advancedOptions.filter(item=>item.kind==='flag').filter(({id}) => (adv[id] ?? 'keep') !== 'keep')
 
   const draft: Policy = (() => {
     const overrides = {...policy.overrides}
@@ -48,5 +44,5 @@ export function batchPlan(policy:Policy,nodes:NetworkNode[],core:Partial<Record<
     ...activeCore.map(o => o.name + ' → ' + describeChoice(core[o.id]!)),
     ...activeAdv.map(o => o.name + ' → ' + describeChoice(adv[o.id]!)),
   ]
-  return {draft,resetMtu,changed,summaryParts,flagGroups}
+  return {draft,resetMtu,changed,summaryParts}
 }

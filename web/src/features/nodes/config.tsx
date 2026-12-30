@@ -21,11 +21,13 @@ import { State, OverviewNotice, type OverviewStatus } from '@/components/status'
 import { addressError, nameError, mtuLimits, mtuError, networkHints, portLimits } from '@/lib/network-fields'
 import {ReviewChanges} from '@/components/review'
 import { Readback } from './node-readback'
-import { advancedChanges, advancedErrors, customNames, flagText, normalizeSettings, options, restoreInherited } from '@/lib/engine/index'
+import { advancedChanges, advancedErrors, customNames, groups, flagText, normalizeSettings, options, restoreInherited } from '@/lib/engine/index'
 import {AdvancedSettings} from '@/components/configuration/advanced-settings'
-import {ConfigFlags} from '@/components/configuration/config-flags'
+import {ConfigTabs} from './config-tabs'
+import {SettingsGroup} from '@/components/settings-controls'
+import {settingsSections,type SettingsSection} from '@/lib/navigation'
 import {policyDraft,subnetError,type Flags} from '@/lib/policy/configuration'
-import {PeerSettings} from '@/components/configuration/peer-settings'
+import {PeerEditor} from '@/components/configuration/peer-settings'
 import {peerChanges,peerPlan,peerRows,type PeerRow} from '@/lib/policy/peers'
 import {useDraftOverlay} from '@/components/draft-guard'
 import { preventRepeat, useReviewStep } from '@/hooks/use-review-step'
@@ -55,6 +57,7 @@ function ConfigEditor({network,node,onClose,onSuccess,unavailable,retryOverview,
   const [ip, setIp] = useState(savedIp)
   const [inherit, setInherit] = useState(!!node && node.mtu_override === null)
   const [mtu, setMtu] = useState(String(node?.effective_mtu ?? network.mtu))
+  const [section,setSection]=useState<SettingsSection>('general')
   const [confirmation, setConfirmation] = useState('')
   const [checked, setChecked] = useState(false)
   type Action='publish' | 'activate' | 'retry'
@@ -88,6 +91,8 @@ function ConfigEditor({network,node,onClose,onSuccess,unavailable,retryOverview,
   const bound = newAddress && original?.services.some(s=>s.node_id===base.node?.id && s.bind_ip===savedIp)
   const invalidMtu = !Number.isInteger(target) || target < mtuLimits.min || target > mtuLimits.max
 
+  const invalidSection=bound || (checked && (invalidName || invalidRange || invalidIp || invalidMtu)) ? 'general'
+    : listenError || plan?.error ? 'mesh' : groups.find(g=>g.items.some(item=>errors[item.id]))?.section
   const changes:string[]=[]
   const oldName = base.node?.name??base.network.name
   if(name.trim()!==oldName) changes.push((base.node?'节点名称':'网络名称')+' · '+oldName+' → '+name.trim())
@@ -132,8 +137,12 @@ function ConfigEditor({network,node,onClose,onSuccess,unavailable,retryOverview,
     setError('')
     const invalid = invalidName ? 'name' : invalidIp ? 'ip' : invalidRange ? 'cidr' : invalidMtu ? 'mtu' : undefined
     if (invalid) {
-      const field = event.currentTarget.elements.namedItem(invalid)
-      if (field instanceof HTMLInputElement) field.focus()
+      const form=event.currentTarget
+      setSection('general')
+      requestAnimationFrame(()=>{
+        const field=form.elements.namedItem(invalid)
+        if (field instanceof HTMLInputElement) field.focus()
+      })
       return
     }
     if (nameOnly) void apply('publish')
@@ -218,80 +227,79 @@ function ConfigEditor({network,node,onClose,onSuccess,unavailable,retryOverview,
                 <Button type="button" variant="secondary" onClick={()=>void apply('retry')} disabled={!unchanged || locked || !ready}
                   aria-describedby={id+'-retry'}>{pending==='retry' ? '重新下发中…' : '重新下发已保存的配置'}</Button>
               </section>}
-              <Field data-invalid={checked && !!invalidName}>
-                <HelpLabel htmlFor={id+'-name-input'} label={node?'节点名称':'网络名称'} descriptionId={id+'-name'}
-                  help={node?'同步到客户端主机名。使用 1 至 32 个英文字母、数字或短横线，首尾须为字母或数字。':'最多 48 个字符。'}/>
-                <Input id={id+'-name-input'} ref={nameRef} name="name" placeholder={node?networkHints.node:networkHints.name}
-                  value={name} onChange={event => setName(event.target.value)}
-                  maxLength={node ? 32 : 48} disabled={locked} required spellCheck={false}
-                  aria-invalid={checked && !!invalidName} aria-describedby={id+'-name'+(checked && invalidName ? ' '+id+'-name-error' : '')}/>
-                {checked && <FieldError id={id+'-name-error'}>{invalidName}</FieldError>}
-              </Field>
-              {node && <Field data-invalid={(checked && !!invalidIp) || !!bound}>
-                <HelpLabel htmlFor={id+'-ip-input'} label="虚拟 IPv4" descriptionId={id+'-ip'}
-                  help={'选择 '+network.cidr+' 内未被占用的地址。'}/>
-                <Input id={id+'-ip-input'} name="ip" required value={ip} placeholder={networkHints.address(base.network.cidr)}
-                  disabled={locked} onChange={e=>setIp(e.target.value)}
-                  aria-invalid={(checked && !!invalidIp) || !!bound}
-                  aria-describedby={id+'-ip'+((checked && invalidIp) || bound ? ' '+id+'-ip-error' : '')}/>
-                {newAddress && <p className="notice" role="status">修改地址会重建网络实例，连接可能短暂中断。</p>}
-                <FieldError id={id+'-ip-error'}>{bound ? '有服务绑定了该节点的原虚拟 IP。请先修改对应服务的监听地址。' : checked && invalidIp}</FieldError>
-              </Field>}
-              {!node && <Field data-invalid={checked && !!invalidRange}>
-                <HelpLabel htmlFor={id+'-cidr'} label="IPv4 地址范围" descriptionId={id+'-range'}
-                  help={networkHints.editSubnet}/>
-                <Input id={id+'-cidr'} name="cidr" required spellCheck={false} value={cidr} placeholder={networkHints.cidr}
-                    disabled={locked} onChange={e=>setCidr(e.target.value)}
-                    aria-invalid={checked && !!invalidRange} aria-describedby={id+'-range'+(checked && invalidRange?' '+id+'-range-error':'')}/>
-                <FieldError id={id+'-range-error'}>{checked && invalidRange}</FieldError>
-              </Field>}
-              <section className="config-section">
-                <div className="heading">
-                  <h3>{node?'高级配置':'节点默认配置'}</h3>
-                  {node && original && <Button type="button" variant="link" disabled={locked || !ready || !overrides}
-                    onClick={()=>{setInherit(true);setMtu(String(base.network.mtu));setFlags(restoreInherited(values));setError('')}}>
-                    <RotateCcw/>全部恢复继承
-                  </Button>}
-                </div>
-                {node && original && <p className="subtle mb-3">{overrides
-                  ? '独立配置 '+overrides+' 项 · 其余继承网络默认值'
-                  : '全部继承网络默认值。'}
-                </p>}
-                <Field data-invalid={checked && invalidMtu}>
-                  <div className="split-line">
-                    <HelpLabel htmlFor={id+'-mtu-input'} label={node?'节点 MTU（字节）':'默认 MTU（字节）'} descriptionId={id+'-mtu'}
-                      help={'范围 '+mtuLimits.min+' 至 '+mtuLimits.max+' 字节。'}/>
-                    {node && <Button type="button" variant="link" disabled={locked} onClick={()=>{setInherit(!inherit);setError('')}}>
-                      {inherit?'单独设置':<><RotateCcw/>恢复继承</>}
-                    </Button>}
-                  </div>
-                  <Input id={id+'-mtu-input'} name="mtu" value={inherit ? base.network.mtu : mtu} {...mtuLimits} disabled={inherit || locked}
-                    aria-invalid={checked && invalidMtu} aria-describedby={id+'-mtu'+(node && !inherit?' '+id+'-default':'')+(checked && invalidMtu ? ' '+id+'-mtu-error' : '')}
-                    onChange={event => setMtu(event.target.value)} />
-                  {node && !inherit && <FieldDescription id={id+'-default'}>网络默认 · {base.network.mtu} B</FieldDescription>}
-                  <FieldError id={id+'-mtu-error'}>{checked && invalidMtu && mtuError}</FieldError>
-                </Field>
-                {original && <ConfigFlags defaults={original.defaults} values={inputs} member={!!node}
-                  disabled={locked || !ready} change={next=>{setFlags(next);setError('')}}/>}
-                {original && <AdvancedSettings defaults={original.defaults} values={inputs} member={!!node}
+              {node && original && <div className="split-line">
+                <span className="subtle">{overrides ? '独立配置 '+overrides+' 项' : '全部继承网络默认值'}</span>
+                <Button type="button" variant="link" disabled={locked || !ready || !overrides}
+                  onClick={()=>{setInherit(true);setMtu(String(base.network.mtu));setFlags(restoreInherited(values));setError('')}}>
+                  <RotateCcw/>全部恢复继承
+                </Button>
+              </div>}
+              <ConfigTabs section={section} change={setSection} invalid={invalidSection}>
+                {section==='general' && <SettingsGroup title="基础信息">
+                  <Field className="settings-row" data-invalid={checked && !!invalidName}>
+                    <HelpLabel htmlFor={id+'-name-input'} label={node?'节点名称':'网络名称'} descriptionId={id+'-name'}
+                      help={node?'同步到客户端主机名。使用 1 至 32 个英文字母、数字或短横线，首尾须为字母或数字。':'最多 48 个字符。'}/>
+                    <Input id={id+'-name-input'} ref={nameRef} name="name" placeholder={node?networkHints.node:networkHints.name}
+                      value={name} onChange={event => setName(event.target.value)}
+                      maxLength={node ? 32 : 48} disabled={locked} required spellCheck={false}
+                      aria-invalid={checked && !!invalidName} aria-describedby={id+'-name'+(checked && invalidName ? ' '+id+'-name-error' : '')}/>
+                    {checked && <FieldError id={id+'-name-error'}>{invalidName}</FieldError>}
+                  </Field>
+                  {node && <Field className="settings-row" data-invalid={(checked && !!invalidIp) || !!bound}>
+                    <HelpLabel htmlFor={id+'-ip-input'} label="虚拟 IPv4" descriptionId={id+'-ip'}
+                      help={'选择 '+network.cidr+' 内未被占用的地址。'}/>
+                    <Input id={id+'-ip-input'} name="ip" required value={ip} placeholder={networkHints.address(base.network.cidr)}
+                      disabled={locked} onChange={e=>setIp(e.target.value)}
+                      aria-invalid={(checked && !!invalidIp) || !!bound}
+                      aria-describedby={id+'-ip'+((checked && invalidIp) || bound ? ' '+id+'-ip-error' : '')}/>
+                    {newAddress && <p className="notice" role="status">修改地址会重建网络实例，连接可能短暂中断。</p>}
+                    <FieldError id={id+'-ip-error'}>{bound ? '有服务绑定了该节点的原虚拟 IP。请先修改对应服务的监听地址。' : checked && invalidIp}</FieldError>
+                  </Field>}
+                  {!node && <Field className="settings-row" data-invalid={checked && !!invalidRange}>
+                    <HelpLabel htmlFor={id+'-cidr'} label="IPv4 地址范围" descriptionId={id+'-range'}
+                      help={networkHints.editSubnet}/>
+                    <Input id={id+'-cidr'} name="cidr" required spellCheck={false} value={cidr} placeholder={networkHints.cidr}
+                        disabled={locked} onChange={e=>setCidr(e.target.value)}
+                        aria-invalid={checked && !!invalidRange} aria-describedby={id+'-range'+(checked && invalidRange?' '+id+'-range-error':'')}/>
+                    <FieldError id={id+'-range-error'}>{checked && invalidRange}</FieldError>
+                  </Field>}
+                </SettingsGroup>}
+                {section==='mesh' && plan && <SettingsGroup title="组网入口">
+                  <PeerEditor nodes={base.network.nodes} rows={rows} error={plan.error}
+                    busy={locked || !ready} change={next=>{setPeers(next);setError('')}}/>
+                </SettingsGroup>}
+                {original && <AdvancedSettings section={section} defaults={original.defaults} values={inputs} member={!!node}
                   errors={errors} port={listenError?initialPort:port} disabled={locked || !ready}
-                  change={next=>{setFlags(next);setError('')}}/>}
-              </section>
-              {plan && <section className="config-section config-fields">
-                <Field data-invalid={listenError}>
-                  <HelpLabel htmlFor={id+'-port'} label="组网监听端口" descriptionId={id+'-listen'}
-                    help="同时监听 TCP 和 UDP。单独设置监听地址的节点不使用此端口。"/>
-                  <Input id={id+'-port'} name="listen" {...portLimits} value={listen??initialPort}
-                      disabled={locked || !ready} onChange={e=>setListen(e.target.value)}
-                      aria-invalid={listenError} aria-describedby={id+'-listen'+(values.advanced?.listener_urls!==undefined?' '+id+'-custom':'')+(listenError?' '+id+'-listen-error':'')}/>
-                  {values.advanced?.listener_urls!==undefined && <FieldDescription id={id+'-custom'}>
-                    已自定义监听地址。恢复默认监听后才会使用此端口。
-                  </FieldDescription>}
-                  <FieldError id={id+'-listen-error'}>{listenError && '端口须为 1 至 65535 的整数。'}</FieldError>
-                </Field>
-                <PeerSettings nodes={base.network.nodes} rows={rows} error={plan.error}
-                  busy={locked || !ready} change={next=>{setPeers(next);setError('')}}/>
-              </section>}
+                  change={next=>{setFlags(next);setError('')}}>
+                  {section==='general' &&
+                    <Field className="settings-row" data-invalid={checked && invalidMtu}>
+                      <div className="split-line">
+                        <HelpLabel htmlFor={id+'-mtu-input'} label={node?'节点 MTU（字节）':'默认 MTU（字节）'} descriptionId={id+'-mtu'}
+                          help={'范围 '+mtuLimits.min+' 至 '+mtuLimits.max+' 字节。'}/>
+                        {node && <Button type="button" variant="link" disabled={locked} onClick={()=>{setInherit(!inherit);setError('')}}>
+                          {inherit?'单独设置':<><RotateCcw/>恢复继承</>}
+                        </Button>}
+                      </div>
+                      <Input id={id+'-mtu-input'} name="mtu" value={inherit ? base.network.mtu : mtu} {...mtuLimits} disabled={inherit || locked}
+                        aria-invalid={checked && invalidMtu} aria-describedby={id+'-mtu'+(node && !inherit?' '+id+'-default':'')+(checked && invalidMtu ? ' '+id+'-mtu-error' : '')}
+                        onChange={event => setMtu(event.target.value)} />
+                      {node && !inherit && <FieldDescription id={id+'-default'}>网络默认 · {base.network.mtu} B</FieldDescription>}
+                      <FieldError id={id+'-mtu-error'}>{checked && invalidMtu && mtuError}</FieldError>
+                    </Field>}
+                  {section==='mesh' && plan &&
+                    <Field className="settings-row" data-invalid={listenError}>
+                      <HelpLabel htmlFor={id+'-port'} label="组网监听端口" descriptionId={id+'-listen'}
+                        help="同时监听 TCP 和 UDP。单独设置监听地址的节点不使用此端口。"/>
+                      <Input id={id+'-port'} name="listen" {...portLimits} value={listen??initialPort}
+                          disabled={locked || !ready} onChange={e=>setListen(e.target.value)}
+                          aria-invalid={listenError} aria-describedby={id+'-listen'+(values.advanced?.listener_urls!==undefined?' '+id+'-custom':'')+(listenError?' '+id+'-listen-error':'')}/>
+                      {values.advanced?.listener_urls!==undefined && <FieldDescription id={id+'-custom'}>
+                        已自定义监听地址。恢复默认监听后才会使用此端口。
+                      </FieldDescription>}
+                      <FieldError id={id+'-listen-error'}>{listenError && '端口须为 1 至 65535 的整数。'}</FieldError>
+                    </Field>}
+                </AdvancedSettings>}
+              </ConfigTabs>
               {node?.observing && unchanged && <section className="note-stack">
                 <h3>迁移保护 · 待接管</h3>
                 <p className="sub">原实例 {node.instance_id}</p>
@@ -315,6 +323,10 @@ function ConfigEditor({network,node,onClose,onSuccess,unavailable,retryOverview,
           <Button type="button" variant="ghost" disabled={!!pending} onClick={preview ? back : close}>
             {preview ? '返回修改' : unchanged ? '关闭' : '取消'}
           </Button>
+          {!preview && invalidSection && invalidSection!==section && <Button type="button" variant="link"
+            className="notice" onClick={()=>setSection(invalidSection)}>
+            请修正{settingsSections.find(item=>item.section===invalidSection)?.title}
+          </Button>}
           {preview ? <Button key="confirm" type="button" disabled={!review.confirmable} onClick={()=>void apply('publish')}>
             {!pending && <ArrowUpRight />}{pending ? '提交中…' : '确认发布'}
           </Button> : <Button key="preview" type="submit" disabled={!canReview}>{pending==='publish'?'保存中…':nameOnly?'保存修改':'预览变更'}</Button>}

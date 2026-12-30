@@ -8,7 +8,6 @@ import {
   SelectItem, Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui'
 import type {Scope} from '@/components/policy-scope'
-import {Header} from '@/components/feature-header'
 import {Publish} from '@/components/publish'
 import {SettingsGroup} from '@/components/settings-controls'
 import {dnsChange, type DnsEdit} from './dns-draft'
@@ -56,9 +55,8 @@ export function NetworkDns({scope,configure}:{scope:Scope;configure?:(id?:string
     update({records:zone!.zone.records.map((r,i)=>index===i?{...r,...patch}:r)})
   }
   return <>
-    <Header title="DNS 管理"/>
     <SettingsGroup title="默认设置">
-      <div className="settings-row">
+      <div data-setting="magic_dns" className="settings-row">
         <HelpLabel htmlFor="dns-magic-switch" label="Magic DNS" descriptionId="dns-magic-help"
           help="继承默认配置的节点可以通过节点名解析虚拟地址，并使用默认域名与自定义区域。"/>
         <div>
@@ -75,7 +73,7 @@ export function NetworkDns({scope,configure}:{scope:Scope;configure?:(id?:string
           </p>}
         </div>
       </div>
-      <div className="settings-row">
+      <div data-setting="domain" className="settings-row">
         <span>默认域名</span>
         <div className="split-line">
           <span className={dns.domain?'mono wrap-anywhere':'sub'}>{dns.domain||'跟随 EasyTier 默认值'}</span>
@@ -86,7 +84,7 @@ export function NetworkDns({scope,configure}:{scope:Scope;configure?:(id?:string
         当前网络与节点均未开启 Magic DNS，默认域名与自定义区域暂不生效。
       </p>}
     </SettingsGroup>
-    <SettingsGroup title="自定义区域" count={zones.length}
+    <SettingsGroup anchor="zones" title="自定义区域" count={zones.length}
       actions={<Button onClick={()=>setEdit({kind:'zone',index:zones.length,zone:{origin:'',records:[]}})}><Plus/>新增区域</Button>}>
       {!zones.length?<p className="hint">暂无自定义区域。</p>:
         zones.map((z,i)=><section className="dns-zone" key={z.origin}>

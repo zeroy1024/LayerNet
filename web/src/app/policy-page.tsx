@@ -103,7 +103,7 @@ export function PolicyPage({network, gateway, view, configure, onSuccess, enroll
         <Button variant="link" onClick={()=>links.go(view)}>{view==='firewall'?'取消标记':'查看全部'}</Button>
       </div>}
       {telemetry.error && showStats && <Alert variant="destructive"><CircleAlert/><AlertDescription>无法读取运行统计。{message(telemetry.error)}</AlertDescription></Alert>}
-      {view === 'network' && <SettingsPage showDetail={showDetail} scope={scope} gateway={gateway} configure={configure} section={section} openSection={openSection}/>}
+      {view === 'network' && <SettingsPage visit={(tab,key)=>links.go('network',network.id,tab,key)} showDetail={showDetail} scope={scope} gateway={gateway} configure={configure} section={section} openSection={openSection}/>}
       {(view === 'routes' || view === 'services') && <Forwarding scope={scope} kind={view} section={section}
         openSection={openSection} links={links}/>}
       {view === 'firewall' && <Firewall closeCheck={links.closeCheck} scope={scope} section={section} openSection={openSection}/>}

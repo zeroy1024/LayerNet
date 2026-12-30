@@ -3,9 +3,17 @@ import test from 'node:test'
 import {effectiveSettings,setAdvanced,withAdvanced} from '../src/lib/engine/inheritance.ts'
 import {nodeInfo} from '../src/lib/node-info.ts'
 import {
-  advancedChanges,advancedErrors,advancedName,advancedOptions,advancedText,customNames,
+  groups,options,advancedChanges,advancedErrors,advancedName,advancedOptions,advancedText,customNames,
   implicitValue,normalizeSettings,restoreInherited,togglePolarity,
 } from '../src/lib/engine/index.ts'
+
+test('网络和节点共享五类设置，每个开关和参数只属于一个分组',()=>{
+  assert.deepEqual(groups.flatMap(g=>g.flags.map(o=>o.id)).sort(),options.map(o=>o.id).sort())
+  const layout=Object.groupBy(groups,g=>g.section)
+  assert.deepEqual(Object.keys(layout),['general','mesh','dns','security','engine'])
+  assert.deepEqual(Object.values(layout).map(list=>list.flatMap(g=>g.items).length),[8,10,0,4,14])
+  assert.deepEqual(groups.find(g=>g.name==='直连与打洞').flags.map(o=>o.id),['udp_punch','tcp_punch'])
+})
 
 const defaults={latency_first:false,magic_dns:false,relay:false,udp_punch:false,tcp_punch:false}
 const base={defaults,overrides:{}}
@@ -34,7 +42,7 @@ test('旧策略可编辑，节点字段覆盖只改变指定值，零、空列�
 
 test('全部恢复继承只清理节点配置页字段，保留路由及服务覆盖',()=>{
   const node=withAdvanced({udp_punch:true},{...central,disable_ipv6:false,dev_name:'',listener_urls:[]})
-  assert.deepEqual(customNames(node),['UDP 打洞','监听地址','TUN 接口名称','启用 IPv6'])
+  assert.deepEqual(customNames(node),['UDP 打洞','TUN 接口名称','启用 IPv6','监听地址'])
   assert.deepEqual(restoreInherited(node),{advanced:central})
   assert.deepEqual(restoreInherited({latency_first:false,advanced:{socket_mark:0}}),{})
   for (const id of Object.keys(central)) assert.notEqual(advancedName(id),id)
@@ -71,9 +79,9 @@ test('预览保留显式空值，表单清理空行但不清理路由，继承�
   const values=normalizeSettings({advanced:{...central,listener_urls:['  ',''],mapped_listeners:[' tcp://203.0.113.1:11010 ',''],disable_ipv6:true}})
   assert.deepEqual(values.advanced,{...central,listener_urls:[],mapped_listeners:['tcp://203.0.113.1:11010'],disable_ipv6:true})
   assert.deepEqual(advancedChanges({},values,defaults,true,11010,11010),[
+    '启用 IPv6 · 继承（关闭） → 关闭',
     '监听地址 · 继承（tcp://0.0.0.0:11010、udp://0.0.0.0:11010） → 不监听',
     '监听映射 · 继承（无） → tcp://203.0.113.1:11010',
-    '启用 IPv6 · 继承（关闭） → 关闭',
   ])
   assert.deepEqual(advancedChanges(values,values,defaults,true,11010,11010),[])
 })

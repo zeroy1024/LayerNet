@@ -60,7 +60,7 @@ export async function operations(page, local, shots, dir) {
   if(shots) await page.screenshot({path:join(local,'topology.png'),animations:'disabled'})
   await go('系统')
   await page.getByRole('tab',{name:'控制面',selected:true}).waitFor()
-  assert.equal(await page.getByRole('tab',{name:/常规与地址|组网与中继|引擎默认|网络配置|节点覆盖|地址管理/}).count(),0)
+  assert.equal(await page.getByRole('tab',{name:/常规与地址|组网与中继|传输与性能|网络配置|节点覆盖|地址管理/}).count(),0)
   await page.getByRole('heading',{name:'运行监控'}).waitFor()
   const history=page.waitForResponse(r=>r.url().endsWith('/status/history?range=24h'))
   await page.getByText('常驻内存',{exact:true}).first().waitFor()

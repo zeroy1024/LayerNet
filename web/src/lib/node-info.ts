@@ -31,6 +31,12 @@ function nodeRole(gateway:boolean,vpn:boolean):NodeInfo['role'] {
   return gateway ? vpn ? '子网及 VPN 网关' : '子网网关' : vpn ? 'VPN 网关' : '普通节点'
 }
 
+export function nodeCustomNames(node:NetworkNode,policy:Policy) {
+  const custom=customNames(policy.overrides[node.id]??{})
+  if (node.mtu_override!==null) custom.unshift('MTU')
+  return custom
+}
+
 export function nodeInfo(nodes:NetworkNode[],policy:Policy):Map<string,NodeInfo> {
   const resolved=resolveObjects(policy.firewall.objects).map
   const rules=policy.firewall.rules.map(rule=>{
@@ -51,8 +57,7 @@ export function nodeInfo(nodes:NetworkNode[],policy:Policy):Map<string,NodeInfo>
   const targets = policy.services.map(service=>({service,ip:addressNumber(service.target_ip)}))
   return new Map(nodes.map(node=>{
     const overrides = policy.overrides[node.id] ?? {}
-    const custom = customNames(overrides)
-    if (node.mtu_override!==null) custom.unshift('MTU')
+    const custom = nodeCustomNames(node,policy)
     const adv = overrides.advanced ?? {}
     const forwardingCustom:string[] = []
     if (adv.enable_manual_routes!==undefined || adv.routes!==undefined || adv.route_ids!==undefined || adv.excluded_route_ids!==undefined) forwardingCustom.push('路由接收')

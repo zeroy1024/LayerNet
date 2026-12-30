@@ -158,12 +158,10 @@ export async function interactions(page,origin,step) {
   await button('放弃更改',main).click()
   step('手动对端与关联节点')
   await page.getByRole('tab',{name:'组网与中继',exact:true}).click()
-  await page.getByRole('heading',{name:'监听与对端'}).waitFor()
+  await page.getByRole('heading',{name:'监听与端口'}).waitFor()
   assert.equal(await page.getByText(/Gateway · 仅限正式节点/).count(),0)
-  const advanced=button('高级设置',main)
-  assert.equal(await advanced.getAttribute('aria-expanded'),'false')
-  assert.equal(await button('添加对端',main).count(),0)
-  await advanced.click()
+  assert.equal(await button('高级设置',main).count(),0)
+  await button('添加对端',main).waitFor()
   await main.getByRole('heading',{name:/手动对端（Peers）/}).waitFor()
   await button('添加对端',main).click()
   const addr='tcp://192.0.2.1:31010'
@@ -174,25 +172,16 @@ export async function interactions(page,origin,step) {
   await button('添加对端',main).click()
   await main.getByLabel('对端地址 2',{exact:true}).fill(addr)
   await main.getByText(/对端地址不能重复/).waitFor()
-  await advanced.click()
-  await item.waitFor({state:'hidden'})
+  await item.waitFor({state:'visible'})
   assert.ok(await main.getByRole('button',{name:/预览变更/}).first().isDisabled())
-  await advanced.click()
   await expectValue(item,addr)
-  // A field can already be visible while the panel is still expanding.
-  // Verify the actual removal before collapsing and observing the POST.
-  await main.locator('.ln-peer-settings [data-slot=collapsible-content]').evaluate(async el=>{
-    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
-    await Promise.allSettled(el.getAnimations().map(animation=>animation.finished))
-  })
   await button('移除对端 2',main).click()
   await main.getByLabel('对端地址 2',{exact:true}).waitFor({state:'detached'})
   await expectValue(item,addr)
   const previewPeers=main.getByRole('button',{name:/预览变更/}).first()
   assert.ok(await previewPeers.isEnabled(),'移除重复对端后应恢复预览')
-  await advanced.click()
-  await item.waitFor({state:'hidden'})
-  assert.ok(await previewPeers.isEnabled(),'折叠后同一草稿应继续允许预览')
+  await item.waitFor({state:'visible'})
+  assert.ok(await previewPeers.isEnabled(),'修正后同一草稿应继续允许预览')
   const [request]=await Promise.all([
     page.waitForRequest(r=>r.url().endsWith('/preview')&&r.method()==='POST'),
     previewPeers.click(),
@@ -203,7 +192,7 @@ export async function interactions(page,origin,step) {
   await button('确认发布',panel).click({trial:true})
   await escape()
   await button('放弃更改',main).click()
-  console.log('✓ 手动对端、节点关联、重复地址校验和折叠后的预览')
+  console.log('✓ 手动对端、节点关联、重复地址校验和修正后的预览')
   step('节点详情页直接接管与请求锁定')
   await openNetworks(page)
   await openNodes()

@@ -3,7 +3,6 @@ import {serverNowMs} from '@/api'
 import {formatGrantDate} from '@/lib/network-options'
 import {Button, Table, TableBody, TableCell, TableHead, TableHeader, TableRow} from '@/components/ui'
 import type {Scope} from '@/components/policy-scope'
-import {Header} from '@/components/feature-header'
 import {SettingsGroup} from '@/components/settings-controls'
 
 export function NetworkSecurity({scope,showDetail,openMesh}:{scope:Scope;showDetail:(id:string)=>void;openMesh?:()=>void}) {
@@ -16,8 +15,7 @@ export function NetworkSecurity({scope,showDetail,openMesh}:{scope:Scope;showDet
   const peerUrls=[...new Set([...policy.peers,...Object.keys(peerKeys)])]
 
   return <>
-    <Header title="接入安全"/>
-    <div className="access-summary split-line">
+    <div data-setting="identity" className="access-summary split-line">
       <span className="status"><ShieldCheck className="green"/>托管网络强制启用安全模式</span>
       <div className="flex flex-wrap gap-4">
         <span>正式节点 <strong>{network.nodes.length-limited}</strong></span>
@@ -51,7 +49,7 @@ export function NetworkSecurity({scope,showDetail,openMesh}:{scope:Scope;showDet
       </div>:<p className="hint">接入节点后可在此查看身份和凭证。</p>}
     </SettingsGroup>
 
-    {peerUrls.length>0 && <SettingsGroup title="手动对端（Peers）"
+    {peerUrls.length>0 && <SettingsGroup title="对端身份验证"
       actions={openMesh && <Button type="button" variant="link" onClick={openMesh}>组网与中继</Button>}>
       <div className="settings-row">
         <span>已绑定公钥</span><span>{pins} / {peerUrls.length}</span>

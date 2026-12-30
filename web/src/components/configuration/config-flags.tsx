@@ -25,7 +25,7 @@ export function ConfigFlags({defaults,values,member,disabled,change,items=option
       const field = uid+'-'+id
       const choices = [{value:'true',label:'开启'}, {value:'false',label:'关闭'}]
       if (member) choices.unshift({value:'inherit',label:'继承 · '+flagText(defaults[id])})
-      return <Field key={id} className="setting-line" orientation="horizontal">
+      return <Field data-setting={id} key={id} className="setting-line" orientation="horizontal">
         <div>
           <HelpLabel htmlFor={field} label={name} help={note} descriptionId={field+'-help'}/>
           {(custom || !!overridden?.length) && <FieldDescription id={field+'-source'}>

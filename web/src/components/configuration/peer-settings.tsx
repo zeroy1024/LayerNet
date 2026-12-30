@@ -31,7 +31,7 @@ export function PeerSettings(props:PeerProps) {
   </div>
 }
 
-function PeerEditor({nodes,rows,change,error,busy=false,focus}:PeerProps) {
+export function PeerEditor({nodes,rows,change,error,busy=false,focus}:PeerProps) {
   const id = useId()
   const problem = error ? rowProblem(rows,nodes) : undefined
   const invalid = problem?.message===error ? problem : undefined

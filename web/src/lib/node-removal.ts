@@ -62,7 +62,7 @@ export function nodeDependencies(network:Network, node:NetworkNode, policy:Polic
     target:{view:'nodes',detail:id},
   })
   else if (network.nodes.length>1 && network.nodes.every(n=>n.id===id || grants[n.id])) result.push({
-    name:'接入安全', description:'删除后将没有正式节点，请先将其他节点改为正式节点',
+    name:'接入与安全', description:'删除后将没有正式节点，请先将其他节点改为正式节点',
     target:{view:'network',section:'security'},
   })
   return result

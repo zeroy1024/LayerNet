@@ -36,7 +36,7 @@ export function AllocationSection({scope}:{scope:Scope}){
   const changed=edit && (followRange ? !!scope.policy.ipv4_pool :
     edit.start!==pool.start || edit.end!==pool.end || edit.automatic!==pool.automatic)
   return <>
-    <SettingsGroup title="地址分配"
+    <SettingsGroup anchor="pool" title="地址分配"
       help="控制面为节点分配固定 IPv4。节点离线后仍保留地址。VPN 设备使用独立地址池。"
       actions={<Button variant="secondary" onClick={()=>change(pool,!scope.policy.ipv4_pool)}><Pencil/>编辑地址池</Button>}>
       <div className="settings-row">
@@ -71,7 +71,7 @@ export function AllocationSection({scope}:{scope:Scope}){
         </div>
       })}
     </SettingsGroup>}
-    <SettingsGroup title="地址占用"
+    <SettingsGroup anchor="usage" title="地址占用"
       count={<>{needle?filtered.length+' / '+assignments.length:assignments.length} 个{occupied.size>usage.used && !needle?' · 池外 '+(occupied.size-usage.used)+' 个':''}</>}
       actions={!!assignments.length && <SettingsSearch label="搜索地址占用" placeholder="名称或虚拟 IP" value={search} onChange={setSearch}/>}>
       {filtered.length ? <div className="table-wrap">

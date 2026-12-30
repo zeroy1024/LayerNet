@@ -25,8 +25,8 @@ const views = [
   ['network', /^常规与地址$/, '编辑地址池', '起始地址'],
   ['network&section=mesh', /组网与中继/],
   ['network&section=dns', /DNS 管理/],
-  ['network&section=security', /接入安全/],
-  ['network&section=engine', /引擎默认/],
+  ['network&section=security', /接入与安全/],
+  ['network&section=engine', /传输与性能/],
   ['system&section=gateway', /^Gateway$/],
   ['system&section=account', /账户与安全/],
   ['system&section=appearance', /界面外观/],
@@ -375,21 +375,19 @@ async function review(page, origin, width, height, touch) {
         await selectTab('常规与地址')
       }
       if (view==='network&section=engine') {
-        const group = button(main,'直连与打洞')
-        const search = main.getByLabel('搜索引擎参数')
         const limit = main.getByLabel('接收限速（B/s）',{exact:true})
-        await activate(group,touch)
-        await search.fill('传输与性能')
         await limit.fill('0')
         assert.equal(await limit.getAttribute('aria-invalid'),'true')
+        await activate(main.getByText('搜索设置',{exact:true}),touch)
+        const search=page.getByLabel('搜索设置项')
         await search.fill('没有这个参数')
-        await main.getByText('没有匹配的引擎参数。').waitFor()
+        await page.getByText('没有匹配的设置。').waitFor()
+        await search.fill('instance_recv_bps_limit')
+        await activate(page.getByRole('option',{name:/接收限速/}),touch)
         assert.ok(await button(main,/预览变更/).isDisabled())
-        await activate(button(main,'接收限速（B/s）'),touch)
         assert.equal(await limit.inputValue(),'0')
         await activate(button(main,'放弃更改'),touch)
-        await activate(button(main,'清除搜索'),touch)
-        assert.equal(await group.getAttribute('aria-expanded'),'true')
+        assert.equal(await main.locator('[data-slot=collapsible-trigger]').count(),0)
         await layout(page)
       }
       if (view==='system&section=gateway') {
@@ -466,7 +464,7 @@ async function review(page, origin, width, height, touch) {
       assert.equal(await railWidth(),expanded)
     }
     await main.getByRole('heading',{name:'控制面',exact:true}).first().waitFor()
-    assert.equal(await page.getByRole('tab',{name:/常规与地址|组网与中继|引擎默认|网络默认|节点覆盖|地址分配|地址管理|网络配置/}).count(),0)
+    assert.equal(await page.getByRole('tab',{name:/常规与地址|组网与中继|传输与性能|网络默认|节点覆盖|地址分配|地址管理|网络配置/}).count(),0)
     await selectTab('账户与安全')
     await main.getByText('管理员认证',{exact:true}).waitFor()
     await selectTab('界面外观')

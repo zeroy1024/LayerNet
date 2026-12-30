@@ -98,7 +98,7 @@ export async function derpChecks(context,origin,network,step) {
       assert.deepEqual(policy.network_options,{dns:{domain:'test.lan'},
         derp:{enabled:true,endpoints:[{url:first,enabled:true,region:'香港'}]}})
       await expect(master).toBeChecked()
-      await page.getByRole('tab',{name:'接入安全'}).click()
+      await page.getByRole('tab',{name:'接入与安全'}).click()
       await page.getByText(/托管网络强制启用安全模式/).waitFor()
       await expect(button('关闭安全模式')).toHaveCount(0)
       await page.getByRole('tab',{name:'组网与中继'}).click()
@@ -162,13 +162,13 @@ export async function derpChecks(context,origin,network,step) {
       await expect(master).toBeChecked()
       policy.network_options.credentials={[net.nodes[1].id]:{expiry_unix:2000000000,reusable:false,allow_relay:false}}
       await page.reload()
-      await button('查看下发范围与路由').click()
+      await page.getByRole('heading',{name:'下发范围与路由'}).waitFor()
       await page.getByText('凭证节点 · 不下发',{exact:true}).waitFor()
       await page.getByText('1 条',{exact:true}).waitFor()
       await overflow()
       assert.equal(commits,previous+7)
     }
     assert.deepEqual(errors,[])
-    console.log('✓ DERP 桌面与移动端、接入安全、导入筛选、预览发布、凭证排除、路由')
+    console.log('✓ DERP 桌面与移动端、接入与安全、导入筛选、预览发布、凭证排除、路由')
   } finally { await page.close() }
 }

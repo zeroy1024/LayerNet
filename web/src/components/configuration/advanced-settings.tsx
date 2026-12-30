@@ -1,13 +1,16 @@
-import {useId, useState} from 'react'
-import {ChevronRight, RotateCcw} from 'lucide-react'
+import {useId, type ReactNode} from 'react'
+import {RotateCcw} from 'lucide-react'
 import type {NetworkNode} from '@/api'
 import type {Advanced,Settings} from '@/policy'
 import {withAdvanced} from '@/lib/engine/inheritance'
 import {
-  Button, Collapsible, CollapsibleContent, CollapsibleTrigger, Field, FieldDescription, FieldError,
+  Button, Field, FieldDescription, FieldError,
   HelpLabel, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Textarea,
 } from '@/components/ui'
 import {advancedText, groups, implicitValue, togglePolarity, type AdvancedOption, type advancedErrors} from '@/lib/engine/index'
+import type {SettingsSection} from '@/lib/navigation'
+import {SettingsGroup} from '@/components/settings-controls'
+import {ConfigFlags} from './config-flags'
 
 type Props={
   defaults:Settings
@@ -15,56 +18,29 @@ type Props={
   member:boolean
   disabled:boolean
   port:number
-  query?:string
   errors:ReturnType<typeof advancedErrors>
   change:(next:Partial<Settings>)=>void
-  overrideNodes?:Map<string,NetworkNode[]>
+  overrides?:Record<string,NetworkNode[]>
   onConfigureNode?:(id:string)=>void
 }
 
-export function AdvancedSettings(props:Props) {
-  const {values,member,errors,overrideNodes,query=''}=props
-  const [expanded,setExpanded]=useState<string[]>([])
-  const needle=query.trim().toLowerCase().replaceAll('-', '_')
-  const visible=needle ? groups.map(({name,items})=>({
-    name, items:items.filter(item=>[name,item.name,item.id].some(text=>text.toLowerCase().includes(needle))),
-  })).filter(group=>group.items.length) : groups
-  if (!visible.length) return <p role="status" className="hint">没有匹配的引擎参数。</p>
-
-  return <div className="advanced-groups">{visible.map(({name,items})=>{
-    const count=items.filter(({id})=>values.advanced?.[id]!==undefined).length
-    const overridden=member ? 0 : items.filter(({id})=>(overrideNodes?.get(id)?.length ?? 0)>0).length
-    const invalid=items.filter(({id})=>errors[id]).length
-    const summary=<span className={invalid?'notice':count||overridden?'blue':'sub'}>
-      {invalid ? invalid+' 项待修正' :
-        [
-          count ? count+(member?' 项独立配置':' 项自定义') : '',
-          overridden ? overridden+' 项节点覆盖' : '',
-        ].filter(Boolean).join(' · ') || items.length+' 项'}
-    </span>
-    const fields=<div className="config-flags">{items.map(option=>
-      <AdvancedField key={option.id} {...props} option={option}/>
-    )}</div>
-    if (needle) return <section key={name} className="advanced-section">
-      <h3 className="split-line">{name}{summary}</h3>
-      {fields}
-    </section>
-    return <Collapsible key={name} className="advanced-section" open={expanded.includes(name)}
-      onOpenChange={open=>setExpanded(current=>open?[...current,name]:current.filter(group=>group!==name))}>
-      <CollapsibleTrigger type="button" aria-label={name}>
-        <ChevronRight aria-hidden/>{name}{summary}
-      </CollapsibleTrigger>
-      <CollapsibleContent>{fields}</CollapsibleContent>
-    </Collapsible>
-  })}</div>
+export function AdvancedSettings({section,children,...props}:Props & {section:SettingsSection;children?:ReactNode}) {
+  return groups.filter(group=>group.section===section).map(({name,items,flags},i)=>
+    <SettingsGroup key={name} title={name}>
+      {i===0 && children}
+      {!!flags.length && <ConfigFlags {...props} items={flags}/>}
+      {!!items.length && <div className="config-flags">{items.map(option=>
+        <AdvancedField key={option.id} {...props} option={option}/>
+      )}</div>}
+    </SettingsGroup>)
 }
 
-function AdvancedField({option,values,defaults,member,port,disabled,errors,change,overrideNodes,onConfigureNode}:Props & {option:AdvancedOption}) {
+function AdvancedField({option,values,defaults,member,port,disabled,errors,change,overrides,onConfigureNode}:Props & {option:AdvancedOption}) {
   const field=useId()
   const {id,name,note}=option
   const value=values.advanced?.[id]
   const custom=value!==undefined
-  const overridden=!member ? overrideNodes?.get(id) : undefined
+  const overridden=!member ? overrides?.[id] : undefined
   const implicit=implicitValue(option,values.udp_punch??defaults.udp_punch,port)
   const base=member ? defaults.advanced?.[id]??implicit : implicit
   const inherited=advancedText(id,base)
@@ -89,7 +65,7 @@ function AdvancedField({option,values,defaults,member,port,disabled,errors,chang
       ...option.kind==='flag' ? [{value:'true',label:'开启'},{value:'false',label:'关闭'}] : option.choices,
     ]
     const selected=!custom?'inherit':typeof value==='boolean'?String(togglePolarity(id,value)):String(value)
-    return <Field className={'setting-line'+(option.kind==='algorithm'?' algorithm-line':'')} orientation="horizontal">
+    return <Field data-setting={id} className={'setting-line'+(option.kind==='algorithm'?' algorithm-line':'')} orientation="horizontal">
       <div>{label}{details}</div>
       <Select items={choices} disabled={disabled} value={selected} onValueChange={choice=>{
         if (choice===null || disabled) return
@@ -114,7 +90,7 @@ function AdvancedField({option,values,defaults,member,port,disabled,errors,chang
     'aria-invalid':!!error,'aria-describedby':description,placeholder:option.placeholder,
   }
   const current=value??base
-  return <Field className="advanced-input" data-invalid={!!error}>
+  return <Field data-setting={id} className="advanced-input" data-invalid={!!error}>
     <div className="split-line">
       {label}
       {(toggle || custom) && <Button type="button" variant="link" disabled={disabled}

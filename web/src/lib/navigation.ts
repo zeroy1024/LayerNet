@@ -3,6 +3,15 @@ import type {Network} from '../api/networks.ts'
 export type View = 'overview'|'networks'|'nodes'|'connections'|'routes'|'services'|'firewall'|'vpn'
   |'activity'|'network'|'import'|'system'
 
+export const settingsSections = [
+  {section:'general',title:'常规与地址'},
+  {section:'mesh',title:'组网与中继'},
+  {section:'dns',title:'DNS 管理'},
+  {section:'security',title:'接入与安全'},
+  {section:'engine',title:'传输与性能'},
+] as const
+export type SettingsSection = typeof settingsSections[number]['section']
+
 export type Page = {view:View; section?:string; title:string}
 export type Group = {label:string; divider?:boolean; pages:Page[]}
 
@@ -42,13 +51,7 @@ export const navigation:Group[] = [
     {view:'activity',section:'versions',title:'配置版本'},
     {view:'activity',section:'incidents',title:'系统事件'},
   ]},
-  {label:'设置',pages:[
-    {view:'network',section:'general',title:'常规与地址'},
-    {view:'network',section:'mesh',title:'组网与中继'},
-    {view:'network',section:'dns',title:'DNS 管理'},
-    {view:'network',section:'security',title:'接入安全'},
-    {view:'network',section:'engine',title:'引擎默认'},
-  ]},
+  {label:'设置',pages:settingsSections.map(item=>({view:'network',...item}))},
   {label:'系统',pages:[
     {view:'system',title:'控制面'},
     {view:'system',section:'gateway',title:'Gateway'},
