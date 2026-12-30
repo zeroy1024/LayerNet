@@ -30,29 +30,59 @@ async function check(name,extension,content) {
   }
 }
 
+async function snapshot(page,name) {
+  if(!selected(name)) return
+  await page.mouse.move(0,0)
+  await page.evaluate(()=>document.fonts.ready)
+  const grab=()=>page.screenshot({animations:'disabled',caret:'hide',scale:'css'})
+  let image=await grab(),stable=false
+  for(let n=0;n<10;n++) {
+    await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))))
+    const next=await grab()
+    if(image.equals(next)){stable=true; break}
+    image=next
+  }
+  assert.ok(stable,'画面未稳定 '+name)
+  await check(name,'png',image)
+  await check(name,'aria',Buffer.from(await page.locator('body').ariaSnapshot()))
+  count++
+}
+
+async function exerciseBatch(browser,width,height,theme) {
+  const prefix=width+'-'+theme+'-batch-'
+  if(!['selection','edit','review'].some(scene=>selected(prefix+scene)))return
+  const {page,go,dialog,button,state,handlers,path,writes,expect,cleanup}=await workspace(browser,{width,height,theme,stream:true})
+  try {
+    const [a,b,c]=state.network.nodes
+    a.mtu_override=1300
+    b.mtu_override=null
+    c.mtu_override=1250
+    handlers.set('POST '+path+'/preview',reply=>reply({affected:[a.id],impacts:{[a.id]:'rebuild'},warnings:[]}))
+    await go('nodes')
+    for(const node of [a,b])await page.getByRole('checkbox',{name:'选择节点 '+node.name}).check()
+    const edit=button('批量修改覆盖配置')
+    await expect(edit).toBeEnabled()
+    await snapshot(page,prefix+'selection')
+    await edit.click()
+    await button('所选节点全部恢复继承',dialog).click()
+    const preview=button('预览变更',dialog)
+    await expect(preview).toBeEnabled()
+    await snapshot(page,prefix+'edit')
+    await preview.click()
+    await expect(button('确认发布',dialog)).toBeEnabled()
+    await snapshot(page,prefix+'review')
+    assert.deepEqual(writes.map(w=>[w.method,w.key,w.data.revision,w.data.reset_mtu]),[
+      ['POST',path+'/preview',state.network.revision,[a.id]],
+    ])
+  } finally {await cleanup()}
+}
+
 async function exercise(browser,width,height,theme) {
   const prefix=width+'-'+theme+'-'
   const full=sizes.slice(0,4).some(([w])=>width===w)
   const {page,go,dialog,button,state,responses,handlers,path,writes,expect,origin,cleanup}=await workspace(browser,{width,height,theme,stream:true})
   const first=state.network.nodes[0]
-  async function shot(scene) {
-    const name=prefix+scene
-    if(!selected(name)) return
-    await page.mouse.move(0,0)
-    await page.evaluate(()=>document.fonts.ready)
-    const grab=()=>page.screenshot({animations:'disabled',caret:'hide',scale:'css'})
-    let image=await grab(),stable=false
-    for(let n=0;n<10;n++) {
-      await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))))
-      const next=await grab()
-      if(image.equals(next)){stable=true; break}
-      image=next
-    }
-    assert.ok(stable,'画面未稳定 '+name)
-    await check(name,'png',image)
-    await check(name,'aria',Buffer.from(await page.locator('body').ariaSnapshot()))
-    count++
-  }
+  const shot=scene=>snapshot(page,prefix+scene)
   async function visit(key,title) {
     await go(key.replace('/','&section='))
     await page.waitForFunction(t=>document.title.startsWith(t+' ·') && document.querySelector('main')?.innerText.trim() &&
@@ -163,12 +193,13 @@ async function exercise(browser,width,height,theme) {
     }
     assert.equal(writes.filter(w=>w.key!==path+'/preview').length,states?1:0)
   } finally {await cleanup()}
+  if(full)await exerciseBatch(browser,width,height,theme)
   console.log('FE '+prefix+'completed '+count+' snapshots, differences '+mismatches.length)
 }
 await withBrowser(async browser=>{
   for (const [width,height] of sizes) for (const theme of ['light','dark']) await exercise(browser,width,height,theme)
 })
 assert.ok(count>0,'未匹配页面')
-if(!filter)assert.equal(count,(29+12)*8+6*8)
+if(!filter)assert.equal(count,(29+12+3)*8+6*8)
 assert.deepEqual(mismatches,[],'请核对 .local/web-baseline/differences '+mismatches.join(', '))
 console.log('✓ '+count+' 张固定视口截图与可访问性树核对完成，仅使用模拟数据')
