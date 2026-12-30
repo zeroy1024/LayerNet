@@ -1,3 +1,6 @@
+import {channelLabel,flowRate,millis,percent} from '../src/lib/link-format.ts'
+import {rate} from '../src/lib/traffic.ts'
+import {channelCounts,pair,peerName} from '../src/features/connections/readings.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {channelSummary, connectivity, indexTargets, linkReading} from '../src/lib/connectivity.ts'
@@ -236,4 +239,22 @@ test('只从中继选路读取路径延迟，忽略自身、外部节点、离�
   const [link]=result.edges
   assert.deepEqual(linkReading(link,'a'),{from:'a',latency:11,protocol:'',loss:null})
   assert.deepEqual(linkReading(link,'b'),{from:'b',latency:17,protocol:'',loss:null})
+})
+
+test('拓扑、矩阵和路径共用读数格式，保留缺测、零值与方向',()=>{
+  assert.equal(millis(null),'—')
+  assert.equal(millis(0),'0 ms')
+  assert.equal(percent(0),'0%')
+  assert.equal(percent(null),'—')
+  const traffic={forward:{bytesPerSecond:1000},reverse:null}
+  assert.equal(flowRate({source:'a'},traffic,'a'),rate(8000))
+  assert.equal(flowRate({source:'a'},traffic,'b'),rate(null))
+  const forward={...peer(2,1),hole_punched:true}
+  const reverse={...peer(1,2),hole_punched:false}
+  const readings=new Map([['a',reading(1,[forward])],['b',reading(2,[reverse])]])
+  assert.equal(pair(nodes[0],nodes[1],readings).channels[0],forward)
+  assert.equal(pair(nodes[1],nodes[0],readings).channels[0],reverse)
+  assert.equal(channelLabel(forward),'UDP · 打洞直连')
+  assert.equal(channelCounts([forward,reverse,peer(3,null)]),'打洞 1 · 普通 1 · 方式未知 1')
+  assert.equal(peerName({nodes},readings,42),'Peer 42')
 })

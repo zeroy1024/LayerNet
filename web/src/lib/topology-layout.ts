@@ -1,6 +1,5 @@
 import type {NetworkNode} from '../api'
 import type {Policy} from '../policy'
-import type {Node, XYPosition} from '@xyflow/react'
 import type {Link} from './connectivity'
 import {prefixOf} from './route-plan.ts'
 
@@ -59,7 +58,8 @@ export function branchesFor(resources:TopologyResource[], compact:boolean, focus
   })
 }
 
-type Box={id:string;position:{x:number;y:number};width:number;height:number}
+type XYPosition={x:number;y:number}
+type Box={id:string;position:XYPosition;width:number;height:number}
 function box(id:string,x:number,y:number,width:number,height:number):Box {
   return {id,position:{x:x-width/2,y},width,height}
 }
@@ -175,7 +175,7 @@ export function linkCurve({source,target}:Pick<Link,'source'|'target'>,a:XYPosit
   }
 }
 
-export type LabelBox=Pick<Node,'id'|'position'|'width'|'height'>
+export type LabelBox={id:string;position:XYPosition;width?:number;height?:number}
 
 // Start at the midpoint and try both sides before moving farther out.
 const labelStops=[.5,...Array.from({length:16},(_,i)=>(i+1)/40).flatMap(d=>[.5-d,.5+d])]

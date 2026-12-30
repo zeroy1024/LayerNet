@@ -18,7 +18,9 @@ import {connectivity, type Link} from '@/lib/connectivity'
 import {previewLayout} from '@/lib/topology-layout'
 import type {View} from '@/lib/navigation'
 import {OverviewTraffic} from './overview-traffic'
-import {mapTypes, mapGateways, useTopology, type MapPoint, type OpenPath} from '@/features/connections/topology'
+import {mapTypes,mapGateways,type MapPoint} from '@/components/topology/map-elements'
+import {useTopology} from '@/components/topology/use-topology'
+import type {OpenPath} from '@/components/topology/link-quality'
 import '@/overview.css'
 
 type OverviewProps = {
