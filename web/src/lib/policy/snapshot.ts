@@ -1,11 +1,10 @@
+import {stamp as time} from '../time.ts'
 import type {Snapshot} from '../../api/history.ts'
 import type {Policy,Settings} from '../../api/policy.ts'
 import {advancedName,advancedText,options} from '../engine/index.ts'
 import {objectIdOf,transport} from '../firewall.ts'
 import {vpnBindings} from '../vpn.ts'
 import {ownerName,peerRows} from './peers.ts'
-
-export const time=(v:number)=>new Date(v*1000).toLocaleString('zh-CN',{hour12:false})
 
 export function snapshotLines(s:Snapshot){
   const rows=new Map<string,{label:string;detail:string}>()

@@ -1,6 +1,6 @@
 import type {Network,NetworkEvent} from '../../api/networks.ts'
 import type {Revision} from '../../api/history.ts'
-import {time} from '../../lib/policy/snapshot.ts'
+import {stamp as time} from '../../lib/time.ts'
 
 export type EventFilter = 'events'|'alerts'|'audit'
 export const labels:Record<string,string>={online:'上线',offline:'断开',loss:'丢包超限',recovered:'链路恢复',change:'变更',applied:'同步',error:'失败',audit:'操作'}

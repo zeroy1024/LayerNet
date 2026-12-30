@@ -1,7 +1,7 @@
 import {TableAction} from '@/components/table-action'
 import type {Network, NetworkNode, NetworkEvent} from '@/api'
 import type {Revision} from '@/api/history'
-import {time} from '@/lib/policy/snapshot'
+import {stamp as time} from '@/lib/time'
 import {Badge, Button, Table, TableHeader, TableHead, TableBody, TableRow, TableCell} from '@/components/ui'
 import {State} from '@/components/status'
 import {labels} from './filter'
