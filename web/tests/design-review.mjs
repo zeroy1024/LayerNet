@@ -27,7 +27,6 @@ const views = [
   ['network&section=dns', /DNS 管理/],
   ['network&section=security', /接入安全/],
   ['network&section=engine', /引擎默认/],
-  ['firewall&section=check', /访问检查/],
   ['system&section=gateway', /^Gateway$/],
   ['system&section=account', /账户与安全/],
   ['system&section=appearance', /界面外观/],
@@ -286,6 +285,15 @@ async function review(page, origin, width, height, touch) {
       await page.goto(url(view),{waitUntil:'domcontentloaded'})
       await main.getByRole('heading',{name:heading}).first().waitFor()
       await layout(page)
+      if (view==='firewall') {
+        assert.equal(await page.getByRole('tab',{name:'访问检查'}).count(),0)
+        await activate(button(main,'访问检查'),touch)
+        const check=page.getByRole('dialog',{name:'访问检查'})
+        await check.waitFor()
+        await layout(page,true)
+        await activate(button(check,'关闭'),touch)
+        await check.waitFor({state:'hidden'})
+      }
       if (view === 'overview') {
         const extended=(width===1440 && theme==='浅色') || (width===320 && theme==='深色')
         await overviewChecks(page,network,touch,extended,label=>{step=width+'px · '+theme+' · '+label})

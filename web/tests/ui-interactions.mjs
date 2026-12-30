@@ -240,8 +240,8 @@ export async function interactions(page,origin,step) {
   await page.getByText(/所选网络不存在/).waitFor()
   assert.equal(await button('添加规则').count(),0)
   await chooseNetwork(page,network.name,{empty:true})
-  await page.getByRole('tab',{name:'访问检查'}).click()
-  const flow=page.getByRole('main')
+  await button('访问检查').click()
+  const flow=page.getByRole('dialog',{name:'访问检查'})
   assert.ok(new URLSearchParams(new URL(page.url()).hash.split('?')[1]).get('network')===network.id,
     '失效书签重新选择的网络不匹配')
   step('检查失败后清除旧结论')
@@ -254,7 +254,7 @@ export async function interactions(page,origin,step) {
   await flow.getByText(/模拟读取失败/).waitFor()
   assert.equal(await flow.getByText('模拟旧结论').count(),0)
   assert.equal(await button('从检查结果添加规则',flow).count(),0)
-  await page.getByRole('tab',{name:'访问规则'}).click()
+  await escape()
 
   step('重复比较版本时读取失败')
   await go('activity')

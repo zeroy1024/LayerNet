@@ -74,18 +74,22 @@
   .policy-list td[data-kind=toggle] { grid-row: 1; grid-column: 2; justify-self: end; align-self: center; }
 }
 @media (max-width: 480px) {
-  .feature-actions:has(.rule-locate) .rule-locate { grid-column: 1 / -1; }
+  .feature-actions:has(#default-action) .rule-locate { grid-column: 1 / -1; }
 }
 
-.flow-test { max-width: 48rem; }
+[data-slot=dialog-content].flow-test { --panel-width: 38rem; }
+.flow-test .related-scope { margin: 0; }
+.flow-test .notice-row .flex { width: 100%; }
+.flow-test .notice-row button { max-width: 100%; height: auto; white-space: normal; }
+.flow-test .notice-row > * { min-width: 0; overflow-wrap: anywhere; }
+.flow-test .notice-row { grid-template-columns: minmax(0,1fr); }
 .flow-fields { display: grid; gap: var(--group-space); grid-template-columns: minmax(0,1fr); }
 .flow-fields [data-slot=field-set] { gap: var(--group-space); }
 .flow-fields .notice-row { display: grid; gap: var(--s2); justify-items: start; }
 .flow-fields .notice-row .split-line { width: 100%; }
 .flow-fields .notice-row .split-line strong { font-size: var(--type-heading); }
-@media (max-width:480px) {
-  .feature-actions:has(#default-action) { grid-template-columns: minmax(0,1fr) auto; }
-  .feature-actions :has(> #default-action) { grid-column: auto; }
+@media (max-width: 480px) {
+  .feature-actions:has(#default-action) > div { justify-content: space-between; }
 }
 
 .route-tabs[data-slot=tabs] { min-width: 0; gap: var(--section-space); }

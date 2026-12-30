@@ -14,6 +14,8 @@ test('页面名称、路由、标签与原有书签一致',()=>{
     const [view,section]=url.split('/')
     assert.equal(resolve(view,section).page.title,title)
   }
+  assert.equal(resolve('firewall','check').page.title,'访问规则')
+  assert.equal(resolve('firewall','check').section,'check')
   assert.equal(resolve('routes','manual').section,'')
   assert.equal(resolve('routes','receive').section,'receive')
   assert.equal(resolve('routes','consumers').page.section,'exit')
@@ -80,4 +82,16 @@ test('节点详情保留来自概览的筛选，仅在原网络有效',()=>{
     assert.equal(commands[2].focus,undefined)
     assert.notEqual(commands[2].section,'pending')
   }
+})
+
+test('访问检查沿用规则页，关闭替换旧书签，切换网络清除服务定位',()=>{
+  const calls=[]
+  const links=workspaceLinks(resolve('firewall','check',{focus:'service'}),(target,replace=false)=>
+    calls.push([validateSearch(target),replace]))
+  links.closeCheck('hit')
+  links.switchNetwork('b')
+  assert.deepEqual(calls,[
+    [{view:'firewall',network:'a',focus:'hit'},true],
+    [{view:'firewall',network:'b'},false],
+  ])
 })

@@ -511,9 +511,11 @@ export async function vpnNetworks(context,origin,shots) {
     assert.deepEqual(rule.destinations,[saved.ip])
     assert.equal(rule.source_ports,'50000-51000')
     assert.equal(rule.ports,'22')
-    await tab('访问检查').click()
-    await page.getByLabel('源 IP',{exact:true}).fill(saved.ip)
-    await expect(page.getByText('出差 · 手机 · 经 '+nodes[1].name,{exact:true})).toBeVisible()
+    await button('访问检查').click()
+    await dialog.getByLabel('源 IP',{exact:true}).fill(saved.ip)
+    await expect(dialog.getByText('出差 · 手机 · 经 '+nodes[1].name,{exact:true})).toBeVisible()
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({state:'hidden'})
     await go('import')
     const draft={...sample,name:'VPN 导入',nodes:sample.nodes.slice(0,2),policy}
     const upload=payload=>page.getByLabel('选择网络草稿文件').setInputFiles({

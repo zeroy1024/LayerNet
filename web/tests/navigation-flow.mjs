@@ -31,7 +31,7 @@ await withBrowser(async browser=>{
       }
       previous={title,params:current}
     }
-    console.log('✓ 29 个页面的直达链接、刷新、后退和前进')
+    console.log('✓ '+pages.length+' 个页面的直达链接、刷新、后退和前进')
     await go('nodes&detail='+state.network.nodes[0].id)
     await page.locator('.node-inspector').waitFor()
     await chooseNetwork(page,state.other.name)

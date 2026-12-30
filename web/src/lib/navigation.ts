@@ -32,7 +32,6 @@ export const navigation:Group[] = [
   {label:'防火墙',pages:[
     {view:'firewall',title:'访问规则'},
     {view:'firewall',section:'objects',title:'地址对象'},
-    {view:'firewall',section:'check',title:'访问检查'},
   ]},
   {label:'VPN',pages:[
     {view:'vpn',title:'VPN 网络'},
@@ -105,7 +104,8 @@ export function resolvePage(search:WorkspaceSearch,available?:Network[]) {
   const missing = !!available && !!search.network && !network && !standalone(search.view)
   const view = !network && !missing && !standalone(search.view) ? 'networks' : search.view
   const {group,page} = locationFor(view,search.vpn_network ? undefined : search.section)
-  const section = view==='routes' && (search.section==='receive'||search.section==='consumers')
+  const section = (view==='routes' && (search.section==='receive'||search.section==='consumers')) ||
+    (view==='firewall' && search.section==='check')
     ? search.section : page.section ?? ''
   const nodeFilter=view==='nodes' && ['online','issues','applied'].includes(search.focus??'') ? search.focus:undefined
   const waiting=view==='nodes' && search.section==='pending'
@@ -116,7 +116,7 @@ export type WorkspaceLocation = ReturnType<typeof resolvePage>
 export type Navigate = (target:WorkspaceSearch,replace?:boolean)=>void
 
 // Always construct a fresh search so a resource ID cannot follow the user
-// to a different network. Only in-page topology and route selections replace.
+// to a different network. Closing a linked check replaces its URL so Back returns to the source.
 export function workspaceLinks({network,view,section,nodeFilter,waiting}:WorkspaceLocation,navigate:Navigate) {
   const current=network?.id??''
   const go = (view:View, network=current, section?:string, focus?:string, peer?:string) =>
@@ -126,7 +126,7 @@ export function workspaceLinks({network,view,section,nodeFilter,waiting}:Workspa
     ? locationFor('networks').page : item.pages.find(p=>network || standalone(p.view))
   return {
     go,visit,entry,
-    switchNetwork:(id:string)=>go(standalone(view)?'overview':view,id,standalone(view)?undefined:section),
+    switchNetwork:(id:string)=>go(standalone(view)?'overview':view,id,standalone(view)||section==='check'?undefined:section),
     showDetail:(detail?:string,panel?:string)=>navigate({
       view:'nodes',network:current,section:panel??(waiting?'pending':undefined),detail,
       ...(!panel && nodeFilter?{focus:nodeFilter}:{}),
@@ -135,7 +135,8 @@ export function workspaceLinks({network,view,section,nodeFilter,waiting}:Workspa
     replaceTopologyFocus:(focus?:string)=>navigate({view:'connections',network:current,section:'topology',focus:focus||undefined},true),
     openVpnNetwork:(vpn_network?:string,focus?:string)=>navigate({view:'vpn',network:current,vpn_network,focus}),
     openGateways:(focus?:string)=>go('vpn',current,'gateways',focus),
-    openSection:(panel:string)=>view==='routes'
+    closeCheck:(focus?:string)=>navigate({view:'firewall',network:current,focus},true),
+    openSection:(panel:string)=>view==='routes' || (view==='firewall' && section==='check')
       ? navigate({view,network:current,section:panel||undefined},true)
       : go(view,current,panel||undefined),
   }

@@ -52,6 +52,8 @@ export function WorkspaceSearch({network,networks,go,inspect,openVpnNetwork}:{
     for (const n of network?.nodes ?? []) items.push({
       key:'node-'+n.id,label:n.name,hint:'节点 · '+n.ip+' · '+(n.revoked?'已撤销授权':n.state==='waiting'?'待接入':n.online?'在线':'离线'),icon:Hexagon,visit:()=>inspect(n.id),
     })
+    if (network) items.push({key:'firewall-check',label:'访问检查',hint:'防火墙 · 工具',icon:ShieldCheck,
+      visit:()=>go('firewall',network.id,'check')})
     if (policy.data && network) {
       const {routes,services,vpn,firewall} = policy.data
       const owner=(id:string)=>network.nodes.find(n=>n.id===id)?.name ?? '节点已移除'

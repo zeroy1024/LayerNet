@@ -106,7 +106,7 @@ export function PolicyPage({network, gateway, view, configure, onSuccess, enroll
       {view === 'network' && <SettingsPage showDetail={showDetail} scope={scope} gateway={gateway} configure={configure} section={section} openSection={openSection}/>}
       {(view === 'routes' || view === 'services') && <Forwarding scope={scope} kind={view} section={section}
         openSection={openSection} links={links}/>}
-      {view === 'firewall' && <Firewall scope={scope} section={section} openSection={openSection}/>}
+      {view === 'firewall' && <Firewall closeCheck={links.closeCheck} scope={scope} section={section} openSection={openSection}/>}
       {view === 'vpn' && <Vpn key={vpnNetwork ? 'network-'+vpnNetwork : section} scope={scope}
         section={section} openNode={id=>showDetail(id,'vpn')} openGateways={openGateways} networkId={vpnNetwork} openNetwork={openVpnNetwork}/>}
     </div>

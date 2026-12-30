@@ -202,6 +202,14 @@ async function exercise(browser,width,height,theme) {
       if(key==='connections/topology')await page.locator('.react-flow__node').first().waitFor()
       await shot(scene)
     }
+    if(full && selected(prefix+'firewall-check')) {
+      await visit('firewall','访问规则')
+      await button('访问检查').click()
+      await page.getByRole('dialog',{name:'访问检查'}).waitFor()
+      await shot('firewall-check')
+      await button('关闭',dialog).click()
+      await dialog.waitFor({state:'hidden'})
+    }
     if(full&&selected(prefix+'vpn-devices')) {
       await visit('vpn&vpn_network='+id(6),'VPN 网络')
       await page.getByRole('table',{name:'VPN 设备'}).waitFor()
@@ -283,6 +291,6 @@ await withBrowser(async browser=>{
   for (const [width,height] of sizes) for (const theme of ['light','dark']) await exercise(browser,width,height,theme)
 })
 assert.ok(count>0,'未匹配页面')
-if(!filter)assert.equal(count,(29+12+3)*8+6*8+5*8+4)
+if(!filter)assert.equal(count,(28+13+3)*8+6*8+5*8+4)
 assert.deepEqual(mismatches,[],'请核对 .local/web-baseline/ux-v1/differences '+mismatches.join(', '))
 console.log('✓ '+count+' 张固定视口截图与可访问性树核对完成，仅使用模拟数据')

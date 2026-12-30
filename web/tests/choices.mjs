@@ -167,10 +167,10 @@ export async function reviewChoices(page,url,network,touch,step) {
   await cancel()
 
   step('访问检查输入具体 IP、识别关联节点和重置')
-  await press(page.getByRole('tab',{name:'访问检查',exact:true}))
-  const main=page.getByRole('main')
+  await press(button('访问检查'))
+  const main=page.getByRole('dialog',{name:'访问检查'})
   await main.getByRole('heading',{name:'访问检查'}).waitFor()
-  await expect(dialog).toHaveCount(0)
+  await expect(dialog).toHaveCount(1)
   const src=main.getByLabel('源 IP',{exact:true}),dst=main.getByLabel('目标 IP',{exact:true})
   await src.fill(network.nodes[0].ip)
   await dst.fill(selected.ip)
@@ -183,5 +183,7 @@ export async function reviewChoices(page,url,network,touch,step) {
   await expectValue(src,'')
   await expectValue(dst,'')
   await expectValue(main.getByLabel('源端口'),'')
-  await press(page.getByRole('tab',{name:'访问规则',exact:true}))
+  await press(button('关闭'))
+  await main.waitFor({state:'hidden'})
+  await expect(page.getByRole('tab',{name:'访问规则',selected:true})).toBeVisible()
 }
