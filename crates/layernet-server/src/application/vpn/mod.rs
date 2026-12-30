@@ -2,7 +2,6 @@ use crate::{
     control::Control,
     domain::Blueprint,
     error::{ApiError, ApiResult},
-    now,
 };
 use layernet_core::policy::{VpnClient, VpnNetwork};
 mod wireguard;
@@ -30,7 +29,7 @@ fn profile_routes(draft: &Blueprint, network: &VpnNetwork, client: &VpnClient) -
 }
 
 pub(crate) async fn profile(c: &Control, net: &str, id: &str) -> ApiResult<String> {
-    let live = c.sessions.lock().await;
+    let live = c.sessions.profiles().await;
     let mut tx = c.db.begin().await?;
     let (_, draft) = tx.blueprint(net).await?;
     let (portal, client, network) = draft
@@ -47,15 +46,7 @@ pub(crate) async fn profile(c: &Control, net: &str, id: &str) -> ApiResult<Strin
         .ok_or(ApiError::NotFound)?;
     let revision = tx.node_revision(net, &portal.node_id).await?;
     let config = live
-        .values()
-        .find(|s| {
-            s.node == portal.node_id
-                && s.verified == Some(revision)
-                && s.error.is_none()
-                && s.fresh_stats(revision, now()).is_some()
-        })
-        .and_then(|s| s.profiles.get(id))
-        .filter(|text| !text.is_empty())
+        .verified(net, &portal.node_id, revision, id)
         .ok_or(ApiError::Conflict(
             "请等待入口在线并完成当前版本的回读，再获取客户端配置",
         ))?;

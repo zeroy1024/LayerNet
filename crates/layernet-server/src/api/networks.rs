@@ -13,16 +13,10 @@ use axum::{
     extract::{Path, State},
     http::StatusCode,
 };
-use serde_json::{Value, json};
+use serde_json::Value;
 
 pub(super) async fn list(State(c): State<Control>) -> ApiResult<Json<Value>> {
-    let mut inventory =
-        json!({"networks":c.overview().await?,"management_addr":c.gateway.address()});
-    if let Some(service) = c.gateway.service() {
-        inventory["gateway"] =
-            json!({"address":service.address(),"relay_data":service.relay_data()});
-    }
-    Ok(Json(inventory))
+    networks::list(&c).await.map(Json)
 }
 
 pub(super) async fn create_network(

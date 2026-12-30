@@ -5,12 +5,6 @@ use crate::{
     control::Control,
     error::{ApiError, ApiResult},
 };
-use axum::{
-    Json, Router,
-    extract::{Path, State},
-    http::HeaderMap,
-    routing::{get, post, put},
-};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
@@ -21,7 +15,9 @@ use std::{
 use tokio::sync::Mutex;
 use uuid::Uuid;
 
+mod http;
 mod offline;
+pub use http::router;
 pub use offline::restore_offline;
 
 #[derive(Default)]
@@ -76,12 +72,7 @@ fn local(c: &Control) -> ApiResult<&FilePath> {
         .ok_or(ApiError::Conflict("PostgreSQL 请使用数据库备份与恢复工具"))
 }
 
-async fn update_policy(
-    State(c): State<Control>,
-    b: crate::api::Body<BackupPolicy>,
-) -> ApiResult<Json<BackupPolicy>> {
-    local(&c)?;
-    let Json(mut policy) = b?;
+async fn save_policy(c: &Control, mut policy: BackupPolicy) -> ApiResult<BackupPolicy> {
     if !matches!(policy.interval_hours, 6 | 12 | 24 | 168)
         || !matches!(policy.keep_count, 7 | 14 | 30 | 60)
     {
@@ -98,16 +89,7 @@ async fn update_policy(
     drop(guard);
     c.backups.changed.notify_one();
     c.auth.record("已更新自动备份策略").await;
-    Ok(Json(policy))
-}
-
-pub fn router() -> Router<Control> {
-    Router::new()
-        .route("/api/v1/maintenance", get(maintenance))
-        .route("/api/v1/backups", post(backup))
-        .route("/api/v1/backups/{backup}/restore", post(restore_copy))
-        .route("/api/v1/maintenance/backup-policy", put(update_policy))
-        .route("/api/v1/backups/{backup}/download", get(download))
+    Ok(policy)
 }
 
 pub(crate) fn directory(path: &FilePath) -> PathBuf {
@@ -198,7 +180,7 @@ pub(crate) fn snapshots(root: &FilePath) -> ApiResult<Vec<SnapshotFile>> {
     Ok(rows.into_iter().map(|(_, v)| v).collect())
 }
 
-async fn maintenance(State(c): State<Control>, headers: HeaderMap) -> ApiResult<Json<Value>> {
+async fn summary(c: &Control) -> ApiResult<Value> {
     let bytes = c.db.size_bytes().await?;
     let (root, files, readable) = if let Some(path) = c.db.local_file() {
         let root = directory(path);
@@ -220,10 +202,9 @@ async fn maintenance(State(c): State<Control>, headers: HeaderMap) -> ApiResult<
     } else {
         None
     };
-    let admin = c.auth.diagnostics(&headers).await;
-    Ok(Json(
-        json!({"sqlite":c.db.is_sqlite(),"bytes":bytes,"directory":root,"files":files,"schedule":schedule,"admin":admin}),
-    ))
+    Ok(
+        json!({"sqlite":c.db.is_sqlite(),"bytes":bytes,"directory":root,"files":files,"schedule":schedule}),
+    )
 }
 
 async fn inspect(path: &FilePath) -> ApiResult<()> {
@@ -309,7 +290,7 @@ async fn snapshot(
     path: &FilePath,
     source: Option<Uuid>,
     automatic_keep: Option<usize>,
-) -> ApiResult<Json<Value>> {
+) -> ApiResult<Value> {
     let root = directory(path);
     private_dir(&root, true)?;
     let id = Uuid::new_v4();
@@ -354,7 +335,7 @@ async fn snapshot(
         .and_then(|dir| dir.sync_all())
         .map_err(storage)?;
     prune_snapshots(&root, kind, automatic, id, automatic_keep.unwrap_or(30));
-    Ok(Json(json!({"id":id.to_string()})))
+    Ok(json!({"id":id.to_string()}))
 }
 
 // Never let scheduled rotation displace manual backups or restored copies.
@@ -485,7 +466,7 @@ pub async fn schedule(c: Control) {
     }
 }
 
-async fn run(c: Control, source: Option<Uuid>) -> ApiResult<Json<Value>> {
+async fn run(c: Control, source: Option<Uuid>) -> ApiResult<Value> {
     // Keep the gate until the full maintenance operation completes, even on HTTP disconnect.
     tokio::spawn(async move {
         let _guard = c
@@ -510,64 +491,25 @@ async fn run(c: Control, source: Option<Uuid>) -> ApiResult<Json<Value>> {
     .await
     .map_err(|_| ApiError::Database)?
 }
-async fn backup(State(c): State<Control>) -> ApiResult<Json<Value>> {
-    run(c, None).await
-}
-async fn restore_copy(State(c): State<Control>, Path(id): Path<String>) -> ApiResult<Json<Value>> {
-    run(c, Some(parse_id(&id)?)).await
-}
 fn parse_id(id: &str) -> ApiResult<Uuid> {
     Uuid::parse_str(id).map_err(|_| ApiError::Invalid("无效的备份标识"))
 }
 
-async fn download(
-    State(c): State<Control>,
-    Path(id): Path<String>,
-) -> ApiResult<axum::response::Response> {
-    use std::io::Read;
+async fn open_download(c: &Control, id: &str) -> ApiResult<(fs::File, String, u64)> {
     let guard = c
         .backups
         .gate
         .try_lock()
         .map_err(|_| ApiError::Conflict("另一项维护任务正在执行"))?;
-    let id = parse_id(&id)?;
-    let path = backup_path(&directory(local(&c)?), id)?;
+    let id = parse_id(id)?;
+    let path = backup_path(&directory(local(c)?), id)?;
     inspect(&path).await?;
     let filename = path
         .file_name()
         .and_then(|name| name.to_str())
         .ok_or(ApiError::Database)?;
-    let mut input = fs::File::open(&path).map_err(storage)?;
+    let input = fs::File::open(&path).map_err(storage)?;
     let bytes = input.metadata().map_err(storage)?.len();
     drop(guard);
-    let (tx, rx) = tokio::sync::mpsc::channel(4);
-    tokio::task::spawn_blocking(move || {
-        let mut chunk = [0; 65536];
-        loop {
-            match input.read(&mut chunk) {
-                Ok(0) => break,
-                Ok(n) => {
-                    if tx.blocking_send(Ok(chunk[..n].to_vec())).is_err() {
-                        break;
-                    }
-                }
-                Err(e) => {
-                    let _ = tx.blocking_send(Err(e));
-                    break;
-                }
-            }
-        }
-    });
-    c.auth.record("已请求下载数据库备份").await;
-    axum::response::Response::builder()
-        .header("Content-Type", "application/octet-stream")
-        .header("Content-Length", bytes)
-        .header(
-            "Content-Disposition",
-            format!("attachment; filename=\"{filename}\""),
-        )
-        .body(axum::body::Body::from_stream(
-            tokio_stream::wrappers::ReceiverStream::new(rx),
-        ))
-        .map_err(|_| ApiError::Database)
+    Ok((input, filename.to_owned(), bytes))
 }

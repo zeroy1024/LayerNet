@@ -1,5 +1,5 @@
 //! Measurements are owned by the controller, independent of HTTP subscribers.
-use crate::control::{Network, Session};
+use crate::control::Network;
 pub(crate) mod aggregation;
 mod incidents;
 mod resources;
@@ -30,15 +30,14 @@ pub(crate) struct Reading {
 impl Reading {
     pub fn capture(
         network: &str,
-        session: Option<&Session>,
+        sample: Option<(i64, Arc<Value>)>,
         node: &crate::control::Node,
         windows: &Windows,
         now: i64,
     ) -> Self {
-        let fresh = session.filter(|s| s.fresh_stats(node.revision, now).is_some());
         Self {
-            at: fresh.map_or(0, |s| s.updated_at),
-            stats: fresh.and_then(|s| s.stats.clone()),
+            at: sample.as_ref().map_or(0, |(at, _)| *at),
+            stats: sample.map(|(_, stats)| stats),
             recent: windows.series(network, &node.id, now).collect(),
         }
     }

@@ -16,7 +16,7 @@ use crate::now;
 use crate::{auth::Auth, database::Database, runtime};
 pub use inventory::{Network, Node};
 use notification::Notifications;
-pub(crate) use session::Session;
+use session::Session;
 use session::SessionRegistry;
 use std::{net::SocketAddr, sync::Arc};
 use tokio::sync::Mutex;

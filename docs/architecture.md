@@ -35,7 +35,7 @@
 | 要改的内容 | 从这里开始 |
 |---|---|
 | 管理 API、认证层顺序、请求体限制 | [api.rs](../crates/layernet-server/src/api.rs)、[请求检查](../crates/layernet-server/src/api/guard.rs)、[管理员认证](../crates/layernet-server/src/auth.rs) |
-| 网络、节点、导入、变更命令和 VPN 导出 | [application](../crates/layernet-server/src/application/) |
+| 网络、节点、导入、历史与采样查询、变更命令和 VPN 导出 | [application](../crates/layernet-server/src/application/) |
 | 网络快照、跨资源校验和影响预览 | [domain](../crates/layernet-server/src/domain/) |
 | 策略结构、配置继承、资源归属、地址分配 | [core/policy](../crates/layernet-core/src/policy/)、[subnet.rs](../crates/layernet-core/src/subnet.rs) |
 | 引擎输入、影响等级与回读值 | [core/engine.rs](../crates/layernet-core/src/engine.rs) |
@@ -84,7 +84,7 @@
 
 ## 会话与锁
 
-[会话表](../crates/layernet-server/src/control/session.rs)和[身份准入](../crates/layernet-server/src/control/admission.rs)共同保护在线状态。以下顺序涉及并发正确性。
+[会话表](../crates/layernet-server/src/control/session.rs)和[身份准入](../crates/layernet-server/src/control/admission.rs)共同保护在线状态。原始会话表仅供 `control` 内部使用。应用命令通过 `SessionChange` 访问成员，获取成员时必须已持有生命周期写锁。
 
 - 同时需要生命周期锁与会话表时，先取生命周期锁。心跳和回报持读锁，撤销、断开、切换 Gateway 和发布变更持写锁。全量认证与首次绑定期间保留针对同一节点的互斥。
 - 心跳快速路径先取出节点标识，释放会话表后查数据库，再次取表核对会话、凭据摘要、机器、客户端版本、网络版本、节点版本和观察模式。任一条件不匹配都重新鉴权。
@@ -94,7 +94,9 @@
 
 ## 遥测与界面
 
-[拓扑采集](../crates/layernet-easytier/src/telemetry/topology.rs)负责将 ET 运行数据转换为受控字段，按通道标识计算增量。VPN 配置与普通统计分开保存，只允许从已核对当前版本、遥测有效的对应入口导出。禁止把客户端完整响应或密钥写入普通 API、事件和日志。
+[拓扑采集](../crates/layernet-easytier/src/telemetry/topology.rs)负责将 ET 运行数据转换为受控字段，按通道标识计算增量。[状态与指标](../crates/layernet-server/src/observability/status.rs)使用独立会话快照，取出节点标识、版本、时间和不可变统计的共享引用后释放表锁，再计算指标并生成文本。快照不包含认证缓存、VPN 配置或连接句柄。
+
+VPN 配置与普通统计分开保存，只允许从已核对当前版本、遥测有效的对应入口导出。读取时使用 `Profiles`，在策略读取、校验、生成和审计提交期间保留同一会话表锁。禁止把客户端完整响应或密钥写入普通 API、事件和日志。
 
 [实时窗口](../crates/layernet-server/src/runtime/windows.rs)按 5 秒记录 15 分钟。节点报告仅在当前版本且未满 30 秒时有效。计数周期变化、断连和缺测不能用零值补齐。[历史缓存](../crates/layernet-server/src/runtime/traffic_history.rs)只缓存已结束的分钟，在同一读快照中补入当前分钟。迟到写入和取消的写入都要考虑缓存失效。聚合口径见[存储说明](storage.md)。
 
@@ -113,7 +115,7 @@
 
 | 变更 | 针对性验证 |
 |---|---|
-| 工作区依赖 | `make test-architecture` 通过 Cargo 元数据检查直接依赖，已包含在 `make test-server` |
+| 工作区与模块依赖 | `make test-architecture` 检查 Cargo 直接依赖、HTTP 与存储、会话访问、遥测版本判断，已包含在 `make test-server` |
 | 资源、继承和编译 | `make unit-server CASE=mixed_policy_projections`、`make unit-server CASE=domain::` |
 | 并发预览内存 | `make bench-preview` 对 5 个临时进程分别发起 16 个并发预览，检查影响范围、策略与版本，报告服务端峰值常驻内存中位数。相同构建和并发条件下比较。 |
 | 会话、发布和旧回报 | `make unit-server CASE=control::`、`make unit-server CASE=reconcile::` |

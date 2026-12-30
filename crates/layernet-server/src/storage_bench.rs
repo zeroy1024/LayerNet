@@ -112,9 +112,7 @@ async fn storage_benchmark() {
                                 c.report(sid,1,Ok(observed)).await;
                             },
                             async {
-                                let t=Instant::now();
-                                let _guard=c.sessions.lock().await;
-                                t.elapsed().as_micros()
+                                c.sessions.lock_wait().await.as_micros()
                             }
                         );
                         delay

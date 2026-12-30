@@ -132,7 +132,11 @@ impl Control {
                 .iter()
                 .map(|n| {
                     let session = index.get(n.id.as_str()).copied().filter(|_| n.online);
-                    runtime::Reading::capture(id, session, n, &windows, at)
+                    let sample = session.and_then(|s| {
+                        s.fresh_stats(n.revision, at)?;
+                        Some((s.updated_at, s.stats.clone()?))
+                    });
+                    runtime::Reading::capture(id, sample, n, &windows, at)
                 })
                 .collect()
         };

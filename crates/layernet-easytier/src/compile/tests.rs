@@ -553,6 +553,19 @@ fn mixed_policy_projections_agree_with_impact() {
             assert!(before.network_secret.is_none());
             round_trip(before);
             assert_eq!(impact(&plans[i], &plans[i]), Ok(Impact::Unchanged));
+            // Retain the original consecutive masks too. A carry flips
+            // several fields at once and exercises combined changes.
+            let previous = i.saturating_sub(1);
+            let combined = impact(&plans[i], &plans[previous]).unwrap();
+            let delta = patch(&configs[previous], before).unwrap();
+            assert_eq!(combined == Impact::Rebuild, delta.is_none());
+            assert_eq!(
+                combined == Impact::Unchanged,
+                policy_matches(&configs[previous], before)
+            );
+            if !affected(&policies[previous], &policies[i], id) {
+                assert_eq!(combined, Impact::Unchanged);
+            }
             for change in [VPN, ROUTE, ACL, SERVICE, MANUAL, PUNCH] {
                 let j = usize::from(mask ^ change);
                 let after = &configs[j];

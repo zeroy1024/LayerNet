@@ -68,9 +68,9 @@ async fn lifecycle(
     action: Lifecycle<'_>,
 ) -> ApiResult<()> {
     // Serialize with authentication so an online session cannot slip past deletion.
-    let _change = c.sessions.change().await;
-    let mut live = c.sessions.lock().await;
-    if !matches!(action, Lifecycle::Revoke) && live.values().any(|s| s.node == id) {
+    let mut change = c.sessions.change().await;
+    let mut live = change.members().await;
+    if !matches!(action, Lifecycle::Revoke) && live.online(id) {
         return Err(ApiError::Conflict("请先停止该节点的管理连接"));
     }
     let mut tx = c.db.begin().await?;
@@ -123,11 +123,7 @@ async fn lifecycle(
     // Hold the same lock as authenticate() across invalidation and commit.
     // A failed/cancelled transaction may disconnect a peer, but a committed
     // revocation can never leave an old handle admitted.
-    if let Some(sid) = live.iter().find(|(_, s)| s.node == id).map(|(sid, _)| *sid)
-        && let Some(active) = live.remove(&sid)
-    {
-        active.close();
-    }
+    live.disconnect(id);
     if let Some(gateway) = c.gateway.service() {
         gateway.revoke(net, id).await;
         if retire {
@@ -154,8 +150,8 @@ pub(crate) async fn activate(
     id: String,
     approval: Activation,
 ) -> ApiResult<()> {
-    let _change = c.sessions.change().await;
-    let sessions = c.sessions.lock().await;
+    let mut change = c.sessions.change().await;
+    let mut sessions = change.members().await;
     let mut tx = c.db.begin().await?;
     let target = tx.node_status(net, &id).await?;
     let Some(instance) = target.et_instance.filter(|_| target.observing) else {
@@ -170,14 +166,9 @@ pub(crate) async fn activate(
         return Err("请核对原 ET 实例 ID 和节点名称".into());
     }
     let active = sessions
-        .values()
-        .find(|s| s.net == net && s.node == id)
+        .member(net, &id)
         .ok_or(ApiError::Conflict("必须先以仅观察模式接入客户端"))?;
-    let state_ok = match &active.error {
-        Some((v, msg)) => *v == version && layernet_easytier::migration_reviewed(msg),
-        None => active.verified == Some(version),
-    };
-    if !state_ok {
+    if !active.reviewed(version) {
         return Err(ApiError::Conflict("尚未完成实例归属检查，不能开启同步"));
     }
     tx.activate(net, &id).await?;
@@ -191,17 +182,15 @@ pub(crate) async fn activate(
 
 impl Control {
     pub async fn retry_node(&self, net: &str, id: &str, revision: i64) -> ApiResult<()> {
-        let _change = self.sessions.change().await;
-        let mut sessions = self.sessions.lock().await;
+        let mut change = self.sessions.change().await;
+        let mut sessions = change.members().await;
         let mut tx = self.db.begin().await?;
         let target = tx.node_status(net, id).await?;
         let version = target.node_revision;
         if target.network_revision != revision {
             return Err(STALE);
         }
-        let failed = sessions.values_mut().find(|s| {
-            s.node == id && s.net == net && s.error.as_ref().is_some_and(|(v, _)| *v == version)
-        });
+        let failed = sessions.member(net, id).filter(|s| s.failed(version));
         let Some(active) = failed.filter(|_| !target.observing) else {
             return Err(ApiError::Conflict(
                 "仅可重试已开启同步且当前版本下发失败的在线节点",

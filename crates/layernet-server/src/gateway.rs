@@ -123,7 +123,7 @@ impl Control {
     pub async fn save_entry(&self, settings: GatewaySettings) -> ApiResult<Value> {
         // Serialize changes with node authentication and revocation. No client
         // receives authorization on a new Gateway from a stale cached heartbeat.
-        let _guard = self.sessions.change().await;
+        let mut change = self.sessions.change().await;
         let revision = self.gateway.current.borrow().settings.revision;
         if settings.revision != revision {
             return Err(STALE);
@@ -136,9 +136,7 @@ impl Control {
         let status = next.status(self.gateway.listen);
         self.db.save_gateway(&next.settings).await?;
         self.gateway.replace(next).await;
-        for session in self.sessions.lock().await.values_mut() {
-            session.invalidate();
-        }
+        change.invalidate_all().await;
         self.auth.record("更新 ET 接入地址与 Gateway 设置").await;
         Ok(status)
     }

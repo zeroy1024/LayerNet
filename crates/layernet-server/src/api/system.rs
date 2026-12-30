@@ -3,13 +3,13 @@ use crate::{
     control::Control,
     error::{ApiError, ApiResult},
     gateway::GatewaySettings,
-    now,
+    observability,
 };
 use axum::{
     Json,
     extract::{Query, State},
 };
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::collections::HashMap;
 
 pub(super) async fn read_gateway(State(c): State<Control>) -> Json<Value> {
@@ -36,65 +36,14 @@ pub(super) async fn control_history(
         None | Some("1h") => false,
         _ => return Err(ApiError::Invalid("无效的时间范围")),
     };
-    crate::observability::history(&c, day).await.map(Json)
+    observability::history(&c, day).await.map(Json)
 }
 pub(super) async fn control_events(State(c): State<Control>) -> ApiResult<Json<Value>> {
-    crate::observability::events(&c).await.map(Json)
+    observability::events(&c).await.map(Json)
 }
 pub(super) async fn status(State(c): State<Control>) -> ApiResult<Json<Value>> {
-    let count = c.db.revision_count().await?;
-    Ok(Json(
-        json!({"version":env!("CARGO_PKG_VERSION"),"management_addr":c.gateway.address(),"management_listen":c.gateway.listen().to_string(),
-        "online":c.sessions.lock().await.len(),"revisions":count,"et":layernet_easytier::ET_VERSION,"sqlite":c.db.is_sqlite(),"runtime":c.monitor.snapshot()}),
-    ))
+    observability::status(&c).await.map(Json)
 }
 pub(crate) async fn metrics(State(c): State<Control>) -> ApiResult<String> {
-    use std::fmt::Write;
-    let nets = c.networks().await?;
-    let live = c.sessions.lock().await;
-    let index: HashMap<_, _> = live.values().map(|s| (s.node.as_str(), s)).collect();
-    let at = now();
-    let mut out = String::from(
-        "# TYPE layernet_online gauge\n# TYPE layernet_synced gauge\n# TYPE layernet_rx_bytes_total counter\n# TYPE layernet_tx_bytes_total counter\n",
-    );
-    for nw in nets {
-        for n in nw.nodes {
-            // Only server-validated UUIDs are emitted in labels.
-            let key = format!("network=\"{}\",node=\"{}\"", nw.id, n.id);
-            let state = index.get(n.id.as_str());
-            if let Some(s) = state
-                && s.updated_at > 0
-            {
-                let _ = writeln!(
-                    out,
-                    "layernet_last_report_timestamp_seconds{{{key}}} {}",
-                    s.updated_at
-                );
-            }
-            let _ = writeln!(
-                out,
-                "layernet_online{{{key}}} {}",
-                u8::from(state.is_some())
-            );
-            let _ = writeln!(
-                out,
-                "layernet_synced{{{key}}} {}",
-                u8::from(
-                    n.state == "applied"
-                        && state
-                            .is_some_and(|s| s.verified == Some(n.revision) && s.error.is_none())
-                )
-            );
-            if let Some(stats) = state.and_then(|s| s.fresh_stats(n.revision, at)) {
-                for field in ["rx_bytes", "tx_bytes"] {
-                    if let Some(bytes) = stats[field].as_u64() {
-                        let _ = writeln!(out, "layernet_{field}_total{{{key}}} {bytes}");
-                    }
-                }
-            }
-        }
-    }
-    drop(live);
-    c.monitor.metrics(&mut out);
-    Ok(out)
+    observability::metrics(&c).await
 }

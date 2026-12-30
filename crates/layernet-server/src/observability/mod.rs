@@ -1,10 +1,12 @@
 //! Process-local counters and bounded windows. No I/O while holding the meter lock.
 mod alerts;
 mod process;
+mod status;
 use crate::{control::Control, error::ApiResult, now};
 use axum::{Router, extract::State, http::StatusCode, routing::get};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+pub(crate) use status::{metrics, status};
 use std::{
     collections::{BTreeMap, HashMap, HashSet, VecDeque},
     fmt::Write,
@@ -313,8 +315,7 @@ async fn nodes(
     let mut waiting = HashMap::new();
     let mut connected = HashSet::new();
     {
-        let sessions = c.sessions.lock().await;
-        let live: HashMap<_, _> = sessions.values().map(|s| (&s.node, s)).collect();
+        let live = c.sessions.observations().await;
         for (id, rev, observing) in &rows {
             let Some(s) = live.get(id) else { continue };
             result.online += 1;
@@ -333,11 +334,11 @@ async fn nodes(
             if *observing {
                 continue;
             }
-            if s.verified == Some(*rev) && s.error.is_none() {
+            if s.verified == Some(*rev) && s.error_revision.is_none() {
                 result.synced += 1;
                 continue;
             }
-            if s.error.as_ref().is_some_and(|e| e.0 == *rev) {
+            if s.error_revision == Some(*rev) {
                 result.failed += 1
             } else {
                 result.pending += 1

@@ -747,3 +747,124 @@ async fn only_persisted_gateway_changes_invalidate_cached_targets() {
     assert!(refreshed.identity_keys == initial.identity_keys);
     assert!(changes.try_recv().is_err());
 }
+
+#[tokio::test]
+async fn detached_observations_do_not_block_disconnect_or_resurrect_stale_metrics() {
+    let (c, token, id) = fixture().await;
+    let sid = Uuid::new_v4();
+    let desired = c
+        .desired(&token, Uuid::new_v4(), sid, "2.7.2", None)
+        .await
+        .unwrap();
+    let rev = desired.revision;
+    let labels = format!("network=\"a\",node=\"{id}\"");
+    c.report(
+        sid,
+        rev,
+        Ok(Observed {
+            ip: desired.ip,
+            mtu: desired.mtu,
+            hostname: desired.hostname,
+        }),
+    )
+    .await;
+    c.telemetry(
+        sid,
+        rev,
+        serde_json::json!({"rx_bytes":0, "tx_bytes":29, "counter_epoch":"one"}),
+        HashMap::from([("client".into(), "test-profile".into())]),
+    )
+    .await;
+
+    let read = c.sessions.observations().await;
+    assert!(c.sessions.table.try_lock().is_ok());
+    let entry = &read[&id];
+    let at = entry.updated_at;
+    assert_eq!(entry.verified, Some(rev));
+    assert!(entry.error_revision.is_none());
+    assert_eq!(entry.fresh_stats(rev, at + 29).unwrap()["tx_bytes"], 29);
+    assert!(entry.fresh_stats(rev, at + 30).is_none());
+    assert!(entry.fresh_stats(rev, at - 1).is_none());
+    assert!(entry.fresh_stats(rev + 1, at).is_none());
+
+    let metrics = crate::observability::metrics(&c).await.unwrap();
+    for (key, value) in [
+        ("online", 1),
+        ("synced", 1),
+        ("last_report_timestamp_seconds", at),
+        ("rx_bytes_total", 0),
+        ("tx_bytes_total", 29),
+    ] {
+        assert!(
+            metrics
+                .lines()
+                .any(|line| line == format!("layernet_{key}{{{labels}}} {value}")),
+            "{key}"
+        );
+    }
+    assert!(!metrics.contains("test-profile"));
+    c.disconnected(sid).await;
+    assert_eq!(entry.fresh_stats(rev, at).unwrap()["tx_bytes"], 29);
+    let offline = crate::observability::metrics(&c).await.unwrap();
+    for key in ["online", "synced"] {
+        assert!(
+            offline
+                .lines()
+                .any(|line| line == format!("layernet_{key}{{{labels}}} 0"))
+        );
+    }
+    assert!(!offline.contains("layernet_last_report_timestamp_seconds{"));
+    assert!(!offline.contains("layernet_rx_bytes_total{"));
+    assert!(!offline.contains("layernet_tx_bytes_total{"));
+}
+
+#[tokio::test]
+async fn profile_access_requires_the_verified_current_session_for_the_same_network() {
+    let (c, token, node) = fixture().await;
+    let sid = Uuid::new_v4();
+    let desired = c
+        .desired(&token, Uuid::new_v4(), sid, "2.7.2", None)
+        .await
+        .unwrap();
+    let rev = desired.revision;
+    c.telemetry(
+        sid,
+        rev,
+        serde_json::json!({"rx_bytes":1, "tx_bytes":2, "counter_epoch":"one"}),
+        HashMap::from([("client".into(), "test-profile".into())]),
+    )
+    .await;
+    assert!(
+        c.sessions
+            .profiles()
+            .await
+            .verified("a", &node, rev, "client")
+            .is_none()
+    );
+    c.report(
+        sid,
+        rev,
+        Ok(Observed {
+            ip: desired.ip,
+            mtu: desired.mtu,
+            hostname: desired.hostname,
+        }),
+    )
+    .await;
+    {
+        let profiles = c.sessions.profiles().await;
+        assert!(c.sessions.table.try_lock().is_err());
+        assert!(profiles.verified("a", &node, rev, "client").is_some());
+        assert!(profiles.verified("b", &node, rev, "client").is_none());
+        assert!(profiles.verified("a", &node, rev + 1, "client").is_none());
+        assert!(profiles.verified("a", &node, rev, "other").is_none());
+    }
+    c.sessions.lock().await.get_mut(&sid).unwrap().updated_at -= 30;
+    assert!(
+        c.sessions
+            .profiles()
+            .await
+            .verified("a", &node, rev, "client")
+            .is_none()
+    );
+}

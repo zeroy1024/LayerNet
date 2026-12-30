@@ -31,24 +31,21 @@ impl Control {
         let (old, next, preview) = (&plan.before, &plan.target, &plan.preview);
         // Keep the lock order identical to authentication. An old in-flight
         // login cannot authorize a full member after its role changes.
-        let _change = if save {
+        let mut change = if save {
             Some(self.sessions.change().await)
         } else {
             None
         };
-        let mut sessions = if save {
-            Some(self.sessions.lock().await)
-        } else {
-            None
+        let mut sessions = match &mut change {
+            Some(guard) => Some(guard.members().await),
+            None => None,
         };
         let mut tx = self.db.begin().await?;
         check_current(&mut tx, net, &plan).await?;
         let mut targets = HashMap::new();
         if save && next != old {
             targets = persist_members(&mut tx, net, &plan, |node| {
-                sessions
-                    .as_ref()
-                    .is_some_and(|s| s.values().any(|live| live.node == node))
+                sessions.as_ref().is_some_and(|s| s.online(node))
             })
             .await?;
             for id in next
@@ -63,10 +60,7 @@ impl Control {
                 if let Some(service) = self.gateway.service() {
                     // Reauthenticate on the next heartbeat even on rollback.
                     // The revocation can outlive a cancelled SQL transaction.
-                    if let Some(active) = sessions
-                        .as_mut()
-                        .and_then(|map| map.values_mut().find(|s| s.net == net && &s.node == id))
-                    {
+                    if let Some(active) = sessions.as_mut().and_then(|map| map.member(net, id)) {
                         active.invalidate();
                     }
                     service.revoke(net, id).await;

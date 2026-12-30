@@ -12,6 +12,16 @@ use serde_json::{Value, json};
 use std::collections::HashMap;
 use uuid::Uuid;
 
+pub(crate) async fn list(c: &Control) -> ApiResult<Value> {
+    let mut inventory =
+        json!({"networks":c.overview().await?,"management_addr":c.gateway.address()});
+    if let Some(service) = c.gateway.service() {
+        inventory["gateway"] =
+            json!({"address":service.address(),"relay_data":service.relay_data()});
+    }
+    Ok(inventory)
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct NewNetwork {
