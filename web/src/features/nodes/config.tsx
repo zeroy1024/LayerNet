@@ -1,12 +1,14 @@
 import {nodeActions} from '@/lib/engine/admission'
 import {nodeApi} from '@/api/nodes'
-import {keys} from '@/queries/keys'
+import {useSubmission} from '@/hooks/use-submission'
+import {useConfigPreview} from '@/hooks/use-config-preview'
+import {draftStatus,staleTarget} from '@/lib/policy/publication'
+import {ConfigImpact} from '@/components/configuration/config-impact'
 import {policyOptions} from '@/queries/policy'
 import { useId, useRef, useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { CircleAlert, ArrowUpRight, RotateCcw } from 'lucide-react'
 import { api, message, type Configuration, type Network, type NetworkNode } from '@/api'
-import { policyApi } from '@/policy'
 import {
   Alert, AlertDescription, Button, Field, FieldLabel, HelpLabel, FieldDescription, FieldError, Input,
   Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription, SheetFooter,
@@ -14,7 +16,7 @@ import {
 } from '@/components/ui'
 import { State, OverviewNotice, type OverviewStatus } from '@/components/status'
 import { addressError, nameError, mtuLimits, mtuError, networkHints, portLimits } from '@/lib/network-fields'
-import {AffectedNodes, ReviewChanges, ReviewWarnings} from '@/components/review'
+import {ReviewChanges} from '@/components/review'
 import { Readback } from './node-readback'
 import { advancedChanges, advancedErrors, customNames, flagText, normalizeSettings, options, restoreInherited } from '@/lib/engine/index'
 import {AdvancedSettings} from '@/components/configuration/advanced-settings'
@@ -48,11 +50,10 @@ export function EditConfig({network,node,onClose,onSuccess,unavailable,retryOver
   const [mtu, setMtu] = useState(String(node?.effective_mtu ?? network.mtu))
   const [confirmation, setConfirmation] = useState('')
   const [checked, setChecked] = useState(false)
-  const [pending, setPending] = useState<'publish' | 'activate' | 'retry'>()
-  const [error, setError] = useState('')
+  type Action='publish' | 'activate' | 'retry'
+  const {action:pending,error,setError,begin,fail}=useSubmission<Action>()
   const {review:preview, startReview, back, canConfirm, titleRef} = useReviewStep()
-  const stale = base.network.id !== network.id || base.network.revision !== network.revision ||
-    base.node?.id !== node?.id || base.node?.revision !== node?.revision || base.node?.instance_id !== node?.instance_id
+  const stale = staleTarget(base.network,network,base.node,node)
   const policy = useQuery({
     ...policyOptions(base.network),
     enabled:!stale && !unavailable, staleTime:Infinity, retry:false,
@@ -103,7 +104,7 @@ export function EditConfig({network,node,onClose,onSuccess,unavailable,retryOver
   const unchanged=!changes.length
   const nameOnly=changes.length===1 && name.trim()!==oldName
   const {rootProps, close, guard} = useDraftOverlay(onClose, !!pending, !unchanged)
-  const locked = !!pending || stale || !!unavailable || !rootProps.open
+  const {blocked:locked}=draftStatus({open:rootProps.open,pending:!!pending,stale,unavailable})
   const canReview = !locked && !unchanged && ready && !bound && !plan?.error && !listenError && !Object.keys(errors).length
   const config: Configuration = base.node
     ? {node:{id:base.node.id,revision:base.node.revision,name:name.trim(),ip:ip.trim(),mtu_override:inherit?null:target}}
@@ -111,15 +112,10 @@ export function EditConfig({network,node,onClose,onSuccess,unavailable,retryOver
 
   // The same object-level change and policy snapshot are previewed and committed
   // together. Never apply remaining fields in a second, unreviewed request.
-  const review = useQuery({
-    queryKey:keys.configPreview(base.network,preview?config:null,preview?draft:null),
-    enabled:preview && canReview && !!draft,
-    queryFn:()=>policyApi.preview(base.network,draft!,config),
-    gcTime:0, retry:false, refetchOnWindowFocus:false,
+  const valid=!invalidName && !invalidIp && !invalidRange && !invalidMtu
+  const review=useConfigPreview(base.network,config,draft,{
+    review:preview,enabled:canReview,canConfirm:canConfirm&&valid,
   })
-  const checking = review.fetchStatus!=='idle'
-  const confirmable = preview && canConfirm && canReview && !invalidName && !invalidIp && !invalidRange && !invalidMtu &&
-    !checking && review.isSuccess
   const {canRetry, canActivate} = node ? nodeActions(node) : {canRetry:false, canActivate:false}
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -139,15 +135,14 @@ export function EditConfig({network,node,onClose,onSuccess,unavailable,retryOver
 
   // All three operations share a lock. An in-flight request must outlive
   // neither the editor nor the node/version the operator confirmed.
-  async function apply(action:'publish'|'activate'|'retry') {
+  async function apply(action:Action) {
     if (locked || !ready || !draft) return
     const {network:net,node:member} = base
-    const canRename = !preview && nameOnly && canReview && !invalidName && !invalidIp && !invalidRange && !invalidMtu
-    if (action === 'publish' ? !(confirmable || canRename) : preview || !unchanged || !member) return
+    const canRename = !preview && nameOnly && canReview && valid
+    if (action === 'publish' ? !(review.confirmable || canRename) : preview || !unchanged || !member) return
     if (action === 'activate' && (!canActivate || confirmation !== member?.name)) return
     if (action === 'retry' && !canRetry) return
-    setPending(action)
-    setError('')
+    if (!begin(action)) return
     try {
       if (action === 'publish') {
         await api.updateConfig(net,config,draft)
@@ -161,8 +156,7 @@ export function EditConfig({network,node,onClose,onSuccess,unavailable,retryOver
       }
       close()
     } catch (e) {
-      setError(message(e))
-      setPending(undefined)
+      fail(e)
     }
   }
 
@@ -194,15 +188,8 @@ export function EditConfig({network,node,onClose,onSuccess,unavailable,retryOver
               <ReviewChanges changes={changes}/>
               {(newAddress || newRange) && <p className="notice">请确认手动填写的转发目标和防火墙网段仍然有效。</p>}
             </section>
-            {!stale && !unavailable && ready && (checking ?
-              <p role="status" className="muted">{review.isPaused ? '网络连接中断，正在等待恢复…' : '正在检查配置和受影响的节点…'}</p>
-              : review.error ? <Alert variant="destructive"><CircleAlert/><AlertDescription>
-                {message(review.error)} <Button type="button" variant="link" disabled={locked} onClick={()=>void review.refetch()}>重新检查</Button>
-              </AlertDescription></Alert> : review.data && <section className="config-section">
-                <ReviewWarnings warnings={review.data.warnings}/>
-                <AffectedNodes network={network} ids={review.data.affected} impacts={review.data.impacts}/>
-                {!node && mtuChanged && <p className="hint">{network.nodes.filter(n=>n.mtu_override!==null).length} 个节点保留独立 MTU。新节点将继承更新后的默认值。</p>}
-              </section>)}
+            {!stale && !unavailable && ready &&
+              <ConfigImpact network={network} preview={review} blocked={locked} mtuChanged={!node && mtuChanged}/>}
           </> : (
             <>
               {node?.error && <Alert variant="destructive"><CircleAlert/><AlertDescription>{node.error}</AlertDescription></Alert>}
@@ -309,7 +296,7 @@ export function EditConfig({network,node,onClose,onSuccess,unavailable,retryOver
           <Button type="button" variant="ghost" disabled={!!pending} onClick={preview ? back : close}>
             {preview ? '返回修改' : unchanged ? '关闭' : '取消'}
           </Button>
-          {preview ? <Button key="confirm" type="button" disabled={!confirmable} onClick={()=>void apply('publish')}>
+          {preview ? <Button key="confirm" type="button" disabled={!review.confirmable} onClick={()=>void apply('publish')}>
             {!pending && <ArrowUpRight />}{pending ? '提交中…' : '确认发布'}
           </Button> : <Button key="preview" type="submit" disabled={!canReview}>{pending==='publish'?'保存中…':nameOnly?'保存修改':'预览变更'}</Button>}
         </SheetFooter>
