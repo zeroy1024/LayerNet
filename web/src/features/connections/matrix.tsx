@@ -1,3 +1,4 @@
+import {useListState,useMatrixViewport} from '@/hooks/use-list-history'
 import {useMemo, useState} from 'react'
 import type {Network, NetworkNode} from '@/api'
 import {
@@ -37,8 +38,9 @@ export function Matrix({network,readings,inspect,metric,setMetric}:{
   metric:Metric; setMetric:(value:Metric)=>void
 }) {
   const [axis,setAxis]=useState<{from:string;to:string}>()
-  const [sourcePage,setSourcePage]=useState(0)
-  const [targetPage,setTargetPage]=useState(0)
+  const [sourcePage,setSourcePage]=useListState('sourcePage',0)
+  const [targetPage,setTargetPage]=useListState('targetPage',0)
+  const viewport=useMatrixViewport()
   const total=network.nodes.length
   const pages=Math.ceil(total/matrixPageSize)
   const pageIndex=(page:number)=>Math.min(page,pages-1)
@@ -78,7 +80,7 @@ export function Matrix({network,readings,inspect,metric,setMetric}:{
       <span className="hint">共 {total} 个节点</span>
     </div>}
       <Table aria-label="链路矩阵" data-layout="matrix" viewport={
-        <div className="table-wrap ln-matrix" role="region" aria-label="链路矩阵滚动区域" tabIndex={0}
+        <div ref={viewport} className="table-wrap ln-matrix" role="region" aria-label="链路矩阵滚动区域" tabIndex={0}
           onPointerLeave={()=>setAxis(undefined)} onBlur={()=>setAxis(undefined)}/>
       }><TableHeader><TableRow><TableHead scope="col">来源 / 目标</TableHead>
         {targets.map(n=><TableHead key={n.id} scope="col" data-axis={axis?.to===n.id}>{n.name}</TableHead>)}</TableRow></TableHeader>

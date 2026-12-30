@@ -1,3 +1,4 @@
+import {ListHistory} from '@/hooks/use-list-history'
 import {recordDeployment,type Deployment,type DeploymentLog,type ChangeNotice} from '@/lib/policy/deployment'
 import {DeploymentStatus} from './deployment-status'
 import {useState} from 'react'
@@ -50,12 +51,14 @@ export function Workspace({search,navigate}:{search:WorkspaceSearch;navigate:Nav
   }
 
   const shared={search,location,links,retryOverview,overviewError,importSession,changed}
-  return <WorkspaceLayout search={search} location={location} links={links} ready={!!overview.data}
-    create={()=>setModal({kind:'create'})}
-    overlays={<WorkspaceOverlays {...shared} navigate={navigate} modal={modal} close={close} created={created}/>}>
-    {network && recent && <DeploymentStatus key={network.id} network={network} recent={recent} links={links}
-      versions={location.view==='activity' && location.section==='versions'} unavailable={!!overviewError}/>}
-    <WorkspaceContent {...shared} data={overview.data} isFetching={overview.isFetching}
-      isPending={overview.isPending} setModal={setModal} refresh={refresh}/>
-  </WorkspaceLayout>
+  return <ListHistory search={search} network={network?.id}>
+    <WorkspaceLayout search={search} location={location} links={links} ready={!!overview.data}
+      create={()=>setModal({kind:'create'})}
+      overlays={<WorkspaceOverlays {...shared} navigate={navigate} modal={modal} close={close} created={created}/>}>
+      {network && recent && <DeploymentStatus key={network.id} network={network} recent={recent} links={links}
+        versions={location.view==='activity' && location.section==='versions'} unavailable={!!overviewError}/>}
+      <WorkspaceContent {...shared} data={overview.data} isFetching={overview.isFetching}
+        isPending={overview.isPending} setModal={setModal} refresh={refresh}/>
+    </WorkspaceLayout>
+  </ListHistory>
 }

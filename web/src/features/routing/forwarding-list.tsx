@@ -1,3 +1,4 @@
+import {useListState} from '@/hooks/use-list-history'
 import type {WorkspaceLinks} from '@/lib/navigation'
 import {ServiceDetail} from './service-detail'
 import {Actions, TableAction} from '@/components/table-action'
@@ -32,7 +33,7 @@ export function ForwardingList({scope,kind,links,settings}:ListProps & {settings
   const {network, policy, enroll} = scope
   const [entry,edit]=useState<Entry>()
   const [action,setAction]=useState<EntryChange>()
-  const [search,setSearch]=useState('')
+  const [search,setSearch]=useListState('query','')
   const index=forwardingIndex(network,policy)
   const {owners,serviceConflict,targetInfo}=index
   const {routing,label,total,summary,query,rows,systemRows,matched}=forwardingRows(index,kind,search,scope.matches)

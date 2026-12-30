@@ -1,3 +1,4 @@
+import {useListState,useSelectedNodes} from '@/hooks/use-list-history'
 import {TableAction,revealTableControl} from '@/components/table-action'
 import {useCallback, useMemo, useState} from 'react'
 import {useQuery} from '@tanstack/react-query'
@@ -23,11 +24,11 @@ import {nodeResults, nodeSelection, changeSelection, neighbors, needsAttention, 
 
 export function Nodes({gateway, network, initialStatus, open, create, allNetworks, remove, rotate, revoke, onSuccess, openResource, focus, detail, showDetail,
   openVpnNetwork,vpnFocus,overviewError,retryOverview}:NodesProps) {
-  const [search, setSearch] = useState('')
+  const [search,setSearch]=useListState('query','')
   const filter = initialStatus ?? (focus==='issues' ? 'attention' : focus==='applied' || focus==='online' ? focus : undefined)
-  const [status, setStatus] = useState<Status>(filter??'all')
+  const [status, setStatus] = useListState('nodeStatus',filter??'all')
   const [reviewSelection,setReviewSelection]=useState(false)
-  const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const [selectedIds, setSelectedIds] = useSelectedNodes()
   // Keep the original selection and policy for the life of the editor. New
   // revisions and query errors block Publish without unmounting the draft.
   const [batch, setBatch] = useState<{nodes:NetworkNode[];policy:Policy;hiddenCount:number}>()

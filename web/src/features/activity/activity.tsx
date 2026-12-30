@@ -1,3 +1,4 @@
+import {useListState} from '@/hooks/use-list-history'
 import type {Deployment} from '@/lib/policy/deployment'
 import {NetworkAttention} from '@/components/network-attention'
 import {useState} from 'react'
@@ -36,7 +37,7 @@ const eventFilters:{value:EventFilter;label:string}[]=[
 export function Activity({network,refresh,section,eventFilter,onEventFilter,showDetail,openPath,stale}:Props){
   const [rev,setRev]=useState<number>()
   const [notice,setNotice]=useState('')
-  const [search,setSearch]=useState('')
+  const [search,setSearch]=useListState('query','')
   const versions=section==='versions'
   const tab:EventFilter=versions?'events':eventFilter
   const alerts=tab==='alerts'

@@ -180,9 +180,13 @@ await withBrowser(async browser=>{
     await expect(page.locator('.node-row')).toHaveCount(7)
     await button(a.name).click()
     await page.locator('.node-inspector').waitFor()
+    await expect(page.locator('.node-row')).toHaveCount(7)
     await button('关闭节点详情').click()
     await page.locator('.node-inspector').waitFor({state:'hidden'})
-    assert.equal(new URLSearchParams(new URL(page.url()).hash.split('?')[1]).get('network'),network.id)
+    await expect(page.locator('.node-row')).toHaveCount(7)
+    const params=new URLSearchParams(new URL(page.url()).hash.split('?')[1])
+    assert.equal(params.get('network'),network.id)
+    assert.equal(params.get('focus'),'online')
   })
 
   await scenario('跨页选择矩阵两端，路径没有串用节点',async({page,go,network,button,expect})=>{
@@ -196,6 +200,7 @@ await withBrowser(async browser=>{
     await expect(pair).toContainText(to.name)
     await page.goBack()
     await page.locator('.ln-matrix').waitFor()
+    await expect(button(from.name+' 至 '+to.name)).toBeVisible()
   },{size:64})
 
   await scenario('当前异常不混入历史恢复，跨出首页八台节点仍能定位网关和丢包方向',async({network,a,b,page,telemetry,responses,path,go,button,dialog,expect,emit})=>{

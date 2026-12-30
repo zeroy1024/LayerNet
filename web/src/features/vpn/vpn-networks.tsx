@@ -1,3 +1,4 @@
+import {useListState} from '@/hooks/use-list-history'
 import {EnableSwitch} from '@/components/confirm-action'
 import {useState} from 'react'
 import {ChevronRight, Network, Plus, Search, X} from 'lucide-react'
@@ -40,7 +41,7 @@ export function VpnNetworks({scope,open,openGateways}:{scope:Scope;open:OpenVpnN
     })
   }
   const state=vpnStates(scope)
-  const [search,setSearch]=useState('')
+  const [search,setSearch]=useListState('query','')
   const query=search.trim().toLowerCase()
   const portals=new Map(policy.vpn.map(p=>[p.id,portalLabel(network,p)]))
   const rows=groups.filter(g=>!query || [g.name,g.cidr,...g.portal_ids.map(id=>portals.get(id)),

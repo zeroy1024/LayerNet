@@ -46,7 +46,6 @@ export function WorkspaceLayout({search,location,links,ready,create,children,ove
     const viewport = pageViewport()
     // Keep Page Up/Down working on entry, without stealing focus from a control.
     if (document.activeElement===document.body) viewport?.focus({preventScroll:true})
-    if (!search.focus || search.view==='connections') viewport?.scrollTo(0,0)
   }, [search.view, search.network, search.section, search.vpn_network, search.focus, search.detail])
 
   const alertHint=useMemo(()=>network?networkHealth(network).summary:'',[network])

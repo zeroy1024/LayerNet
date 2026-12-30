@@ -107,7 +107,9 @@ export function resolvePage(search:WorkspaceSearch,available?:Network[]) {
   const {group,page} = locationFor(view,search.vpn_network ? undefined : search.section)
   const section = view==='routes' && (search.section==='receive'||search.section==='consumers')
     ? search.section : page.section ?? ''
-  return {networks,network,missing,view,group,page,section}
+  const nodeFilter=view==='nodes' && ['online','issues','applied'].includes(search.focus??'') ? search.focus:undefined
+  const waiting=view==='nodes' && search.section==='pending'
+  return {networks,network,missing,view,group,page,section,nodeFilter,waiting}
 }
 
 export type WorkspaceLocation = ReturnType<typeof resolvePage>
@@ -115,7 +117,7 @@ export type Navigate = (target:WorkspaceSearch,replace?:boolean)=>void
 
 // Always construct a fresh search so a resource ID cannot follow the user
 // to a different network. Only in-page topology and route selections replace.
-export function workspaceLinks({network,view,section}:WorkspaceLocation,navigate:Navigate) {
+export function workspaceLinks({network,view,section,nodeFilter,waiting}:WorkspaceLocation,navigate:Navigate) {
   const current=network?.id??''
   const go = (view:View, network=current, section?:string, focus?:string, peer?:string) =>
     navigate({view,network,section,focus,peer})
@@ -125,7 +127,10 @@ export function workspaceLinks({network,view,section}:WorkspaceLocation,navigate
   return {
     go,visit,entry,
     switchNetwork:(id:string)=>go(standalone(view)?'overview':view,id,standalone(view)?undefined:section),
-    showDetail:(detail?:string,section?:string)=>navigate({view:'nodes',network:current,section,detail}),
+    showDetail:(detail?:string,panel?:string)=>navigate({
+      view:'nodes',network:current,section:panel??(waiting?'pending':undefined),detail,
+      ...(!panel && nodeFilter?{focus:nodeFilter}:{}),
+    }),
     openPath:(from:string,to:string)=>go('connections',current,'path',from,to),
     replaceTopologyFocus:(focus?:string)=>navigate({view:'connections',network:current,section:'topology',focus:focus||undefined},true),
     openVpnNetwork:(vpn_network?:string,focus?:string)=>navigate({view:'vpn',network:current,vpn_network,focus}),

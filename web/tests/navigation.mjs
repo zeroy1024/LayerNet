@@ -65,3 +65,19 @@ test('延迟关闭保留编辑对象，刷新后已删除的节点无法变为�
   assert.equal(editorTarget(modal,[]).editing,network)
   assert.equal(editorTarget(modal,[live],'读取失败').unavailable,'读取失败')
 })
+
+test('节点详情保留来自概览的筛选，仅在原网络有效',()=>{
+  for(const context of [{focus:'online'},{focus:'applied'},{focus:'issues'},{section:'pending'}]){
+    const commands=[]
+    const links=workspaceLinks(resolve('nodes',undefined,context),next=>commands.push(validateSearch(next)))
+    links.showDetail('n')
+    links.showDetail()
+    links.switchNetwork('b')
+    const list={view:'nodes',network:'a',...context}
+    assert.deepEqual(commands[0],{...list,detail:'n'})
+    assert.deepEqual(commands[1],list)
+    assert.equal(commands[2].network,'b')
+    assert.equal(commands[2].focus,undefined)
+    assert.notEqual(commands[2].section,'pending')
+  }
+})

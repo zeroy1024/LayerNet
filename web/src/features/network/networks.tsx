@@ -1,6 +1,7 @@
+import {useListState} from '@/hooks/use-list-history'
 import {ResourceCount} from '@/components/resource-count'
 import {TableAction} from '@/components/table-action'
-import {useRef, useState} from 'react'
+import {useRef} from 'react'
 import {ChevronRight, FileInput, Network as NetworkIcon, Plus, Search, Trash2, X} from 'lucide-react'
 import type {Network} from '@/api'
 import {addressCapacity} from '@/lib/network-fields'
@@ -107,7 +108,7 @@ function NetworkRow({network, current, select, configure, remove, openResource}:
 }
 
 export function Networks({networks, current, select, create, configure, remove, openResource, importNetwork}:NetworksProps) {
-  const [search,setSearch] = useState('')
+  const [search,setSearch]=useListState('query','')
   const query = search.trim().toLowerCase()
   const visible = !query ? networks : networks.filter(n=>n.name.toLowerCase().includes(query) || n.cidr.includes(query))
   const actions = <div className="fleet-actions">

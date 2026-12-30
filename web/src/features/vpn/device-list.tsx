@@ -1,3 +1,4 @@
+import {useListState} from '@/hooks/use-list-history'
 import {TableAction} from '@/components/table-action'
 import {useState} from 'react'
 import {ChevronRight, Circle, KeyRound, Plus, Search, X} from 'lucide-react'
@@ -26,7 +27,7 @@ export function VpnDevices({scope,entry}:{scope:Scope;entry:VpnNetwork}) {
   const usage=vpnUsage(entry)
   const preferred=available.find(p=>p.enabled && !full(p))??available.find(p=>!full(p))??available[0]
   const [action,setAction]=useState<DeviceAction>()
-  const [search,setSearch]=useState('')
+  const [search,setSearch]=useListState('query','')
   const query=search.trim().toLowerCase()
   const openClientEditor=(client:VpnClient)=>setAction({kind:'edit',entry,client})
   function addClient() {
