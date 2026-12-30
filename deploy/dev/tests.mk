@@ -86,6 +86,7 @@ test-browser: test-dist test-debug image-browser
 	@$(BROWSER) node web/tests/publication-recovery.mjs
 	@$(BROWSER) node web/tests/editor-lifetime.mjs
 	@$(BROWSER) node web/tests/navigation-flow.mjs
+	@$(BROWSER) node web/tests/loading.mjs
 	@$(BROWSER) node web/tests/system-commands.mjs
 	@$(BROWSER) node web/tests/boundaries.mjs
 	@$(BROWSER) node web/tests/routes.mjs

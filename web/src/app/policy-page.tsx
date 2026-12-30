@@ -1,4 +1,5 @@
-import {lazy, useEffect, useState} from 'react'
+import {deferred} from '@/components/deferred'
+import {useEffect, useState} from 'react'
 import {keepPreviousData, useQuery} from '@tanstack/react-query'
 import {CircleAlert} from 'lucide-react'
 import {message, type Network, type Overview} from '@/api'
@@ -9,10 +10,10 @@ import {nodeInfo} from '@/lib/node-info'
 import type {Scope} from '@/components/policy-scope'
 import {Alert, AlertDescription, Button, Spinner} from '@/components/ui'
 
-const Forwarding = lazy(() => import('@/features/routing/forwarding').then(m=>({default:m.Forwarding})))
-const Firewall = lazy(() => import('@/features/firewall/firewall').then(m=>({default:m.Firewall})))
-const Vpn = lazy(() => import('@/features/vpn/vpn').then(m=>({default:m.Vpn})))
-const SettingsPage = lazy(() => import('@/features/network/settings').then(m=>({default:m.SettingsPage})))
+const Forwarding = deferred(async()=>(await import('@/features/routing/forwarding')).Forwarding)
+const Firewall = deferred(async()=>(await import('@/features/firewall/firewall')).Firewall)
+const Vpn = deferred(async()=>(await import('@/features/vpn/vpn')).Vpn)
+const SettingsPage = deferred(async()=>(await import('@/features/network/settings')).SettingsPage)
 
 type PolicyView = 'routes' | 'services' | 'firewall' | 'vpn' | 'network'
 

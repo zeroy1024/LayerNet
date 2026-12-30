@@ -1,6 +1,7 @@
+import {deferred} from '@/components/deferred'
 import {Activity} from '@/features/activity/activity'
 import {SystemEvents} from '@/features/system/incidents'
-import {lazy,Suspense} from 'react'
+import {Suspense} from 'react'
 import {CircleAlert} from 'lucide-react'
 import type {Overview} from '@/api'
 import type {WorkspaceLocation,WorkspaceLinks,WorkspaceSearch} from '@/lib/navigation'
@@ -13,9 +14,9 @@ import {Alert,AlertDescription,Button,Spinner} from '@/components/ui'
 import type {Modal} from './editor-target'
 import {PolicyPage} from './policy-page'
 
-const Connections = lazy(() => import('@/features/connections/connections').then(m=>({default:m.Connections})))
+const Connections = deferred(async()=>(await import('@/features/connections/connections')).Connections)
 
-const NetworkOverview = lazy(()=>import('@/features/overview/overview').then(m=>({default:m.NetworkOverview})))
+const NetworkOverview = deferred(async()=>(await import('@/features/overview/overview')).NetworkOverview)
 
 export function WorkspaceContent({search,location,links,data,isFetching,isPending,overviewError,
   retryOverview,importSession,setModal,changed,refresh}:{

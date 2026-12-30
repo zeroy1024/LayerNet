@@ -1,4 +1,5 @@
-import {lazy, Suspense, useEffect, useMemo, useState} from 'react'
+import {deferred} from '@/components/deferred'
+import {Suspense, useEffect, useMemo, useState} from 'react'
 import {useSamples} from '@/queries/traffic'
 import {useViewChoice} from '@/hooks/use-view-choice'
 import {add, bytes, history, periods, total, type Duplex} from '@/lib/traffic'
@@ -9,7 +10,7 @@ import {
   SelectItem,
 } from '@/components/ui'
 
-const TrafficChart = lazy(()=>import('@/traffic-chart'))
+const TrafficChart = deferred(async()=>(await import('@/traffic-chart')).default)
 
 export function NodeTraffic({network,node}:{network:Network; node:NetworkNode}) {
   const samples = useSamples(network,node.id)

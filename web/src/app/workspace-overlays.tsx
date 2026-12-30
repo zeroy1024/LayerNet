@@ -1,14 +1,15 @@
-import {lazy,Suspense} from 'react'
+import {deferred} from '@/components/deferred'
+import {Suspense} from 'react'
 import type {Network} from '@/api'
 import type {Navigate,WorkspaceSearch,WorkspaceLocation,WorkspaceLinks} from '@/lib/navigation'
 import {ImportDialog} from '@/features/import/import-dialog'
 import type {ImportSession} from '@/features/import/use-import-session'
 import {editorTarget,type Modal} from './editor-target'
 
-const CreateNetwork = lazy(() => import('@/features/network/create-network').then(m=>({default:m.CreateNetwork})))
-const CreateNode = lazy(() => import('@/features/nodes/enroll').then(m=>({default:m.CreateNode})))
-const RemoveOrRevoke = lazy(() => import('@/features/nodes/remove-or-revoke').then(m=>({default:m.RemoveOrRevoke})))
-const EditConfig = lazy(() => import('@/features/nodes/config').then(m=>({default:m.EditConfig})))
+const CreateNetwork = deferred(async()=>(await import('@/features/network/create-network')).CreateNetwork,props=>props.onClose())
+const CreateNode = deferred(async()=>(await import('@/features/nodes/enroll')).CreateNode,props=>props.onClose())
+const RemoveOrRevoke = deferred(async()=>(await import('@/features/nodes/remove-or-revoke')).RemoveOrRevoke,props=>props.onClose())
+const EditConfig = deferred(async()=>(await import('@/features/nodes/config')).EditConfig,props=>props.onClose())
 
 export function WorkspaceOverlays({search,location,links,navigate,modal,importSession,overviewError,
   retryOverview,close,created,changed}:{

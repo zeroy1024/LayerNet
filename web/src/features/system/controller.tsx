@@ -1,4 +1,5 @@
-import {lazy, Suspense, useState} from 'react'
+import {deferred} from '@/components/deferred'
+import {Suspense, useState} from 'react'
 import {useQuery} from '@tanstack/react-query'
 import {CheckCircle2, ChevronRight, CircleAlert, CircleHelp} from 'lucide-react'
 import {message, serverNowSec, type Gateway} from '@/api'
@@ -12,7 +13,7 @@ import '@/components/controller.css'
 import {stamp, duration} from '@/lib/time'
 import {Incidents} from './incidents'
 
-const Trend=lazy(()=>import('./control-trend'))
+const Trend=deferred(async()=>(await import('./control-trend')).default)
 const healthLabels={healthy:'运行正常',degraded:'部分异常',unavailable:'不可用',unknown:'状态未知'}
 const ms=(n?:number|null)=>n==null?'—':n+' ms'
 const size=(n?:number|null)=>n==null?'—':bytes(n)

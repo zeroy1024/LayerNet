@@ -1,5 +1,6 @@
+import {deferred} from '@/components/deferred'
 import {useOverviewSamples} from '@/queries/traffic'
-import {lazy, Suspense, useEffect, useMemo, useState} from 'react'
+import {Suspense, useEffect, useMemo, useState} from 'react'
 import {ArrowDown, ArrowRightLeft, ArrowUp, ChevronRight, CircleAlert, Hexagon} from 'lucide-react'
 import {message, serverNowMs, serverNowSec, type Network} from '@/api'
 import type {Telemetry} from '@/policy'
@@ -12,7 +13,7 @@ import {
 import {useViewChoice} from '@/hooks/use-view-choice'
 import '@/overview-traffic.css'
 
-const TrafficChart = lazy(()=>import('@/traffic-chart'))
+const TrafficChart = deferred(async()=>(await import('@/traffic-chart')).default)
 const missing:Duplex = {rx:null,tx:null}
 
 type Props = {
