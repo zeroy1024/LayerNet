@@ -72,6 +72,19 @@ test-postgres: test-debug image-browser
 test-client: test-debug image-browser
 	@$(BROWSER) sh -ec 'for case in smoke test_resources test_observe test_loopback test_link_quality; do python3 -m scripts.tests.$$case; done'
 
+# A release tag may already point at HEAD. Start at its parent to find the previous stable tag.
+test-upgrade: export UPGRADE_FROM ?= $(shell git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude '*-*' HEAD^ 2>/dev/null)
+.PHONY: test-upgrade
+test-upgrade: test-release image-browser
+	@set -eu; . ./deploy/dev/temporary.sh; temporary_image "$(PROJECT)-upgrade"; \
+	  arch=$$($(TOOLS) dpkg --print-architecture); \
+	  $(TOOLS) tar -cf - --transform="s|^target/release/|release/bin/$$arch/|" \
+	    deploy/Dockerfile LICENSE THIRD_PARTY_NOTICES.md \
+	    licenses/GPL-3.0.txt licenses/LGPL-3.0.txt web/public/assets/third-party.html \
+	    target/release/layernet-server | \
+	    $(BUILD) $(TEMP_LABELS) --target packaged -t "$$resource" -f deploy/Dockerfile -; \
+	  sh deploy/dev/upgrade.sh "$$resource"
+
 .PHONY: capture-web compare-web bench-web
 # PNGs stay in the current worktree, outside Git and the application bundle.
 capture-web compare-web: test-dist image-browser
@@ -131,5 +144,5 @@ test-network-suite test-network test-forwarding test-firewall $(NETWORK_CASES): 
 	  done
 
 # Shared prerequisites run once. Build web assets before embedding the debug binary.
-test-all: test-lint test-web test-dist test-server test-browser test-api test-release-tools test-client test-release test-network-suite
+test-all: test-lint test-web test-dist test-server test-browser test-api test-release-tools test-client test-release test-upgrade test-network-suite
 	@$(BROWSER) node web/tests/demo.mjs --release --chart --new-output

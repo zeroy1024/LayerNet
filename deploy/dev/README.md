@@ -64,6 +64,7 @@
 | `make test-web` / `make test-server` | Web 逻辑、依赖边界、组件与 OpenAPI 契约，或 Rust 工作区单测 |
 | `make test-api` | 合约、控制面、配置、采样、迁移和导入自测 |
 | `make test-postgres` | 使用隔离的 PostgreSQL 18.7 临时库，验证 TLS、配置事务、真实 ET 回读、流量和独立恢复 |
+| `make test-upgrade` | 从上一个正式镜像重建控制面，分别检查 SQLite 和 PostgreSQL 迁移、ET 自动重连和再次下发 |
 | `make bench-storage` | 在同一隔离环境依次测量 SQLite 和 PostgreSQL 的会话锁等待、实际写入次数与总览滚动，详见[性能对比](../../docs/storage.md#性能对比) |
 | `make test-samples-scale` / `make test-postgres SCALE=1` | 用相同规模的合成数据比较 SQLite 和 PostgreSQL 查询，后者跳过备份演练 |
 | `make test-client` / `make test-browser` | 隔离客户端回环联调，或容器内 Chromium 页面流程 |
@@ -74,11 +75,17 @@
 | `make review-ui` | 隔离八节点界面审查。`LAYERNET_INTERACTIONS=1` 验证交互，`LAYERNET_REDUCED_MOTION=1` 检查减少动态效果 |
 | `make test-network` | 一次性八节点组网、子网、转发、规则、VPN、恢复和双向通信 |
 | `make test-routes` / `test-vpn` / `test-advanced` / `test-secure` / `test-nat` / `test-gateway` / `test-derp` | 对应[独立组网专项](../lab/README.md) |
-| `make test-all` | 格式与 lint、单测、前端构建、API、客户端、浏览器、Release 构建、多节点及各专项、八节点流量图。排除性能基准、公网和现网操作 |
+| `make test-all` | 格式与 lint、单测、前端构建、API、客户端、浏览器、Release 构建、跨版本升级、多节点及各专项、八节点流量图。排除性能基准、公网组网和现网操作 |
 
 PostgreSQL 专项使用 `postgres:18.7-trixie` 和独立的临时文件系统，测试容器只共享回环网络，不发布任何端口。信任认证只用于该隔离环境，应用以普通库属主连接。结束时仅停止本次创建的数据库容器。日常开发、预览和 SQLite 测试不依赖 PostgreSQL。规模测试与 PostgreSQL 专项均独立于 `test-all`。
 
 测试使用另外一个 Compose 项目，临时生成管理员凭据。无 TUN 测试通过正常策略禁用 TUN、P2P、打洞和监听。编译缓存与开发环境分开。浏览器和回环客户端在无外部网络的容器内运行。真实组网专项由短期 driver 容器编排同级的 Docker 容器，只有 driver 挂载本机 Docker 套接字，拥有操作本机 Docker 的权限。仅对信任的工作区执行这类测试。网络验收报告保存在 `.local/docker-lab/`。部分专项共享固定网段，应串行运行。
+
+### 跨版本升级
+
+`make test-upgrade` 从 HEAD 的父提交开始查找最近的正式版本标签，避开当前待发布标签。也可指定 `make test-upgrade UPGRADE_FROM=v0.1.1`。本地需要对应标签和提交历史。基线镜像缺失时从 GHCR 拉取精确版本，镜像声明的提交必须与标签一致。待测镜像使用当前工作区编译的 Release 程序和生产 Dockerfile 的 `packaged` 阶段。程序版本号相同时仍核对两个镜像 ID 和各自的迁移版本。
+
+SQLite 使用临时匿名卷，PostgreSQL 使用仅本次运行可见的临时集群和 TLS。旧镜像通过管理 API 创建网络、节点、Gateway、子网路由、端口转发、防火墙和 VPN。两台官方 ET 客户端使用同一隔离回环网络中的手动 UDP 对端，在控制面容器替换期间保持运行。测试对比升级前后的配置、版本历史和 VPN 配置，检查客户端落盘内容、直连、链路采样、再次发布和 Docker 健康状态。结束后回收临时容器、数据卷和待测镜像。该测试不接入现网，不覆盖真实 LAN、TUN 或 VPN 端到端通信。
 
 ### 前端重构对照
 

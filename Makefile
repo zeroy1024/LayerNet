@@ -43,6 +43,7 @@ help:
 	  'make bench-storage       双后端会话锁、采样写入、滚动总览对比' \
 	  'make test-samples-scale  SQLite 512 节点流量查询测量' \
 	  'make test-postgres       隔离 PostgreSQL 后端、流量与客户端联调，SCALE=1 增加规模测试' \
+	  'make test-upgrade        从上一正式镜像原地升级，核对双后端迁移和 ET 重连' \
 	  'make test-web / test-server / test-api / test-browser / test-client' \
 	  'make test-direct / test-network / test-routes / test-forwarding / test-firewall' \
 	  'make test-vpn / test-advanced / test-secure / test-nat / test-gateway / test-derp' \

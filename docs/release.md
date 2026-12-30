@@ -10,6 +10,7 @@
 |---|---|
 | `make ci` | 格式、Clippy、前端单测与组件规范、类型检查与构建、Rust 单测、API、备份和迁移、发布策略测试 |
 | `make test-release-tools` | 单独检查项目版本、版本标签与发布渠道规则 |
+| `make test-upgrade` | 在本地用上一正式镜像和当前工作区镜像进行[双后端升级演练](../deploy/dev/README.md#跨版本升级)，已包含在标签推送前的 `make test-all` 中 |
 | `make package` | 生成本机 Linux 架构的压缩包，检查版本、启动临时库登录并核对内嵌首页 |
 | `make build` | 从源码构建本机 Docker 镜像，供部署和调试使用 |
 
