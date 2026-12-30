@@ -1,13 +1,13 @@
 import {Actions, TableAction} from '@/components/table-action'
 import {
-  allowsPorts, hiddenBy, objectIdOf, protocolLabel, resolveObjects, ruleProtocols,
+  allowsPorts, objectIdOf, protocolLabel, ruleProtocols, type AddressIndex,
   type AddressLookup as Lookup,
 } from '@/lib/firewall'
 import {useDndContext} from '@dnd-kit/core'
 import {useSortable} from '@dnd-kit/sortable'
 import {CSS} from '@dnd-kit/utilities'
 import {ChevronRight} from 'lucide-react'
-import type {AddressObject, Rule} from '@/policy'
+import type {Rule} from '@/policy'
 import type {Scope} from '@/components/policy-scope'
 import {
   Badge, Button, Switch, Label, Collapsible, CollapsibleContent, CollapsibleTrigger, TableRow,
@@ -15,9 +15,8 @@ import {
 } from '@/components/ui'
 import {describe} from './rule-presentation'
 
-function AddressList({refs, lookup, objects}: {refs: string[]; lookup: Lookup; objects: AddressObject[]}) {
-  const byId = new Map(objects.map(o => [o.id, o]))
-  const resolved = resolveObjects(objects).map
+function AddressList({refs,lookup,addresses}:{refs:string[];lookup:Lookup;addresses:AddressIndex}) {
+  const {byId,resolved}=addresses
   function description(value: string, index: number) {
     const id = objectIdOf(value)
     if (id !== null) {
@@ -47,8 +46,8 @@ function AddressList({refs, lookup, objects}: {refs: string[]; lookup: Lookup; o
   </>
 }
 
-export function RuleRow({scope, rules, objects, index, lookup, disabled, editingDisabled, edit, move, toggle, remove}: {
-  scope: Scope; rules: Rule[]; objects: AddressObject[]; index: number
+export function RuleRow({scope, rules, addresses, shadow, index, lookup, disabled, editingDisabled, edit, move, toggle, remove}: {
+  scope: Scope; rules: Rule[]; addresses: AddressIndex; shadow?:Rule; index: number
   edit: () => void; move: (to: number) => void; toggle: () => void; remove: () => void
   disabled: boolean
   editingDisabled: boolean
@@ -56,7 +55,6 @@ export function RuleRow({scope, rules, objects, index, lookup, disabled, editing
 }) {
   const rule = rules[index]
   const protos = ruleProtocols(rule)
-  const shadow = rule.enabled && hiddenBy(rules, index, objects)
   const {attributes, listeners, transform, transition, isDragging, setNodeRef, setActivatorNodeRef} =
     useSortable({id: rule.id, disabled})
   const {containerNodeRect: body, droppableRects} = useDndContext()
@@ -82,8 +80,8 @@ export function RuleRow({scope, rules, objects, index, lookup, disabled, editing
       <Button variant="ghost" className="row-label" id={'rule-' + rule.id} disabled={editingDisabled} onClick={edit}><strong className="resource-name">{rule.name}</strong></Button>
       {shadow && <span className="micro policy-object policy-warning">被第 {rules.indexOf(shadow) + 1} 条「{shadow.name}」覆盖</span>}
     </TableCell>
-    <TableCell data-label="来源"><AddressList refs={rule.sources} lookup={lookup} objects={objects}/></TableCell>
-    <TableCell data-label="目标"><AddressList refs={rule.destinations} lookup={lookup} objects={objects}/></TableCell>
+    <TableCell data-label="来源"><AddressList refs={rule.sources} lookup={lookup} addresses={addresses}/></TableCell>
+    <TableCell data-label="目标"><AddressList refs={rule.destinations} lookup={lookup} addresses={addresses}/></TableCell>
     <TableCell data-label="协议 / 端口">
       {protocolLabel(protos)}
       {allowsPorts(protos) && <small className="micro acl-address">

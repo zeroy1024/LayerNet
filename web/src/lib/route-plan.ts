@@ -1,6 +1,6 @@
 import type {NetworkNode} from '../api'
 import type {Policy,Route,Telemetry} from '../policy'
-import {expandRefs} from './firewall.ts'
+import {expandRefs, resolveObjects} from './firewall.ts'
 import {addressNumber} from './network-fields.ts'
 import {receives} from './route-selection.ts'
 import {activeBinding,vpnBindings} from './vpn.ts'
@@ -46,9 +46,10 @@ export function references(policy:Policy,route:Route) {
     return start!==undefined && start<end && start+2**(32-Number(mask))>first
   }
   const services=policy.services.filter(s=>touches(s.target_ip))
+  const resolved=resolveObjects(policy.firewall.objects).map
   const rules=policy.firewall.rules.filter(r=>{
-    const src=expandRefs(r.sources, policy.firewall.objects)
-    const dst=expandRefs(r.destinations, policy.firewall.objects)
+    const src=expandRefs(r.sources, resolved)
+    const dst=expandRefs(r.destinations, resolved)
     return [...src.intervals,...dst.intervals].some(iv=>iv.start<end && iv.end>=first)
   })
   const devices=vpnBindings(policy).flatMap(binding=>{

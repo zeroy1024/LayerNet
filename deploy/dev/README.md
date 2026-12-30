@@ -55,7 +55,7 @@
 | `make test-forwarding` / `make test-firewall` | 建立独立拓扑，仅执行相应业务专项 |
 | `make test-direct` | 隔离网桥内两台官方 ET 直接连接托管入口，验证签发、重连、独立撤销、轮换和批量导入，不发布宿主端口 |
 | `make capture-web` / `make compare-web` | 在同一浏览器镜像中采集基准或比对固定数据的页面快照。核对截图与可访问性树，独立于真实 ET 验收。 |
-| `make bench-web` | 以 8、64、512 个模拟节点测量页面切换、输入、配置预览、矩阵及防火墙刷新，含 SSE 合并等待 |
+| `make bench-web` | 用 8、64、512 个模拟节点测量切页、输入、配置预览、矩阵与防火墙刷新，另测嵌套地址对象排序、画布释放和监听器数量 |
 | `make review-ui` | 隔离八节点界面审查。`LAYERNET_INTERACTIONS=1` 验证交互，`LAYERNET_REDUCED_MOTION=1` 检查减少动态效果 |
 | `make test-network` | 一次性八节点组网、子网、转发、规则、VPN、恢复和双向通信 |
 | `make test-routes` / `test-vpn` / `test-advanced` / `test-secure` / `test-nat` / `test-gateway` / `test-derp` | 对应[独立组网专项](../lab/README.md) |
@@ -70,6 +70,8 @@ PostgreSQL 专项使用 `postgres:18.7-trixie` 和独立的临时文件系统，
 在改动前运行 `make capture-web`，基准保存在当前工作区的 `.local/web-baseline/`，重复采集不会覆盖原图。改动后使用 `make compare-web`，差异文件放在其 `differences/` 下，以当次命令输出的清单为准。两次操作使用同一浏览器、字体、主题和合成数据。可用 `WEB_CASE=firewall` 只匹配部分场景。对比脚本拦截 API，不使用真实会话或客户资料。浏览器命令共享构建产物，勿在运行期间重新构建。
 
 `make test-browser` 还会核对预览与实际提交的请求内容、顺序及次数。普通和减少动态效果的界面审查、交互专项由 `make review-ui` 及其两个参数分别执行。性能测量宜在相同负载下重复运行，不能用截图通过替代真实的提交和回读测试。
+
+`make bench-web` 应在同一容器镜像、没有并发构建和浏览器任务时比较多轮中位数。`editor_ms` 包括打开节点详情、点击配置和自动化工具的等待时间，`editor_paint_ms` 从点击节点配置开始计算，记录字段出现后的两帧。`refresh_ms` 包含 SSE 的 500ms 合并等待。离页后检查图表和拓扑已卸载，监听器和堆占用用于观察趋势。
 
 ### 测试范围与限制
 

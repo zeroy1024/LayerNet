@@ -75,6 +75,7 @@ capture-web compare-web: test-dist image-browser
 
 bench-web: test-dist image-browser
 	@$(BROWSER) node web/tests/bench-web.mjs
+	@$(BROWSER) node web/tests/bench-web-extra.mjs
 
 .PHONY: review-ui
 review-ui: test-dist test-debug image-browser

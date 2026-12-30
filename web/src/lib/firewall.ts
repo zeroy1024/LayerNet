@@ -207,9 +207,23 @@ export function objectReferences(id: string, firewall: Policy['firewall']) {
   }
 }
 
-export function expandRefs(refs: string[], objects?: AddressObject[]): { any: boolean; intervals: Interval[] } {
+// Share the resolved contents for one immutable list of objects. Keep
+// invalid objects out of the interval map, just as in the editor.
+type Resolved = ReadonlyMap<string,ResolvedObject>
+type AddressSource = AddressObject[] | Resolved
+
+function resolvedMap(source?:AddressSource) {
+  return Array.isArray(source) ? resolveObjects(source).map : source
+}
+
+export function addressIndex(objects:AddressObject[] = []) {
+  return {byId:new Map(objects.map(o=>[o.id,o])),resolved:resolveObjects(objects).map}
+}
+export type AddressIndex=ReturnType<typeof addressIndex>
+
+export function expandRefs(refs: string[], objects?: AddressSource): { any: boolean; intervals: Interval[] } {
   if (refs.includes('*')) return { any: true, intervals: [] }
-  const resolved = objects?.length ? resolveObjects(objects).map : undefined
+  const resolved = resolvedMap(objects)
   const intervals: Interval[] = []
   for (const value of refs) {
     const id = objectIdOf(value)
@@ -224,16 +238,16 @@ export function expandRefs(refs: string[], objects?: AddressObject[]): { any: bo
   return { any: false, intervals: mergeIntervals(intervals) }
 }
 
-export function addressListError(values: string[], objects?: AddressObject[]) {
+export function addressListError(values: string[], objects?: AddressSource) {
   if (!values.length) return '请输入地址或选择对象，任意地址请填 *。'
   if (values.length > 128) return '最多可填写 128 个地址、网段或对象。'
   if (values.includes('*')) return values.length === 1 ? '' : '任意地址 * 必须单独使用，不能与其他地址或对象混用。'
-  const resolved = objects ? resolveObjects(objects) : null
+  const resolved = resolvedMap(objects)
   const intervals: Interval[] = []
   for (const value of values) {
     const id = objectIdOf(value)
     if (id !== null) {
-      const hit = resolved?.map.get(id)
+      const hit = resolved?.get(id)
       if (!hit) return '引用了不存在或无效的地址对象。'
       intervals.push(...hit.intervals)
       continue
@@ -309,12 +323,10 @@ function parsePortRanges(value?: string): { lo: number; hi: number }[] {
   })
 }
 
-function coversPorts(a: string | undefined, b: string | undefined) {
-  if (!a) return true
-  if (!b) return false
-  const ra = parsePortRanges(a)
-  const rb = parsePortRanges(b)
-  return rb.every(({ lo, hi }) => ra.some(r => r.lo <= lo && hi <= r.hi))
+function coversPorts(prior:ReturnType<typeof parsePortRanges>,current:ReturnType<typeof parsePortRanges>) {
+  if (!prior.length) return true
+  if (!current.length) return false
+  return current.every(({lo,hi})=>prior.some(r=>r.lo<=lo && hi<=r.hi))
 }
 
 function coversIntervals(a: { any: boolean; intervals: Interval[] }, b: { any: boolean; intervals: Interval[] }) {
@@ -323,21 +335,37 @@ function coversIntervals(a: { any: boolean; intervals: Interval[] }, b: { any: b
   return b.intervals.every(({ start, end }) => a.intervals.some(r => r.start <= start && end <= r.end))
 }
 
-// Conservative warning aligned with server coverage checks (intervals + protocol subsets).
-export function hiddenBy(rules: Rule[], index: number, objects?: AddressObject[]) {
-  const item = rules[index]
-  const itemProtos = ruleProtocols(item)
-  const itemSrc = expandRefs(item.sources, objects)
-  const itemDst = expandRefs(item.destinations, objects)
-  return rules.slice(0, index).find(r => {
-    if (!r.enabled) return false
-    const rProtos = ruleProtocols(r)
-    const protoCovers = rProtos.includes('any') || itemProtos.every(p => rProtos.includes(p))
-    if (!protoCovers) return false
-    if (!coversPorts(r.source_ports, item.source_ports) || !coversPorts(r.ports, item.ports)) return false
-    return coversIntervals(expandRefs(r.sources, objects), itemSrc) &&
-      coversIntervals(expandRefs(r.destinations, objects), itemDst)
-  })
+// Resolve both ends and parse each condition once for an ordered snapshot.
+// A row can be covered only by an earlier enabled rule. Preserve the first
+// match (including when it has the same action as the current rule).
+function conditions(rule:Rule,resolved?:Resolved) {
+  return {
+    rule,protocols:ruleProtocols(rule),
+    sourcePorts:parsePortRanges(rule.source_ports),ports:parsePortRanges(rule.ports),
+    sources:expandRefs(rule.sources,resolved),destinations:expandRefs(rule.destinations,resolved),
+  }
+}
+
+function firstCover(entries:ReturnType<typeof conditions>[],index:number) {
+  const item=entries[index]
+  for(let i=0;i<index;i++){
+    const prior=entries[i]
+    if(!prior.rule.enabled)continue
+    if(!prior.protocols.includes('any') && !item.protocols.every(p=>prior.protocols.includes(p)))continue
+    if(!coversPorts(prior.sourcePorts,item.sourcePorts) || !coversPorts(prior.ports,item.ports))continue
+    if(coversIntervals(prior.sources,item.sources) && coversIntervals(prior.destinations,item.destinations))
+      return prior.rule
+  }
+}
+
+export function ruleCoverage(rules:Rule[],addresses:AddressIndex) {
+  const entries=rules.map(rule=>conditions(rule,addresses.resolved))
+  return entries.map((_,i)=>firstCover(entries,i))
+}
+
+export function hiddenBy(rules:Rule[],index:number,objects?:AddressSource) {
+  const resolved=resolvedMap(objects)
+  return firstCover(rules.slice(0,index+1).map(rule=>conditions(rule,resolved)),index)
 }
 
 // Candidate selection only. The server decides the first match for a source.
@@ -346,7 +374,7 @@ function matchesDestination(
   protocol: Service['protocol'],
   address: string,
   port: number,
-  objects?: AddressObject[],
+  objects?: Resolved,
 ) {
   const ip = addressNumber(address)
   const protos = ruleProtocols(rule)
@@ -360,17 +388,19 @@ function matchesDestination(
   })
 }
 
-export function entranceRules(rules: Rule[], service: Service, virtualIp: string, objects?: AddressObject[]) {
+export function entranceRules(rules: Rule[], service: Service, virtualIp: string, objects?: AddressSource) {
   if (!service.bind_port || ![virtualIp, '0.0.0.0'].includes(service.bind_ip.trim())) return []
-  return rules.filter(rule => matchesDestination(rule, service.protocol, virtualIp, service.bind_port, objects))
+  const resolved=resolvedMap(objects)
+  return rules.filter(rule => matchesDestination(rule, service.protocol, virtualIp, service.bind_port, resolved))
 }
 
-export function uncoveredEntrances(rule: Rule, services: Service[], network: Network, objects?: AddressObject[]) {
+export function uncoveredEntrances(rule: Rule, services: Service[], network: Network, objects?: AddressSource) {
   if (rule.action !== 'deny' || !rule.enabled) return []
+  const resolved=resolvedMap(objects)
   return services.filter(s => {
-    if (!s.enabled || !matchesDestination(rule, s.protocol, s.target_ip, s.target_port, objects)) return false
+    if (!s.enabled || !matchesDestination(rule, s.protocol, s.target_ip, s.target_port, resolved)) return false
     const node = network.nodes.find(n => n.id === s.node_id)
-    return !node || !entranceRules([rule], s, node.ip, objects).length
+    return !node || !entranceRules([rule], s, node.ip, resolved).length
   })
 }
 

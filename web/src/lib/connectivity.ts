@@ -71,15 +71,19 @@ export function linkReading(link:Link, focus?:string) {
 
 // Count unordered node pairs, not transports. Ignore the gateway's external
 // peers and self routes. A missing report alone never proves a relay or outage.
-export function connectivity(nodes:NetworkNode[], telemetry?:Telemetry) {
+export function linkSnapshot(nodes:NetworkNode[],telemetry?:Telemetry,visible?:ReadonlySet<string>) {
   const online = nodes.filter(n=>n.online)
   const live = new Set(online.map(n=>n.id))
   const readings = telemetry?.nodes.filter(n=>n.online && live.has(n.id) && n.stats) ?? []
   const byPeer = new Map(readings.filter(n=>n.stats!.peer_id!=null).map(n=>[n.stats!.peer_id,n.id]))
   const identified = new Set(byPeer.values())
   const byIP = new Map(online.filter(n=>!identified.has(n.id)).map(n=>[n.ip,n.id]))
+  // Resolve identities across the whole network before limiting the overview
+  // to its visible pairs. An off-screen peer ID must still win over an old IP.
+  const shown=visible ? readings.filter(n=>visible.has(n.id)) : readings
   const links = new Map<string,Link>()
   function record(from:string,to:string,updatedAt:number,sample:Stats['routes'][number]|Stats['peers'][number]) {
+    if (visible && !visible.has(to)) return
     const [source,target]=from < to ? [from,to] : [to,from]
     const id=source+':'+target
     let link=links.get(id)
@@ -102,7 +106,7 @@ export function connectivity(nodes:NetworkNode[], telemetry?:Telemetry) {
       if (sample.loss_rate!=null) link.loss=Math.max(link.loss??0,sample.loss_rate)
     }
   }
-  for (const {id,stats,updated_at} of readings) {
+  for (const {id,stats,updated_at} of shown) {
     if (!stats) continue
     for (const peer of stats.peers) {
       if (!directChannel(peer)) continue
@@ -111,7 +115,7 @@ export function connectivity(nodes:NetworkNode[], telemetry?:Telemetry) {
       record(id,target,updated_at,peer)
     }
   }
-  for (const {id,stats,updated_at} of readings) {
+  for (const {id,stats,updated_at} of shown) {
     if (!stats) continue
     for (const route of stats.routes) {
       const target=byPeer.get(route.peer_id) ?? byIP.get(route.ip)
@@ -119,14 +123,18 @@ export function connectivity(nodes:NetworkNode[], telemetry?:Telemetry) {
       record(id,target,updated_at,route)
     }
   }
-  const edges=Array.from(links.values())
+  return {edges:Array.from(links.values()),online:online.length,liveCount:live.size}
+}
+
+export function connectivity(nodes:NetworkNode[], telemetry?:Telemetry) {
+  const {edges,online,liveCount}=linkSnapshot(nodes,telemetry)
   const direct=telemetry?.summary?.direct ?? edges.filter(p=>p.direct).length
   const relay=telemetry?.summary?.relay ?? edges.length-direct
   const pairs=(n:number)=>n*(n-1)/2
   const total=pairs(nodes.length)
   return {
-    edges, total, direct, relay, online:online.length,
-    offline:total-pairs(live.size), unknown:pairs(live.size)-direct-relay,
+    edges, total, direct, relay, online,
+    offline:total-pairs(liveCount), unknown:pairs(liveCount)-direct-relay,
     degraded:edges.filter(p=>p.loss!=null && p.loss>lossLimit),
   }
 }

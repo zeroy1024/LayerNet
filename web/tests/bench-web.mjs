@@ -44,11 +44,31 @@ async function measure(browser,size) {
       await field.fill(network.nodes[0].name)
       await page.waitForFunction(()=>document.querySelectorAll('.node-row').length===1)
     })
+    // A Playwright locator waits on a polling schedule. Keep the end-to-end
+    // measurement, and also record the browser frames after the editor click.
+    await page.evaluate(()=>{
+      function onClick(e){
+        if(!e.target.closest('.node-inspector'))return
+        document.removeEventListener('click',onClick,true)
+        const start=performance.now()
+        const observer=new MutationObserver(()=>{
+          if (!document.querySelector('[data-slot=sheet-content] input[name=name]'))return
+          observer.disconnect()
+          requestAnimationFrame(()=>requestAnimationFrame(()=>{
+            window.editorPaintMs=Math.round(performance.now()-start)
+          }))
+        })
+        observer.observe(document.body,{childList:true,subtree:true})
+      }
+      document.addEventListener('click',onClick,true)
+    })
     await measureMs('editor_ms',async()=>{
       await button(network.nodes[0].name).click()
       await button('节点配置').click()
       await dialog.locator('input[name=name]').waitFor()
     })
+    await page.waitForFunction(()=>window.editorPaintMs!==undefined)
+    measurements.editor_paint_ms=await page.evaluate(()=>window.editorPaintMs)
     await button('单独设置',dialog).click()
     await dialog.locator('input[name=mtu]').fill('1320')
     handlers.set('POST '+path+'/preview',reply=>reply({affected:[],impacts:{},warnings:['Benchmark']}))

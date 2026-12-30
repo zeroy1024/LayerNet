@@ -3,7 +3,7 @@ import {rate} from '../src/lib/traffic.ts'
 import {channelCounts,pair,peerName} from '../src/features/connections/readings.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {channelSummary, connectivity, indexTargets, linkReading} from '../src/lib/connectivity.ts'
+import {channelSummary, connectivity, indexTargets, linkReading, linkSnapshot} from '../src/lib/connectivity.ts'
 import {linkIntensity, linkTraffic, packetInterval} from '../src/lib/link-traffic.ts'
 import {branchLayout, branchesFor, coreLayout, labelPositions, linkCurve, previewLayout, topologyResources} from '../src/lib/topology-layout.ts'
 
@@ -257,4 +257,19 @@ test('拓扑、矩阵和路径共用读数格式，保留缺测、零值与方�
   assert.equal(channelLabel(forward),'UDP · 打洞直连')
   assert.equal(channelCounts([forward,reverse,peer(3,null)]),'打洞 1 · 普通 1 · 方式未知 1')
   assert.equal(peerName({nodes},readings,42),'Peer 42')
+})
+
+test('概览只生成可见节点对，在线总数和对端 ID 归属仍使用全网数据',()=>{
+  const shown=new Set(['a','b'])
+  const first=reading(1,[peer(3,6)],[{...route(3,4,42),ip:nodes[1].ip}])
+  const stats={nodes:[first,reading(3,[peer(1,4)])]}
+  assert.equal(linkSnapshot(nodes,stats,shown).online,3)
+  // The route names an off-screen peer. Its old address now belongs to B.
+  assert.deepEqual(linkSnapshot(nodes,stats,shown).edges,[])
+  first.stats.routes.push({...route(99,3,12),ip:nodes[1].ip})
+  const full=connectivity(nodes,stats)
+  const subset=linkSnapshot(nodes,stats,shown)
+  assert.equal(subset.edges.length,1)
+  assert.deepEqual(subset.edges,full.edges.filter(e=>shown.has(e.source)&&shown.has(e.target)))
+  assert.ok(full.edges.length>subset.edges.length)
 })

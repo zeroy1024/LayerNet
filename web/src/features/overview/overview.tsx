@@ -14,7 +14,7 @@ import {
 } from '@/components/ui'
 import {message, type Network, type NetworkEvent, type NetworkNode} from '@/api'
 import {useTelemetry} from '@/queries/telemetry'
-import {connectivity, type Link} from '@/lib/connectivity'
+import {linkSnapshot, type Link} from '@/lib/connectivity'
 import {previewLayout} from '@/lib/topology-layout'
 import type {View} from '@/lib/navigation'
 import {OverviewTraffic} from './overview-traffic'
@@ -32,7 +32,7 @@ type OverviewProps = {
 
 const previewLimit = 8
 
-function OverviewMap({nodes,links,gatewayIds,focus,select,openPath}:{
+function OverviewMap({nodes:shown,links,gatewayIds,focus,select,openPath}:{
   nodes:NetworkNode[]; links:Link[]; gatewayIds:ReadonlySet<string>; focus?:string; select:(id?:string)=>void; openPath:OpenPath
 }) {
   const container=useRef<HTMLDivElement>(null)
@@ -45,10 +45,7 @@ function OverviewMap({nodes,links,gatewayIds,focus,select,openPath}:{
     observer.observe(container.current!)
     return ()=>observer.disconnect()
   },[])
-  const shown = nodes.slice(0,previewLimit)
-  const ids = new Set(shown.map(n=>n.id))
-  const {peers,dialog,flowProps,motionControl}=useTopology(shown,
-    links.filter(l=>ids.has(l.source)&&ids.has(l.target)),openPath,{focus})
+  const {peers,dialog,flowProps,motionControl}=useTopology(shown,links,openPath,{focus})
   const {dense,pointSize,positions}=previewLayout(shown.length,size.width,size.height)
   const graph:MapPoint[]=shown.map((node,i)=>({
     // Preserve React Flow's measured handle bounds across telemetry updates.
@@ -94,14 +91,15 @@ const ActivityTimeline=memo(function ActivityTimeline({events,nodes}:{events:Net
 export function NetworkOverview({network,go,enroll,openPath}:OverviewProps) {
   const {nodes,id}=network
   const [focus,select]=useState<string>()
-  const focused=nodes.slice(0,previewLimit).find(n=>n.id===focus)
+  const shown=useMemo(()=>nodes.slice(0,previewLimit),[nodes])
+  const focused=shown.find(n=>n.id===focus)
   const gatewayIds=mapGateways(network)
   const telemetry=useTelemetry(network,!!nodes.length)
   const activity=useQuery({...eventsOptions(network),enabled:!!nodes.length})
   // Keep the last topology through a transient poll failure. The motion
   // clock stops emitting when the individual measurements expire.
   const readings=telemetry.data
-  const summary=useMemo(()=>connectivity(nodes,readings),[nodes,readings])
+  const summary=useMemo(()=>linkSnapshot(nodes,readings,new Set(shown.map(n=>n.id))),[nodes,readings,shown])
   const applied=nodes.filter(n=>!n.observing && n.state==='applied' && n.applied_revision===n.revision).length
   const waiting=nodes.filter(n=>n.state==='waiting').length
 
@@ -132,7 +130,7 @@ export function NetworkOverview({network,go,enroll,openPath}:OverviewProps) {
           </Tooltip>
         </div>
         {telemetry.isPending ? <p className="hint" role="status">正在读取网络拓扑…</p> :
-        <OverviewMap nodes={nodes} links={summary.edges} gatewayIds={gatewayIds} focus={focused?.id} select={select} openPath={openPath}/>}
+        <OverviewMap nodes={shown} links={summary.edges} gatewayIds={gatewayIds} focus={focused?.id} select={select} openPath={openPath}/>}
         <div className="map-legend">
           <span>直连</span><span>中继</span><span>质量下降</span><span className="ln-flow-key">流量</span>
           {waiting>0 && <Button variant="link" onClick={()=>go('nodes',id,'pending')}>{waiting} 个节点待接入<ChevronRight/></Button>}

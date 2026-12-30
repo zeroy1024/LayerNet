@@ -3,7 +3,7 @@ import {objectDraft,saveObjects} from '../src/features/firewall/object-draft.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  addressListError, addressLookup, allowsPorts, entranceRules, hiddenBy,
+  addressIndex, ruleCoverage, addressListError, addressLookup, allowsPorts, entranceRules, hiddenBy,
   intervalsToCidrs, mergeIntervals, objectRef, objectReferences, parseAddresses,
   portsError, protocolLabel, protocolsError, resolveObjects, transport,
   uncoveredEntrances, wouldCycle,
@@ -191,4 +191,20 @@ test('对象编辑保留禁用规则引用，阻止重名和循环子对象，�
   assert.equal(objectDraft(policy,{...input,children:['b']}).invalid,true)
   assert.equal(saveObjects(policy,[]).firewall.objects,undefined)
   assert.deepEqual(policy.firewall.objects[0].entries,['10.0.0.2'])
+})
+
+test('批量覆盖提示保留首条启用规则，按新顺序和地址对象版本重新计算',()=>{
+  const obj={id:'o',name:'Group',entries:['10.1.2.0/24']}
+  const index=addressIndex([obj])
+  const base={name:'A',enabled:true,sources:[objectRef('o')],destinations:['*'],protocols:['any'],ports:''}
+  const first={...base,id:'a',action:'allow'}
+  const second={...base,id:'b',action:'deny'}
+  const last={...base,id:'c',sources:['10.1.2.3'],protocols:['udp','tcp'],ports:'53,443',source_ports:'5000'}
+  assert.deepEqual(ruleCoverage([first,second,last],index),[undefined,first,first])
+  assert.equal(ruleCoverage([second,first,last],index)[2],second)
+  assert.equal(ruleCoverage([{...first,enabled:false},second,last],index)[2],second)
+  const changed=addressIndex([{...obj,entries:['10.1.3.0/24']}])
+  assert.equal(ruleCoverage([first,second,last],changed)[2],undefined)
+  assert.equal(ruleCoverage([first,second,last],index)[2],first)
+  assert.equal(ruleCoverage([{...first,source_ports:'1-50'},last],index)[1],undefined)
 })

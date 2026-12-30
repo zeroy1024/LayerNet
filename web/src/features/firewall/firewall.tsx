@@ -124,7 +124,7 @@ export function Firewall({scope, section, openSection}: {scope: Scope; section: 
         </div>
         <Button variant="default" disabled={editingDisabled} onClick={() => newRule()}><Plus/>添加规则</Button>
       </Header>
-      <RuleTable scope={scope} objects={objects} lookup={lookup} order={order} removeRule={removeRule}
+      <RuleTable scope={scope} lookup={lookup} order={order} removeRule={removeRule}
         startEdit={(rule,before)=>setEditor({initial:editRule(rule),before})}/>
       {draft && !staleDraft && <DraftGuard reset={discard}/>}
       {draft && <div className="draft-bar floating-bar" role="status">

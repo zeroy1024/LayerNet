@@ -106,8 +106,9 @@ export async function parseDraft(raw:unknown):Promise<Snapshot>{
         }).refine(r=>allowsPorts(r.protocols)||(!r.ports&&!r.source_ports))).max(512),
       }).refine(fw=>{
         const objs = fw.objects ?? []
-        if (resolveObjects(objs).error) return false
-        return fw.rules.every(r=>!addressListError(r.sources, objs) && !addressListError(r.destinations, objs))
+        const resolved=resolveObjects(objs)
+        if (resolved.error) return false
+        return fw.rules.every(r=>!addressListError(r.sources,resolved.map) && !addressListError(r.destinations,resolved.map))
       }),
       vpn:z.array(z.strictObject({
         ...gateway,listen_port:port,endpoint:opt(z.string().max(260)),
