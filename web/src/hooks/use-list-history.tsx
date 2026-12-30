@@ -8,6 +8,7 @@ import type {Status} from '@/lib/node-list'
 type Controls={
   query:string
   nodeStatus:Status
+  expandedNodes:string[]
   sourcePage:number
   targetPage:number
 }

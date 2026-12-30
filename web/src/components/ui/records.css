@@ -92,17 +92,17 @@ td.ln-wrap { white-space: normal; overflow-wrap: anywhere; max-width: 38rem; }
   :is(.network-list,.node-list) td[data-kind=presence] {
     grid-column: 4; grid-row: 1; justify-self: end; align-self: center; width: max-content;
   }
-  :is(.network-list,.node-list) td[data-kind=resource] [data-title] {
+  :is(.network-list,.node-list) :is(td[data-kind=resource],.node-links) [data-title] {
     display: flex; flex-direction: column-reverse; height: auto; width: 100%; gap: var(--s1);
     justify-content: center; align-items: center; line-height: 1.4;
     background: transparent; font-size: var(--type-body); text-decoration: none;
     padding: var(--s1) 0; border-radius: var(--radius-md); min-width: 0;
   }
-  :is(.network-list,.node-list) td[data-kind=resource] button[data-title]:is(:hover,:focus-visible) { background: var(--ice); }
-  :is(.network-list,.node-list) td[data-kind=resource] [data-title]::after {
+  :is(.network-list,.node-list) :is(td[data-kind=resource],.node-links) button[data-title]:is(:hover,:focus-visible) { background: var(--ice); }
+  :is(.network-list,.node-list) :is(td[data-kind=resource],.node-links) [data-title]::after {
     content: attr(data-title); font-size: var(--type-caption); font-weight: 400; line-height: 1.5;
   }
-  :is(.network-list,.node-list) td[data-kind=resource] button[data-title]:hover { text-decoration: underline; }
+  :is(.network-list,.node-list) :is(td[data-kind=resource],.node-links) button[data-title]:hover { text-decoration: underline; }
   [data-slot=table]:is(.network-list,.node-list) button.row-label { gap: var(--s2); }
   .row-label :is(.avatar,.tag) { flex: none; }
 }

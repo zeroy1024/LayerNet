@@ -22,6 +22,7 @@ const actions = {
   down: [ChevronDown, '下移', 'neutral'],
   clearSearch: [SearchX, '清空搜索', 'neutral'],
   clearFilter: [FunnelX, '清除筛选', 'neutral'],
+  resources: [ChevronDown, '关联资源', 'neutral'],
   more: [Ellipsis, '更多操作', 'neutral'],
 } as const
 
@@ -35,9 +36,12 @@ type TableActionProps = Omit<ComponentProps<typeof Button>, 'children' | 'render
 export function TableAction({action, target, label, hint, ...props}:TableActionProps) {
   const [Icon, title, tone] = actions[action]
   const text = label ?? title
+  const name=target ? text+' '+target : text
+  if (action==='resources') return <Button type="button" size="sm" variant="ghost" data-action={action}
+    data-tone={tone} aria-label={name} {...props}>{text}<Icon aria-hidden/></Button>
   const button = <Button type="button" size="icon" focusableWhenDisabled
     variant={tone==='danger'?'destructive':'ghost'} data-action={action} data-tone={tone}
-    aria-label={target ? text+' '+target : text}
+    aria-label={name}
     aria-haspopup={action==='more' ? 'menu' : action==='disable' ? 'dialog' : undefined}
     {...props}/>
   return <Tooltip>
@@ -63,7 +67,7 @@ export function Actions({name, edit, remove, disabled, disableRemove, children}:
 export function revealTableControl(event:SyntheticEvent<HTMLElement>) {
   const {currentTarget:table,target}=event
   if(!(target instanceof Element))return
-  const cell=target.closest('[data-slot=switch],[data-slot=checkbox],[data-action=up],[data-action=down]')?.closest('th,td')
+  const cell=target.closest('[data-slot=switch],[data-slot=checkbox],[data-action=up],[data-action=down],[data-action=resources]')?.closest('th,td')
   if(!cell)return
   requestAnimationFrame(()=>{
     if(!cell.isConnected)return

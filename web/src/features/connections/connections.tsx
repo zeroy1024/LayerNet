@@ -1,4 +1,5 @@
-import {useEffect, useMemo, useState} from 'react'
+import {useMemo} from 'react'
+import {useCompactLayout} from '@/hooks/use-compact-layout'
 import {useQuery} from '@tanstack/react-query'
 import {useTelemetry} from '@/queries/telemetry'
 import {useViewChoice} from '@/hooks/use-view-choice'
@@ -45,13 +46,7 @@ function ConnectionView({network,section,openPath,openResource,selectNode,initia
   const resources=useMemo(()=>policy.data?topologyResources(nodes,policy.data):[],[nodes,policy.data])
   const owners=useMemo(()=>new Set(resources.flatMap(r=>r.gateways)),[resources])
   const [metric,setMetric]=useViewChoice<Metric>('matrix',metrics,'延迟')
-  const [compact,setCompact] = useState(()=>window.matchMedia('(max-width: 760px)').matches)
-  useEffect(()=>{
-    const media = window.matchMedia('(max-width: 760px)')
-    const update = ()=>setCompact(media.matches)
-    media.addEventListener('change',update)
-    return ()=>media.removeEventListener('change',update)
-  },[])
+  const compact=useCompactLayout()
   const selected = nodes.find(n=>n.id===initialNode)
   const source = selected??nodes.find(n=>n.online)??nodes[0]
   const target = nodes.find(n=>n.id===initialPeer && n.id!==source?.id)??nodes.find(n=>n.id!==source?.id)

@@ -1,4 +1,4 @@
-import {ResourceCount} from '@/components/resource-count'
+import {ResourceCount,ResourceValue} from '@/components/resource-count'
 import {TableAction} from '@/components/table-action'
 import {memo, useEffect, useRef, type MouseEvent} from 'react'
 import {Ban, Circle, GitBranch, Hexagon, KeyRound, Route, Settings2, ShieldCheck, Trash2, Waypoints} from 'lucide-react'
@@ -43,7 +43,9 @@ export function MemberMenu({node,rotate,revoke,remove}:MenuProps) {
 }
 
 // Selection and per-node counters change independently on large networks.
-export const MemberRow=memo(function MemberRow({network, node, info, direct, open, openResource, rotate, revoke, remove, waitingView, focus, selected, showDetail, checked, onToggleSelect}: {
+export const MemberRow=memo(function MemberRow({network, node, info, direct, open, openResource, rotate, revoke, remove, waitingView, focus, selected, showDetail,
+  checked, onToggleSelect, compact, expanded, expandNode}: {
+  compact:boolean; expanded:boolean; expandNode:(id:string)=>void
   node:NetworkNode; info?:Pick<NodeInfo,'role'|'custom'> & Partial<NodeInfo>; direct?:number; waitingView:boolean; selected:boolean
   checked:boolean; onToggleSelect:(id:string,checked:boolean)=>void
 } & Pick<NodesProps,'network'|'open'|'openResource'|'rotate'|'revoke'|'remove'|'focus'|'showDetail'>) {
@@ -65,6 +67,11 @@ export const MemberRow=memo(function MemberRow({network, node, info, direct, ope
     {view:'firewall',label:'防火墙',count:info?.firewall},
     {view:'connections',label:'直连',count:direct},
   ] as const
+  const panelId='node-links-'+node.id
+  const Value=compact?ResourceValue:ResourceCount
+  const counts=!waitingView && (!compact || expanded) && resources.map(({view,label,count})=>
+    <Value key={view} name={node.name} label={label} count={count} visit={()=>openResource(view,network.id,node.id)}/>
+  )
   return <TableRow ref={row} className="node-row" data-result={highlighted || undefined} data-selected={selected || undefined} onClick={onRowClick}>
     <TableCell data-label="节点名称" data-kind="title">
       <div className="node-select-row">
@@ -87,8 +94,8 @@ export const MemberRow=memo(function MemberRow({network, node, info, direct, ope
         <State node={node}/>
       </div>
     </TableCell>
-    <TableCell data-label={waitingView?'预留 IPv4':'虚拟 IPv4'} className="mono">{node.ip}</TableCell>
-    <TableCell data-label="配置来源">
+    <TableCell data-label={waitingView?'预留 IPv4':'虚拟 IPv4'} className={waitingView?'mono':'mono node-address'}>{node.ip}</TableCell>
+    <TableCell data-label="配置来源" className="node-inheritance">
       {!info ? '—' : <Tooltip>
         <HintTrigger className="node-origin">
           {count ? <><Settings2/>覆盖 {count} 项</> : <><GitBranch/>全部继承</>}
@@ -96,17 +103,18 @@ export const MemberRow=memo(function MemberRow({network, node, info, direct, ope
         <TooltipContent>{count ? '节点独立配置 · '+info.custom.join('、') : '节点配置随网络默认值更新'}</TooltipContent>
       </Tooltip>}
     </TableCell>
-    {!waitingView && resources.map(({view,label,count})=>
-      <ResourceCount key={view} name={node.name} label={label} count={count}
-        visit={()=>openResource(view,network.id,node.id)}/>
-    )}
+    {!compact && counts}
     <TableCell data-label="操作" data-kind="actions">
       <div className="entity-actions">
+        {compact && !waitingView && <TableAction action="resources" target={node.name} className="node-links-toggle"
+          aria-controls={panelId} aria-expanded={expanded} onClick={()=>expandNode(node.id)}/>}
         <TableAction action="settings" label="节点配置" aria-label="配置" onClick={()=>open(node)}/>
         {waitingView && <TableAction action="rotate" target={node.name} disabled={node.online}
           hint={node.online?'请先断开节点连接':undefined} onClick={()=>rotate(node)}/>}
         <MemberMenu node={node} rotate={rotate} revoke={revoke} remove={remove}/>
       </div>
+      {compact && !waitingView && <div id={panelId} className="node-links" role="group"
+        aria-label={node.name+' 关联资源'} hidden={!expanded}>{counts}</div>}
     </TableCell>
   </TableRow>
 })

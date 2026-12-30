@@ -94,6 +94,7 @@ test-browser: test-dist test-debug image-browser
 	@$(BROWSER) node web/tests/editor-lifetime.mjs
 	@$(BROWSER) node web/tests/navigation-flow.mjs
 	@$(BROWSER) node web/tests/list-history.mjs
+	@$(BROWSER) node web/tests/compact-nodes.mjs
 	@$(BROWSER) node web/tests/loading.mjs
 	@$(BROWSER) node web/tests/system-commands.mjs
 	@$(BROWSER) node web/tests/boundaries.mjs

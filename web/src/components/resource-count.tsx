@@ -1,10 +1,13 @@
 import {Button,TableCell} from '@/components/ui'
 
-export function ResourceCount({name,label,title=label,count,visit}:{
+type Props={
   name:string; label:string; title?:string; count?:number; visit:()=>void
-}) {
-  return <TableCell data-label={label} data-kind="resource">
-    {count ? <Button variant="link" aria-label={name+' '+label+' '+count} data-title={title}
-      onClick={visit}>{count}</Button> : <span className="muted" data-title={title}>{count ?? '—'}</span>}
-  </TableCell>
+}
+export function ResourceCount(props:Props) {
+  return <TableCell data-label={props.label} data-kind="resource"><ResourceValue {...props}/></TableCell>
+}
+
+export function ResourceValue({name,label,title=label,count,visit}:Props) {
+  return count ? <Button variant="link" aria-label={name+' '+label+' '+count} data-title={title}
+    onClick={visit}>{count}</Button> : <span className="muted" data-title={title}>{count ?? '—'}</span>
 }

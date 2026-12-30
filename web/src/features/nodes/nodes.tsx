@@ -1,3 +1,4 @@
+import {useCompactLayout} from '@/hooks/use-compact-layout'
 import {useListState,useSelectedNodes} from '@/hooks/use-list-history'
 import {TableAction,revealTableControl} from '@/components/table-action'
 import {useCallback, useMemo, useState} from 'react'
@@ -24,6 +25,12 @@ import {nodeResults, nodeSelection, changeSelection, neighbors, needsAttention, 
 
 export function Nodes({gateway, network, initialStatus, open, create, allNetworks, remove, rotate, revoke, onSuccess, openResource, focus, detail, showDetail,
   openVpnNetwork,vpnFocus,overviewError,retryOverview}:NodesProps) {
+  const compact=useCompactLayout()
+  const [expanded,setExpanded]=useListState('expandedNodes',[])
+  const expandedNodes=useMemo(()=>new Set(expanded),[expanded])
+  const expandNode=useCallback((id:string)=>{
+    setExpanded(ids=>ids.includes(id)?ids.filter(key=>key!==id):[...ids,id])
+  },[setExpanded])
   const [search,setSearch]=useListState('query','')
   const filter = initialStatus ?? (focus==='issues' ? 'attention' : focus==='applied' || focus==='online' ? focus : undefined)
   const [status, setStatus] = useListState('nodeStatus',filter??'all')
@@ -149,7 +156,7 @@ export function Nodes({gateway, network, initialStatus, open, create, allNetwork
             <TableHead>状态</TableHead>
             <TableHead>{waitingView?'预留 IPv4':'虚拟 IPv4'}</TableHead>
             <TableHead>配置来源</TableHead>
-            {!waitingView && <>
+            {!waitingView && !compact && <>
               <TableHead>路由</TableHead>
               <TableHead><Tooltip><HintTrigger>服务</HintTrigger>
                 <TooltipContent>关联此节点的监听和转发目标，包括通过已启用路由访问的目标。</TooltipContent></Tooltip></TableHead>
@@ -158,15 +165,16 @@ export function Nodes({gateway, network, initialStatus, open, create, allNetwork
               <TableHead><Tooltip><HintTrigger>直连</HintTrigger>
                 <TooltipContent>已上报的直连节点数。</TooltipContent></Tooltip></TableHead>
             </>}
-            <TableHead>操作</TableHead>
+            <TableHead>{compact && !waitingView?'操作和关联资源':'操作'}</TableHead>
           </TableRow></TableHeader>
           <TableBody>
             {nodes.map(node=><MemberRow key={node.id} node={node} network={network} info={summaries?.get(node.id)}
               direct={direct.get(node.id)} waitingView={waitingView} focus={focus} selected={detail===node.id}
               open={open} openResource={openResource}
               rotate={rotate} revoke={revoke} remove={remove} showDetail={showDetail}
+              compact={compact} expanded={expandedNodes.has(node.id)} expandNode={expandNode}
               checked={pickedSet.has(node.id)} onToggleSelect={toggleNode}/>)}
-            {!nodes.length && <TableRow><TableCell colSpan={waitingView?5:9}><p className="py-6 text-center muted">
+            {!nodes.length && <TableRow><TableCell colSpan={waitingView || compact?5:9}><p className="py-6 text-center muted">
               <span role="status">{status==='custom' && !details ? '等待读取节点配置' :
                 status==='attention' && !query?'当前没有离线或同步失败的节点':
                 status==='waiting' && !query?'当前没有待接入的节点':'没有匹配的节点'}</span> <TableAction action={status==='all'?'clearSearch':'clearFilter'} onClick={()=>{setSearch('');setStatus('all')}}/>
