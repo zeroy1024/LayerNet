@@ -1,8 +1,12 @@
+import {Activity} from '@/features/activity/activity'
+import {SystemEvents} from '@/features/system/controller'
 import {lazy,Suspense} from 'react'
 import {CircleAlert} from 'lucide-react'
 import type {Overview} from '@/api'
 import type {WorkspaceLocation,WorkspaceLinks,WorkspaceSearch} from '@/lib/navigation'
-import {Operations, type ImportSession} from '@/features/system/operations'
+import {SystemPage} from '@/features/system/operations'
+import {ImportPage} from '@/features/import/import-page'
+import type {ImportSession} from '@/features/import/use-import-session'
 import {Networks,Nodes} from '@/features/nodes/lists'
 import {Alert,AlertDescription,Button,Spinner} from '@/components/ui'
 import type {Modal} from './editor-target'
@@ -75,14 +79,14 @@ export function WorkspaceContent({search,location,links,data,isFetching,isPendin
             openResource={(kind,id)=>kind==='vpn'?openVpnNetwork(id):go('routes',network.id,undefined,id)}
             initialNode={search.focus} initialPeer={search.peer} section={section} openPath={openPath}
             selectNode={replaceTopologyFocus}/>}
-          {((view==='activity' && network)||view==='import'||view==='system') &&
-            <Operations key={view==='activity' ? view + network?.id : view} view={view} network={network}
-              section={section}
-              viewEvents={network?()=>go('activity',network.id,'incidents'):undefined}
+          {network && view==='activity' && (section==='incidents' ? <SystemEvents key={network.id}/> :
+            <Activity key={network.id+(section==='versions'?'versions':'events')} network={network}
+              section={section} refresh={refresh} showDetail={showDetail}
               eventFilter={search.section==='alerts'?'alerts':search.section==='audit'?'audit':'events'}
-              onEventFilter={next=>go('activity',network?.id,next)}
-              showDetail={showDetail}
-              gateway={gateway} refresh={refresh} importSession={importSession}/>}
+              onEventFilter={next=>go('activity',network.id,next)}/>)}
+          {view==='import' && <ImportPage key={view} importSession={importSession}/>}
+          {view==='system' && <SystemPage key={view} section={section} gateway={gateway}
+            viewEvents={network?()=>go('activity',network.id,'incidents'):undefined}/>}
         </Suspense>
       </>
     )}

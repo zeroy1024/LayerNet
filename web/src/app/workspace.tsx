@@ -5,7 +5,7 @@ import {resolvePage,workspaceLinks,type Navigate,type WorkspaceSearch} from '@/l
 import {networksOptions} from '@/queries/networks'
 import {networkChanged,refreshAfterRestore,rememberCreated} from '@/queries/invalidation'
 import {useToastManager} from '@/components/ui'
-import {useImportSession} from '@/features/system/operations'
+import {useImportSession} from '@/features/import/use-import-session'
 import type {Modal} from './editor-target'
 import {WorkspaceLayout} from './workspace-layout'
 import {WorkspaceContent} from './workspace-content'

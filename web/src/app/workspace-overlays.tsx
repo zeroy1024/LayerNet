@@ -1,7 +1,8 @@
 import {lazy,Suspense} from 'react'
 import type {Network} from '@/api'
 import type {Navigate,WorkspaceSearch,WorkspaceLocation,WorkspaceLinks} from '@/lib/navigation'
-import {ImportResult,type ImportSession} from '@/features/system/operations'
+import {ImportDialog} from '@/features/import/import-dialog'
+import type {ImportSession} from '@/features/import/use-import-session'
 import {editorTarget,type Modal} from './editor-target'
 
 const CreateNetwork = lazy(() => import('@/features/nodes/create').then(m=>({default:m.CreateNetwork})))
@@ -28,7 +29,7 @@ export function WorkspaceOverlays({search,location,links,navigate,modal,importSe
   const {editor,editing,node,unavailable}=editorTarget(modal,networks,overviewError)
   const targetState={unavailable,retryOverview}
   return <>
-    <ImportResult importSession={importSession}/>
+    {importSession.review && <ImportDialog review={importSession.review} importSession={importSession}/>}
     <Suspense fallback={<p className="sr-only" role="status">正在加载操作面板…</p>}>
       {modal?.kind === 'create' && <CreateNetwork onClose={close} onSuccess={created} />}
       {editing && editor?.kind==='enroll' && <CreateNode {...targetState} network={editing} rotate={node} onClose={close} onSuccess={retryOverview} />}

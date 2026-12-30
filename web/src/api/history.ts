@@ -3,7 +3,7 @@ import {pathOf,type Enrollment,type Network,type NetworkEvent} from './networks.
 import type {Policy,Preview} from './policy.ts'
 
 export type Snapshot={name:string;cidr:string;mtu:number;nodes:{id:string;name:string;ip:string;mtu_override:number|null}[];policy:Policy}
-type Revision={revision:number;summary:string;at:number}
+export type Revision={revision:number;summary:string;at:number}
 export type Diff={revision:number;current:Snapshot;snapshot:Snapshot;blocked:string|null;preview:Preview|null}
 export type Imported = {network:Network;enrollments:Enrollment[]}
 
