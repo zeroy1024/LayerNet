@@ -179,11 +179,25 @@ export async function interactions(page,origin,step) {
   assert.ok(await main.getByRole('button',{name:/预览变更/}).first().isDisabled())
   await advanced.click()
   await expectValue(item,addr)
+  // A field can already be visible while the panel is still expanding.
+  // Verify the actual removal before collapsing and observing the POST.
+  await main.locator('.ln-peer-settings [data-slot=collapsible-content]').evaluate(async el=>{
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+    await Promise.allSettled(el.getAnimations().map(animation=>animation.finished))
+  })
   await button('移除对端 2',main).click()
+  await main.getByLabel('对端地址 2',{exact:true}).waitFor({state:'detached'})
+  await expectValue(item,addr)
+  const previewPeers=main.getByRole('button',{name:/预览变更/}).first()
+  assert.ok(await previewPeers.isEnabled(),'移除重复对端后应恢复预览')
   await advanced.click()
-  const request=page.waitForRequest(r=>r.url().endsWith('/preview')&&r.method()==='POST')
-  await main.getByRole('button',{name:/预览变更/}).first().click()
-  const payload=(await request).postDataJSON()
+  await item.waitFor({state:'hidden'})
+  assert.ok(await previewPeers.isEnabled(),'折叠后同一草稿应继续允许预览')
+  const [request]=await Promise.all([
+    page.waitForRequest(r=>r.url().endsWith('/preview')&&r.method()==='POST'),
+    previewPeers.click(),
+  ])
+  const payload=request.postDataJSON()
   assert.deepEqual(payload.policy.peers,[addr])
   assert.deepEqual(payload.policy.peer_owners,{[addr]:owner.id})
   await button('确认发布',panel).click({trial:true})
