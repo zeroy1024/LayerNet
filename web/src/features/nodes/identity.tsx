@@ -3,7 +3,8 @@ import {serverNowMs,type NetworkNode} from '@/api'
 import {formatGrantDate,withOptions} from '@/lib/network-options'
 import type {NetworkOptions, Grant} from '@/api/network-options'
 import {Field,FieldLabel,Input,Label,Checkbox} from '@/components/ui'
-import {Publish,type Scope} from '@/components/publish'
+import type {Scope} from '@/components/policy-scope'
+import {Publish} from '@/components/publish'
 
 function dateField(epoch:number){
   const d=new Date(epoch*1000)

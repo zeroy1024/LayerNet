@@ -12,7 +12,7 @@ import {
   ScrollPanel,
 } from '@/components/ui'
 import {State} from '@/components/status'
-import type {Scope} from '@/components/publish'
+import type {Scope} from '@/components/policy-scope'
 
 export function RoutePreview({scope,route,draft,remove=false}:{
   scope:Scope;route:Route;draft:Policy;remove?:boolean

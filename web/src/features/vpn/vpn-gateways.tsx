@@ -9,7 +9,10 @@ import {
   Button, Checkbox, Field, HelpLabel, FieldError, FieldLabel, Input, Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Label,
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui'
-import {Header, lookup, Publish, upsert, type Scope} from '@/components/publish'
+import type {Scope} from '@/components/policy-scope'
+import {lookup, upsert} from '@/lib/policy/resources'
+import {Header} from '@/components/feature-header'
+import {Publish} from '@/components/publish'
 import {ChooseNode, PortField} from '@/components/resource-fields'
 import {State} from '@/components/status'
 import type {OpenVpnNetwork} from './vpn-networks'

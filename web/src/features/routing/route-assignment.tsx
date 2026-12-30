@@ -1,7 +1,7 @@
 import {useId,useRef,useState} from 'react'
 import {forwardingSource} from '@/lib/forwarding'
 import {DiscardPrompt} from '@/components/draft-guard'
-import {type Scope} from '@/components/publish'
+import type {Scope} from '@/components/policy-scope'
 import {nodeLabel} from '@/components/resource-fields'
 import {X} from 'lucide-react'
 import type {NetworkNode} from '@/api'

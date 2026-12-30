@@ -10,7 +10,9 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui'
-import {Header, Publish, type Scope} from '@/components/publish'
+import type {Scope} from '@/components/policy-scope'
+import {Header} from '@/components/feature-header'
+import {Publish} from '@/components/publish'
 import {PortField} from '@/components/resource-fields'
 import {State} from '@/components/status'
 

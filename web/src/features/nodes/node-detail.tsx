@@ -22,7 +22,7 @@ import { State } from '@/components/status'
 import {NodeIdentityEditor} from './identity'
 import {formatGrantDate} from '@/lib/network-options'
 import {nodeActions} from '@/lib/engine/admission'
-import type { Scope } from '@/components/publish'
+import type {Scope} from '@/components/policy-scope'
 import type { NodesProps } from './lists'
 
 const roleIcons = {

@@ -8,8 +8,10 @@ import {
 } from '@/components/ui'
 import type {ReviewFact} from '@/components/review'
 import {EnableSwitch} from '@/components/confirm-action'
-import {TableAction} from '@/components/table-action'
-import {Actions, Publish, upsert, type Scope} from '@/components/publish'
+import {Actions, TableAction} from '@/components/table-action'
+import type {Scope} from '@/components/policy-scope'
+import {upsert} from '@/lib/policy/resources'
+import {Publish} from '@/components/publish'
 import {allowedIpsHelp, portalLabel} from './vpn-networks'
 import {Profile, profileUnavailable} from './vpn-profile'
 

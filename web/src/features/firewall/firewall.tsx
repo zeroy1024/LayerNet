@@ -1,5 +1,5 @@
 import {ReviewChanges, type ReviewFact} from '@/components/review'
-import {TableAction} from '@/components/table-action'
+import {Actions, TableAction} from '@/components/table-action'
 import {DraftGuard} from '@/components/draft-guard'
 import {useId, useRef, useState, type FormEvent} from 'react'
 import {addressNumber} from '@/lib/network-fields'
@@ -17,7 +17,10 @@ import {
 } from 'lucide-react'
 import {message} from '@/api'
 import {policyApi, type Action, type AddressObject, type Decision, type Protocol, type Rule, type TestFlow} from '@/policy'
-import {Actions, Header, Publish, upsert, type Change, type Scope} from '@/components/publish'
+import type {Scope} from '@/components/policy-scope'
+import {upsert} from '@/lib/policy/resources'
+import {Header} from '@/components/feature-header'
+import {Publish, type Change} from '@/components/publish'
 import {PortField} from '@/components/resource-fields'
 import {FirewallObjects} from './firewall-objects'
 import {

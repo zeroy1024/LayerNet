@@ -11,7 +11,11 @@ import {
   InputGroupAddon, InputGroupButton, InputGroupInput, Label, Table, TableBody, TableCell,
   TableHead, TableHeader, TableRow, Textarea,
 } from '@/components/ui'
-import {Actions, Header, lookup, Publish, upsert, type Change, type Scope} from '@/components/publish'
+import type {Scope} from '@/components/policy-scope'
+import {lookup, upsert} from '@/lib/policy/resources'
+import {Header} from '@/components/feature-header'
+import {Actions} from '@/components/table-action'
+import {Publish, type Change} from '@/components/publish'
 
 export function portalLabel(network:Scope['network'],portal:Portal) {
   const node=lookup(network,portal.node_id)

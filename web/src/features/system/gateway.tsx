@@ -9,7 +9,7 @@ import {inventoryChanged} from '@/queries/invalidation'
 import {Alert, AlertDescription, Button, Field, HelpLabel, Input} from '@/components/ui'
 import {ConfirmAction} from '@/components/confirm-action'
 import {useOverlay} from '@/hooks/use-overlay'
-import {Header} from '@/components/publish'
+import {Header} from '@/components/feature-header'
 import {SettingsGroup, SettingsSaveBar, SettingsSwitch} from '@/components/settings-controls'
 import {preventRepeat} from '@/hooks/use-review-step'
 

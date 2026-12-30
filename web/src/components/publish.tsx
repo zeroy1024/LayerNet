@@ -1,13 +1,12 @@
 import {keys} from '@/queries/keys'
-import {TableAction} from '@/components/table-action'
+import type {Scope} from './policy-scope'
 import {useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode} from 'react'
 import {useQuery} from '@tanstack/react-query'
 import {CircleAlert, ArrowUpRight} from 'lucide-react'
-import {message, type Network} from '../api'
-import {policyApi, type Policy, type Preview, type Telemetry} from '../policy'
+import {message} from '../api'
+import {policyApi, type Policy, type Preview} from '../policy'
 import {
   Alert, Button, Sheet, SheetContent,
-  HelpTip,
   SheetHeader, SheetTitle, SheetDescription, SheetFooter, AlertDescription,
   ScrollPanel,
 } from '@/components/ui'
@@ -15,56 +14,6 @@ import {AffectedNodes, ReviewFields, ReviewWarnings, type ReviewFact} from './re
 import {ConfirmAction} from './confirm-action'
 import {useDraftOverlay} from './draft-guard'
 import {preventRepeat, useReviewStep} from '@/hooks/use-review-step'
-
-export interface Scope {
-  focus?:string
-  matches?:string[]
-  network: Network
-  policy: Policy
-  stats?: Telemetry
-  statsPending?: boolean
-  unavailable?: string
-  retryPolicy?: () => void
-  onSuccess: (text: string) => void
-  enroll: () => void
-}
-
-export function lookup(network: Network, id: string) {
-  return network.nodes.find(n => n.id === id)?.name ?? '已移除的节点'
-}
-
-export function upsert<T extends {id: string}>(list:T[], item:T) {
-  return list.some(x => x.id === item.id) ? list.map(x => x.id === item.id ? item : x) : [...list, item]
-}
-
-export function Header({title, count, note, help, helpId, children}:{
-  title:string; count?:number; note?:string; help?:string; helpId?:string; children?:ReactNode
-}) {
-  return (
-    <div className="feature-head">
-      <div>
-        <div className="help-caption">
-          <h2>{title}{count !== undefined && <small> {count}</small>}</h2>
-          {help && <HelpTip label={title} descriptionId={helpId}>{help}</HelpTip>}
-        </div>
-        {note && <p>{note}</p>}
-      </div>
-      {children && <div className="feature-actions">{children}</div>}
-    </div>
-  )
-}
-
-
-export function Actions({name, edit, remove, disabled, disableRemove, children}:{
-  name:string; edit:()=>void; remove:()=>void; disabled?:boolean; disableRemove?:boolean; children?:ReactNode
-}) {
-  return <div className="entity-actions">
-    {children}
-    <TableAction action="edit" target={name} disabled={disabled} onClick={edit}/>
-    <TableAction action="delete" target={name} disabled={disabled || disableRemove} onClick={remove}/>
-  </div>
-}
-
 
 export interface Change {
   title: string

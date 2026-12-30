@@ -30,7 +30,7 @@
 
 ### 说明组件
 
-- 页面标题通过 [Header](src/components/publish.tsx) 的 `help` 提供说明，`note` 留给动态摘要和当前限制。分区用 `.help-caption` 将标题和 [HelpTip](src/components/ui/tooltip.tsx) 并排，图标置于标题标签外，保留标题名称与层级。
+- 页面标题通过 [Header](src/components/feature-header.tsx) 的 `help` 提供说明，`note` 留给动态摘要和当前限制。分区用 `.help-caption` 将标题和 [HelpTip](src/components/ui/tooltip.tsx) 并排，图标置于标题标签外，保留标题名称与层级。
 - 字段用 [HelpLabel](src/components/ui/field.tsx)，`htmlFor` 对应输入控件。将 `descriptionId` 加入控件的 `aria-describedby`，与可见限制、错误的 ID 共存。说明关闭后读屏仍能读取。图标与标签、开关、按钮、折叠触发器并列，避免嵌套交互。已有状态文字和数值可用 `HintTrigger`，操作按钮使用 `TooltipTrigger`。
 - 统一使用 14 px 的 Lucide Info，默认弱色、无底无框，悬停或聚焦变蓝，保留键盘焦点轮廓。桌面命中区 24 px，粗指针 32 px。鼠标悬停或键盘聚焦显示，点击不关闭、不触发行操作。移开或移焦后收起，Esc 优先关闭说明。触屏轻触查看，点外部收起。
 - 调整时按涉及范围抽查桌面和窄屏，关注弹层是否误开、内容是否越界、字段是否被误触、风险与失败状态是否仍可见。路由详情的交互示例见 [routes.mjs](tests/routes.mjs)。

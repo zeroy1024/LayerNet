@@ -5,7 +5,7 @@ import {message} from '@/api'
 import {policyApi, type Portal, type VpnClient, type VpnNetwork} from '@/policy'
 import {vpnBindings} from '@/lib/vpn'
 import {portalLabel} from './vpn-networks'
-import type {Scope} from '@/components/publish'
+import type {Scope} from '@/components/policy-scope'
 import {
   Alert, AlertDescription, Button, Dialog, DialogContent, DialogDescription,
   DialogFooter, DialogHeader, DialogTitle,

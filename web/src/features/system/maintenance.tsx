@@ -10,7 +10,7 @@ import {message} from '@/api'
 import {bytes} from '@/lib/traffic'
 import {useOverlay} from '@/hooks/use-overlay'
 import {preventRepeat} from '@/hooks/use-review-step'
-import {Header} from '@/components/publish'
+import {Header} from '@/components/feature-header'
 import {SettingsGroup, SettingsSaveBar, SettingsSwitch} from '@/components/settings-controls'
 import {
   Alert, AlertDescription, AlertDialog, AlertDialogAction, AlertDialogCancel, ScrollPanel, AlertDialogContent,

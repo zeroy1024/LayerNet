@@ -1,4 +1,4 @@
-import type {ComponentProps} from 'react'
+import type {ComponentProps,ReactNode} from 'react'
 import {
   ChevronDown, ChevronUp, CirclePause, Download, Ellipsis, Eye, FileKey, FunnelX, GitCompare,
   GripVertical, History, KeyRound, Pencil, RotateCcw, SearchX, Settings2, Trash2,
@@ -46,4 +46,14 @@ export function TableAction({action, target, label, hint, ...props}:TableActionP
     </TooltipTrigger>
     <TooltipContent>{text}{hint && ' · '+hint}</TooltipContent>
   </Tooltip>
+}
+
+export function Actions({name, edit, remove, disabled, disableRemove, children}:{
+  name:string; edit:()=>void; remove:()=>void; disabled?:boolean; disableRemove?:boolean; children?:ReactNode
+}) {
+  return <div className="entity-actions">
+    {children}
+    <TableAction action="edit" target={name} disabled={disabled} onClick={edit}/>
+    <TableAction action="delete" target={name} disabled={disabled || disableRemove} onClick={remove}/>
+  </div>
 }

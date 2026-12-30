@@ -7,7 +7,8 @@ import {VpnNetworks, portalLabel, type OpenVpnNetwork} from './vpn-networks'
 import {DeviceActions, DeviceDialog, DeviceSwitch, gatewayChoices, PortalPicker, type DeviceAction} from './vpn-device'
 import {VpnGateways} from './vpn-gateways'
 import {vpnStateName as stateName} from './vpn-profile'
-import {Header, type Scope} from '@/components/publish'
+import type {Scope} from '@/components/policy-scope'
+import {Header} from '@/components/feature-header'
 import {
   Alert, AlertDescription, Button,
   Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator,

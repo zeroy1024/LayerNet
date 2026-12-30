@@ -6,7 +6,7 @@ import type {Policy} from '@/policy'
 import {policyOptions} from '@/queries/policy'
 import {useTelemetry} from '@/queries/telemetry'
 import {nodeInfo} from '@/lib/node-info'
-import type {Scope} from '@/components/publish'
+import type {Scope} from '@/components/policy-scope'
 import {Alert, AlertDescription, Button, Spinner} from '@/components/ui'
 
 const Forwarding = lazy(() => import('@/features/routing/forwarding').then(m=>({default:m.Forwarding})))

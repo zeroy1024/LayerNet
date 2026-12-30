@@ -5,7 +5,11 @@ import {
 } from '@/lib/firewall'
 import {useOverlay} from '@/hooks/use-overlay'
 import type {AddressObject} from '@/policy'
-import {Actions, Header, Publish, upsert, type Change, type Scope} from '@/components/publish'
+import type {Scope} from '@/components/policy-scope'
+import {upsert} from '@/lib/policy/resources'
+import {Header} from '@/components/feature-header'
+import {Actions} from '@/components/table-action'
+import {Publish, type Change} from '@/components/publish'
 import {
   AlertDialog, AlertDialogAction, ScrollPanel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader,
   AlertDialogTitle, Badge, Button, Collapsible, CollapsibleContent, CollapsibleTrigger,

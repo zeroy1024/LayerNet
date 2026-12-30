@@ -29,7 +29,7 @@ import {
   Tooltip, TooltipTrigger, TooltipContent, HelpTip,
   ScrollArea, ScrollPanel,
 } from '@/components/ui'
-import {Header} from '@/components/publish'
+import {Header} from '@/components/feature-header'
 import {AffectedNodes, ReviewWarnings} from '@/components/review'
 import {GatewaySettings} from './gateway'
 import {ControllerStatus,SystemEvents} from './controller'

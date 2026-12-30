@@ -7,7 +7,9 @@ import {dnsKinds,type Dns,type Zone,type DnsRecord} from '@/api/network-options'
 import {formatGrantDate,withOptions} from '@/lib/network-options'
 import {Button, HelpLabel, Field, FieldLabel, Input, Select, SelectTrigger, SelectValue, SelectContent, SelectItem,
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow} from '@/components/ui'
-import {Header, Publish, type Scope} from '@/components/publish'
+import type {Scope} from '@/components/policy-scope'
+import {Header} from '@/components/feature-header'
+import {Publish} from '@/components/publish'
 import {SettingsGroup} from '@/components/settings-controls'
 
 export function NetworkSecurity({scope,showDetail,openMesh}:{scope:Scope;showDetail:(id:string)=>void;openMesh?:()=>void}) {

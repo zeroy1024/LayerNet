@@ -8,7 +8,8 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui'
 import {flagText, implicitValue, options, togglePolarity} from '@/lib/engine/index'
-import {Publish, type Scope} from '@/components/publish'
+import type {Scope} from '@/components/policy-scope'
+import {Publish} from '@/components/publish'
 import '@/components/settings.css'
 
 const baseChoices:{value:Choice;label:string}[] = [
