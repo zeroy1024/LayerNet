@@ -58,6 +58,27 @@ export function channelSummary(channels:Stats['peers']) {
   return {minLatency:latency(best?.latency_ms),maxLoss,protocols:[...protocols].sort()}
 }
 
+export type TargetOrder='nodes'|'minLatency'|'maxLoss'
+
+// Build one row of the matrix. Direction, peer identity and missing values
+// have exactly the same meaning in the grid, the target list and the path.
+export function targetRows(nodes:NetworkNode[],readings:Map<string,Telemetry['nodes'][number]>,
+  source:string,query:string,order:TargetOrder,lossOnly:boolean) {
+  const lookup=indexTargets(readings.get(source)?.stats)
+  const needle=query.toLowerCase().trim()
+  const rows=nodes.flatMap(target=>{
+    if (target.id===source || (needle && !target.name.toLowerCase().includes(needle) && !target.ip.includes(needle))) return []
+    const {channels,route}=lookup(target.ip,readings.get(target.id)?.stats?.peer_id)
+    const summary=channelSummary(channels)
+    const degraded=summary.maxLoss!=null && summary.maxLoss>lossLimit
+    if (lossOnly && !degraded) return []
+    return [{target,route,count:channels.length,degraded,...summary}]
+  })
+  // Unknown measurements sort after all real samples, including zero.
+  if(order!=='nodes')rows.sort((a,b)=>(b[order]??-1)-(a[order]??-1))
+  return rows
+}
+
 // The label represents one observation, never a mixture of directions or
 // transports. The alert threshold separately considers the worst channel.
 export function linkReading(link:Link, focus?:string) {

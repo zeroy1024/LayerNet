@@ -26,8 +26,8 @@ export function nodeChoices<T extends Member>(nodes:T[], id:string | undefined) 
   }
 }
 
-export function ChooseNode({network, label, value, change, disabled = []}:{
-  network:Network; label:string; value:string; change:(id:string)=>void; disabled?:string[]
+export function ChooseNode({network, label, value, change, disabled = [], invalidMessage}:{
+  network:Network; label:string; value:string; change:(id:string)=>void; disabled?:string[]; invalidMessage?:string
 }) {
   const id = useId()
   const choices = nodeChoices(network.nodes, disabled.includes(value) ? undefined : value)
@@ -51,7 +51,7 @@ export function ChooseNode({network, label, value, change, disabled = []}:{
         </ComboboxList>
       </ComboboxContent>
     </Combobox>
-    {invalid && <FieldError id={id+'-error'}>请选择{label}。</FieldError>}
+    {invalid && <FieldError id={id+'-error'}>{invalidMessage??'请选择'+label+'。'}</FieldError>}
   </Field>
 }
 

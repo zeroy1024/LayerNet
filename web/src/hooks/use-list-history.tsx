@@ -1,6 +1,7 @@
 import {createContext,useContext,useLayoutEffect,useMemo,useRef,useState,type ReactNode} from 'react'
 import {useLocation} from '@tanstack/react-router'
 import type {WorkspaceSearch} from '@/lib/navigation'
+import type {TargetOrder} from '@/lib/connectivity'
 import type {Status} from '@/lib/node-list'
 
 // Only list controls and viewport offsets. Do not serialize searches, selections,
@@ -9,6 +10,8 @@ type Controls={
   query:string
   nodeStatus:Status
   expandedNodes:string[]
+  showTargets:boolean
+  targets:{source:string;query:string;order:TargetOrder;lossOnly:boolean;page:number}
   sourcePage:number
   targetPage:number
 }

@@ -4,7 +4,7 @@ import {rate} from '../src/lib/traffic.ts'
 import {channelCounts,pair,peerName} from '../src/features/connections/readings.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {channelSummary, connectivity, indexTargets, linkReading, linkSnapshot} from '../src/lib/connectivity.ts'
+import {channelSummary, targetRows, connectivity, indexTargets, linkReading, linkSnapshot} from '../src/lib/connectivity.ts'
 import {linkIntensity, linkTraffic, packetInterval} from '../src/lib/link-traffic.ts'
 import {branchLayout, branchesFor, coreLayout, labelPositions, linkCurve, previewLayout, topologyResources} from '../src/lib/topology-layout.ts'
 
@@ -288,4 +288,33 @@ test('选路依据下一跳，直连证据与中继路径分开统计',()=>{
   first.stats.peers.push(peer(2,7,'udp'))
   assert.deepEqual([...directCounts(nodes,measured)],[['a',1],['b',1]])
   assert.equal(directCounts(nodes,{nodes:[first]}).has('a'),false)
+})
+
+test('单一来源链路按直连指标排序，保留零值和独立选路并排除自身与无效测量',()=>{
+  const named=nodes.map(n=>({...n,name:'Node-'+n.id}))
+  const readings=new Map([
+    ['a',reading(1,[peer(2,0,'tcp',.02),peer(3,15,'udp',.05),peer(3,1,'tcp',0),
+      peer(4,-1,'udp',2),peer(4,4,'derp',.9)],[route(3,2,32),route(4,4,1)])],
+    ['b',reading(2,[peer(1,10,'tcp',.8)])],
+    ['c',reading(3)],
+  ])
+  const view=(query='',order='nodes',lossOnly=false)=>targetRows(named,readings,'a',query,order,lossOnly)
+  const order=key=>view('',key).map(r=>r.target.id)
+  assert.deepEqual(order('nodes'),['b','c','d'])
+  assert.deepEqual(order('minLatency'),['c','b','d'])
+  assert.deepEqual(order('maxLoss'),['c','b','d'])
+  assert.deepEqual(view('NODE-c'),view('10.0.0.3'))
+  assert.deepEqual(view('','maxLoss',true).map(r=>r.target.id),['c'])
+  const [zero,mixed,unknown]=view()
+  assert.equal(zero.minLatency,0)
+  assert.equal(zero.degraded,false)
+  assert.equal(mixed.minLatency,1)
+  assert.equal(mixed.maxLoss,.05)
+  assert.equal(routeLabel(mixed.route,mixed.count),'经中继')
+  assert.equal(unknown.maxLoss,null)
+  assert.equal(unknown.minLatency,null)
+  assert.deepEqual(unknown.protocols,['UDP'])
+  readings.delete('a')
+  assert.deepEqual(view('','nodes',true),[])
+  assert.equal(view()[0].minLatency,null)
 })

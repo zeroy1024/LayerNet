@@ -1,0 +1,97 @@
+import {workspace,withBrowser} from './workspace-fixture.mjs'
+import {choose,choice} from './choices.mjs'
+import assert from 'node:assert/strict'
+await withBrowser(async browser=>{
+  for (const [width,height,size] of [[1440,900,512],[390,844,64],[320,640,512]]){
+    const {page,go,button,expect,state:{network,telemetry},writes,cleanup}=await workspace(browser,{
+      stream:true,width,height,size,theme:width===320?'dark':'light',
+    })
+    const [a,b,c,d,e]=network.nodes
+    const last=network.nodes.at(-1)
+    const observation=telemetry.nodes.at(-1)
+    const peer=(peer_id,latency_ms,loss_rate,protocol='tcp')=>({peer_id,latency_ms,loss_rate,protocol})
+    const route=(i,next,via_derp=false)=>({peer_id:i,next_hop:next,ip:network.nodes[i-1].ip,cost:1,latency_ms:8,cidrs:[],via_derp})
+    Object.assign(observation.stats,{
+      routes:[route(1,2),route(2,2),route(3,3),route(4,4,true),route(5,5)],
+      peers:[peer(1,1,0),peer(1,30,.08,'udp'),peer(2,0,.02),peer(4,24,.1,'derp'),peer(5,20,null)],
+    })
+    const fit=()=>page.evaluate(()=>['#page-viewport','main','.ln-target-tools'].every(sel=>{
+      const el=document.querySelector(sel)
+      return !el || el.scrollWidth<=el.clientWidth+1
+    }))
+    const matrix=page.getByRole('table',{name:'链路矩阵'})
+    const table=page.getByRole('table',{name:'单节点链路'})
+    const rows=table.locator('tbody tr')
+    const row=n=>rows.filter({has:button('查看 '+last.name+' 到 '+n.name+' 的路径')})
+    const field=page.getByLabel('搜索目标节点',{exact:true})
+    const only=page.getByRole('checkbox',{name:'仅看丢包超限'})
+    const source=choice(page,'来源节点')
+    try{
+      await go('connections&section=matrix')
+      await expect(matrix.locator('td')).toHaveCount(256)
+      await choose(page,'目标节点范围','17 – 32')
+      await button('切换到列表').click()
+      await expect(rows).toHaveCount(16)
+      await source.click()
+      await page.getByLabel('搜索来源节点',{exact:true}).fill(last.ip)
+      await page.getByRole('option').filter({hasText:last.name}).click()
+      await expect(row(a)).toContainText('经中继')
+      await expect(row(a)).toContainText('2 条 · TCP / UDP')
+      await expect(row(a)).toContainText('1 ms')
+      await expect(row(a)).toContainText('8% · 超限')
+      await expect(row(b)).toContainText('0 ms')
+      await expect(row(b)).not.toContainText('超限')
+      await expect(row(c)).toContainText('单跳')
+      await expect(row(d)).toContainText('DERP 中继')
+      await expect(row(d).locator('[data-label=最低延迟]')).toHaveText('—')
+      await expect(row(e).locator('[data-label=最高丢包率]')).toHaveText('—')
+      assert.ok(await fit(),'列表溢出')
+      await choose(page,'链路排序','延迟从高到低')
+      await expect(rows.first()).toContainText(e.name)
+      await expect(rows.nth(2)).toContainText(b.name)
+      await choose(page,'链路排序','丢包从高到低')
+      await expect(rows.first()).toContainText(a.name)
+      await expect(rows.nth(1)).toContainText(b.name)
+      await only.check()
+      await expect(rows).toHaveCount(1)
+      await field.fill(a.ip)
+      await row(a).getByRole('button').click()
+      const direction=page.locator('.path-direction').first()
+      await expect(direction).toContainText(last.name)
+      await expect(direction).toContainText(a.name)
+      await page.goBack()
+      await expect(rows).toHaveCount(1)
+      await expect(only).toBeChecked()
+      await expect(field).toHaveValue(a.ip)
+      await expect(source).toContainText(last.name)
+      await field.fill('没有这个节点')
+      await expect(page.getByText('没有匹配的目标节点。',{exact:false})).toBeVisible()
+      await button('清除筛选').click()
+      await expect(rows).toHaveCount(16)
+      await button('下一页').click()
+      await expect(rows.first()).toContainText(network.nodes[16].name)
+      await button('切换到矩阵').click()
+      await expect(choice(page,'目标节点范围').locator('[data-slot=select-value]')).toHaveText('17 – 32')
+      await expect(matrix.locator('td')).toHaveCount(256)
+      await button('切换到列表').click()
+      await expect(rows.first()).toContainText(network.nodes[16].name)
+      await button('上一页').click()
+      await only.check()
+      await expect(rows).toHaveCount(1)
+      observation.updated_at-=90
+      await page.evaluate(id=>window.emitUpdate('stats:'+id),network.id)
+      await expect(page.getByText(/缺少上报，无法判断丢包/)).toBeVisible()
+      await expect(rows).toHaveCount(0)
+      network.nodes.pop()
+      network.revision++
+      await page.evaluate(id=>window.emitUpdate('node:'+id),network.id)
+      await expect(page.getByText(/来源节点已移除/)).toBeVisible()
+      await expect(source).toHaveAccessibleDescription('来源节点已移除，请重新选择。')
+      await expect(source).not.toContainText(a.name)
+      await expect(button('下一页')).toHaveCount(0)
+      await expect(rows).toHaveCount(0)
+      assert.deepEqual(writes,[])
+      console.log('✓ '+width+'px '+size+' 节点按单一来源查看，零值、选路、排序、丢包筛选、返回和上报失效')
+    }finally{await cleanup()}
+  }
+})

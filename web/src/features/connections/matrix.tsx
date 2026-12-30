@@ -1,4 +1,6 @@
 import {useListState,useMatrixViewport} from '@/hooks/use-list-history'
+import {Grid3X3,List} from 'lucide-react'
+import {TargetList} from './target-list'
 import {useMemo, useState} from 'react'
 import type {Network, NetworkNode} from '@/api'
 import {
@@ -37,6 +39,30 @@ export function Matrix({network,readings,inspect,metric,setMetric}:{
   network:Network; readings:Reading; inspect:(from:string,to:string)=>void
   metric:Metric; setMetric:(value:Metric)=>void
 }) {
+  const [list,showList]=useListState('showTargets',false)
+  return <>
+    <div className="ln-matrix-options">
+      <div className="help-caption"><h2>直连通道 <small>{readings.size} / {network.nodes.length} 节点已上报</small></h2>
+        <HelpTip label="直连通道">{list?
+          '各项指标取自所选来源到目标的直连通道。最高丢包率超过 2% 时标记超限。选路可能仍经中继。':
+          '行是来源，列是目标。每格显示'+metricLabels[metric]+'，角标为通道数。'}</HelpTip>
+      </div>
+      <Button size="sm" variant="outline" aria-label={list?'切换到矩阵':'切换到列表'} onClick={()=>showList(!list)}>
+        {list?<><Grid3X3/>矩阵</>:<><List/>列表</>}
+      </Button>
+      {!list && <ToggleGroup className="select-group" aria-label="矩阵指标" value={[metric]} spacing={1}
+        onValueChange={([next])=>setMetric(metrics.find(m=>m===next) ?? metric)}>
+        {metrics.map(m=><ToggleGroupItem key={m} value={m}>{m}</ToggleGroupItem>)}
+      </ToggleGroup>}
+    </div>
+    {list?<TargetList network={network} readings={readings} inspect={inspect}/>:
+      <Cells network={network} readings={readings} inspect={inspect} metric={metric}/>}
+  </>
+}
+
+function Cells({network,readings,inspect,metric}:{
+  network:Network; readings:Reading; inspect:(from:string,to:string)=>void; metric:Metric
+}) {
   const [axis,setAxis]=useState<{from:string;to:string}>()
   const [sourcePage,setSourcePage]=useListState('sourcePage',0)
   const [targetPage,setTargetPage]=useListState('targetPage',0)
@@ -65,16 +91,7 @@ export function Matrix({network,readings,inspect,metric,setMetric}:{
     </div>
   }
   return <>
-    <div className="ln-matrix-options">
-      <div className="help-caption"><h2>直连通道 <small>{readings.size} / {network.nodes.length} 节点已上报</small></h2>
-        <HelpTip label="直连通道">{'行是来源，列是目标。每格显示'+metricLabels[metric]+'，角标为通道数。'}</HelpTip>
-      </div>
-      <ToggleGroup className="select-group" aria-label="矩阵指标" value={[metric]} spacing={1}
-        onValueChange={([next])=>setMetric(metrics.find(m=>m===next) ?? metric)}>
-        {metrics.map(m=><ToggleGroupItem key={m} value={m}>{m}</ToggleGroupItem>)}
-      </ToggleGroup>
-    </div>
-    {pages>1 && <div className="flex flex-wrap items-center gap-3 mb-3">
+    {pages>1 && <div className="ln-matrix-ranges flex flex-wrap items-center gap-3 mb-3">
       {pager('来源',sourcePage,setSourcePage)}
       {pager('目标',targetPage,setTargetPage)}
       <span className="hint">共 {total} 个节点</span>

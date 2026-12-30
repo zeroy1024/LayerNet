@@ -177,6 +177,43 @@
   justify-content: space-between;
   margin-bottom: var(--s4);
 }
+.ln-matrix-options .help-caption { margin-right: auto; }
+.ln-target-tools {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto auto;
+  gap: var(--s3);
+  align-items: end;
+}
+.ln-target-tools .resource-search[data-slot=input-group] { width: 100%; }
+.ln-target-tools [data-slot=combobox-trigger] { width: 100%; min-width: 0; justify-content: space-between; }
+.ln-target-tools > [data-slot=label] { min-height: var(--control-target); }
+.ln-target-count { margin-block: var(--s3); }
+.ln-targets .row-label { height: auto; text-align: left; }
+.ln-targets .ln-protocols { white-space: normal; overflow-wrap: anywhere; }
+.ln-matrix-ranges > div { white-space: nowrap; }
+@media (max-width: 960px) {
+  .ln-target-tools { grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--s2); }
+  .ln-target-tools [data-slot=select-trigger] { width: 100%; }
+  .ln-target-name { display: flex; align-items: center; justify-content: space-between; gap: var(--s1); flex-wrap: wrap; }
+  .ln-target-name .micro { margin: 0; }
+  .ln-target-name .row-label { min-height: var(--control-target); }
+  .ln-target-count { margin-block: var(--s2); gap: var(--s1); }
+}
+@media (max-width: 600px) {
+  .ln-target-tools > :is([data-slot=field],[data-slot=input-group]) { grid-column: 1 / -1; }
+  .ln-target-tools > [data-slot=label] { justify-content: center; }
+  .ln-target-tools > [data-slot=field] {
+    display: grid; grid-template-columns: max-content minmax(0,1fr); align-items: center; gap: var(--s2);
+  }
+  .ln-target-tools [data-slot=field-error] { grid-column: 1 / -1; }
+  .ln-target-count { flex-wrap: nowrap; }
+  .ln-target-count:has(button) .hint { display: grid; }
+  .ln-target-count:has(button) .ln-target-separator { display: none; }
+  .ln-matrix-ranges { gap: var(--s2); }
+  .ln-matrix-ranges > div { flex: 1 1 auto; }
+  .ln-matrix-ranges [data-slot=select-trigger] { flex: 1; }
+  .ln-matrix-options .help-caption { min-width: 0; flex: 1; }
+}
 .ln-matrix {
   max-width: 100%;
   max-height: 68svh;
