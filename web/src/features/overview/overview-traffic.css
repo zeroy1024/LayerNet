@@ -33,7 +33,6 @@
 .usage-head { margin-bottom: var(--s2); }
 .usage-table { table-layout: fixed; }
 .usage-table tr { position: relative; }
-.usage-table .avatar[data-gateway=true] { color: var(--teal); }
 .usage-table .avatar[data-online=false] { color: var(--muted); }
 .usage-table button.row-label { max-width: 100%; color: var(--ink); }
 .usage-table button.row-label::after { content: ''; position: absolute; inset: 0; z-index: 1; }

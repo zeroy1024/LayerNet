@@ -1,7 +1,8 @@
+import {NodeSymbol} from '@/components/node-symbol'
 import {ResourceCount,ResourceValue} from '@/components/resource-count'
 import {TableAction} from '@/components/table-action'
 import {memo, useEffect, useRef, type MouseEvent} from 'react'
-import {Ban, Circle, GitBranch, Hexagon, KeyRound, Route, Settings2, ShieldCheck, Trash2, Waypoints} from 'lucide-react'
+import {Ban, Circle, GitBranch, KeyRound, Settings2, Trash2} from 'lucide-react'
 import type {NetworkNode} from '@/api'
 import type {NodeInfo} from '@/lib/node-info'
 import {
@@ -10,10 +11,6 @@ import {
 } from '@/components/ui'
 import {State} from '@/components/status'
 import type {NodesProps} from './node-types'
-
-const symbols = {
-  '普通节点':Hexagon, '子网网关':Route, 'VPN 网关':ShieldCheck, '子网及 VPN 网关':Waypoints,
-}
 
 type MenuProps = Pick<NodesProps,'rotate'|'revoke'|'remove'> & {node:NetworkNode}
 
@@ -59,7 +56,6 @@ export const MemberRow=memo(function MemberRow({network, node, info, direct, ope
       e.target.closest('button,a,input,label,[role=checkbox],[data-kind=resource],[data-kind=actions],.node-origin')) return
     showDetail(node.id)
   }
-  const Icon = info ? symbols[info.role] : Hexagon
   const count = info?.custom.length
   const resources = [
     {view:'routes',label:'路由',count:info?.routes},
@@ -78,7 +74,7 @@ export const MemberRow=memo(function MemberRow({network, node, info, direct, ope
         <Checkbox aria-label={'选择节点 '+node.name} checked={checked} onCheckedChange={checked=>onToggleSelect(node.id,checked)}/>
         <Button variant="ghost" className="row-label" aria-label={node.name} aria-describedby={'role-'+node.id}
           aria-description="查看节点详情" onClick={()=>showDetail(node.id)}>
-          <span className="avatar" data-role={info?.role}><Icon/></span>
+          <NodeSymbol role={info?.role}/>
           <span className="node-identity">
             <strong>{node.name}</strong>
             <small id={'role-'+node.id}>{info?.role ?? '—'}</small>

@@ -1,10 +1,11 @@
+import {NodeSymbol} from '@/components/node-symbol'
 import {deployment,type ChangeNotice} from '@/lib/policy/deployment'
 import {directChannel} from '@/lib/connectivity'
 import {nodeApi} from '@/api/nodes'
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import {
   ArrowDown, ArrowUp, ChevronDown, ChevronUp, Circle, CircleAlert,
-  Hexagon, KeyRound, RefreshCw, Route, Settings2, ShieldCheck, Waypoints, X,
+  KeyRound, RefreshCw, Settings2, X,
 } from 'lucide-react'
 import { message, serverNowMs, type NetworkNode } from '@/api'
 import type { Policy, Telemetry } from '@/policy'
@@ -27,13 +28,6 @@ import {nodeActions} from '@/lib/engine/admission'
 import type {Scope} from '@/components/policy-scope'
 import {useSubmission} from '@/hooks/use-submission'
 import {retryNotice,type NodesProps} from './node-types'
-
-const roleIcons = {
-  '普通节点': Hexagon,
-  '子网网关': Route,
-  'VPN 网关': ShieldCheck,
-  '子网及 VPN 网关': Waypoints,
-}
 
 type DetailProps = Pick<NodesProps,'gateway'|'network'|'showDetail'|'open'|'openResource'|'openVpnNetwork'|'vpnFocus'|'rotate'|'onSuccess'> & {
   node?:NetworkNode
@@ -161,13 +155,12 @@ export function NodeDetail({gateway,network,node,showDetail,open,openResource,ro
 
   const grant = policy?.network_options?.credentials?.[node.id]
   const grantExpired = !!grant && grant.expiry_unix * 1000 <= serverNowMs()
-  const RoleIcon = info ? roleIcons[info.role] : Hexagon
 
   return <section className="node-detail node-inspector" aria-label="节点详情">
     <div className="node-inspector-head">
       <div className="node-inspector-top">
         <div className="node-inspector-title">
-          <span className="avatar" data-role={info?.role}><RoleIcon/></span>
+          <NodeSymbol role={info?.role}/>
           <div className="min-w-0">
             <h2 className="wrap-anywhere">{node.name}</h2>
             <div className="node-summary">

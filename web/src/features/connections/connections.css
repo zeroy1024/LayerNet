@@ -100,9 +100,8 @@
 .ln-node-identity > :is(.avatar,button) { margin-top: var(--s1); }
 .ln-node-identity .avatar {
   width: var(--s10); height: var(--s10); border-radius: var(--radius-lg);
-  color: var(--blue); background: var(--ice);
+  background: color-mix(in srgb,currentColor 10%,var(--paper));
 }
-.ln-node-identity .avatar[data-gateway=true] { color: var(--teal); background: var(--aqua); }
 .ln-node-identity .mono { color: var(--sub); overflow-wrap: anywhere; }
 .ln-node-title, .ln-node-controls, .ln-node-state {
   display: flex; align-items: center; flex-wrap: wrap; gap: var(--s1) var(--s2);

@@ -3,13 +3,15 @@ import {
   BaseEdge, EdgeLabelRenderer, Handle, Position, type Edge, type EdgeProps, type Node,
   type NodeProps,
 } from '@xyflow/react'
-import {ArrowDown, ArrowRightLeft, ArrowUp, Circle, Hexagon} from 'lucide-react'
+import {ArrowDown, ArrowUp, Circle} from 'lucide-react'
 import {Badge, Button, Tooltip, TooltipContent, TooltipTrigger} from '@/components/ui'
 import {alerting,qualityName} from '@/lib/link-quality'
 import type {Link} from '@/lib/connectivity'
 import {linkCurve} from '@/lib/topology-layout'
 import {packetInterval, type LinkRates} from '@/lib/link-traffic'
-import type {Network, NetworkNode} from '@/api'
+import type {NetworkNode} from '@/api'
+import type {NodeInfo} from '@/lib/node-info'
+import {NodeSymbol} from '@/components/node-symbol'
 import './topology.css'
 import {percent} from '@/lib/link-format'
 
@@ -21,27 +23,22 @@ export type Line = {
 }
 export type QualityEdge = Edge<{line:Line; packets?:LinkRates},'quality'>
 
-export function mapGateways(network:Network) {
-  return new Set([...Object.keys(network.resources?.subnets??{}),...network.resources?.gateways??[]])
-}
-
 export type MapPoint=Node<{
-  node:NetworkNode; gateway:boolean; active:boolean; toggle:()=>void; line?:Line; preview?:boolean; ring?:boolean
+  node:NetworkNode; role?:NodeInfo['role']; active:boolean; toggle:()=>void; line?:Line; preview?:boolean; ring?:boolean
 },'networkNode'>
 
-function NetworkPoint({data:{node,gateway,active,toggle,line,preview,ring}}:NodeProps<MapPoint>) {
-  const Icon=gateway ? ArrowRightLeft : Hexagon
+function NetworkPoint({data:{node,role,active,toggle,line,preview,ring}}:NodeProps<MapPoint>) {
   const name=preview || ring ? node.name.replace(/[- ]Gateway$/i,preview?'':'-GW') : node.name
   return <>
     <Handle type="target" position={Position.Left}/>
     <Tooltip>
       <TooltipTrigger render={<Button variant="ghost" className={preview?'map-node':'map-node ln-endpoint'}/>}
-        delay={400} onClick={toggle} aria-pressed={active} data-gateway={gateway} data-online={node.online}
+        delay={400} onClick={toggle} aria-pressed={active} data-online={node.online} aria-description={role}
         aria-label={'聚焦节点 '+node.name}>
-        <span className="map-symbol"><Icon/><Circle className="map-status" aria-hidden/></span>
+        <NodeSymbol role={role} className="map-symbol"><Circle className="map-status"/></NodeSymbol>
         <span className="map-caption"><strong>{name || node.name}</strong>{!preview && <small>{node.ip}</small>}</span>
       </TooltipTrigger>
-      <TooltipContent>{node.name} · {node.ip} · {node.online?'在线':'未连接'}</TooltipContent>
+      <TooltipContent>{node.name}{role && ' · '+role} · {node.ip} · {node.online?'在线':'未连接'}</TooltipContent>
     </Tooltip>
     {line && line.labelAt==null && <LinkDelay line={line}/>}
     <Handle type="source" position={Position.Right}/>

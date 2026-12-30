@@ -5,7 +5,7 @@ import {
   type ReactFlowInstance,
 } from '@xyflow/react'
 import {bytes} from '@/lib/traffic'
-import {ArrowDown, ArrowRightLeft, ArrowUp, Maximize, ChevronRight, Circle, Hexagon, Minus, Plus} from 'lucide-react'
+import {ArrowDown, ArrowUp, Maximize, ChevronRight, Circle, Minus, Plus} from 'lucide-react'
 import type {Network, NetworkNode} from '@/api'
 import type {Telemetry} from '@/policy'
 import {branchesFor, branchLayout, coreLayout, type TopologyResource} from '@/lib/topology-layout'
@@ -15,13 +15,14 @@ import {
 } from './topology-resources'
 import {nodeChoices, nodeLabel} from '@/components/resource-fields'
 import {State} from '@/components/status'
-import {nodeSummary} from '@/lib/node-info'
+import {NodeSymbol} from '@/components/node-symbol'
+import type {NodeInfo} from '@/lib/node-info'
 import {
   Button, ScrollArea, Combobox, ComboboxTrigger, ComboboxValue, ComboboxContent, ComboboxInput,
   ComboboxEmpty, ComboboxList, ComboboxItem, Tooltip, TooltipTrigger, TooltipContent, HelpTip,
 } from '@/components/ui'
 import {connectivity, directChannel} from '@/lib/connectivity'
-import {mapTypes, qualityEdges, mapGateways, type MapPoint} from '@/components/topology/map-elements'
+import {mapTypes, qualityEdges, type MapPoint} from '@/components/topology/map-elements'
 import type {OpenPath} from '@/components/topology/link-quality'
 import {useTopology} from '@/components/topology/use-topology'
 import {PeerLinks, FocusLinks, ClearFocus} from './focus-links'
@@ -42,7 +43,8 @@ function useLayer(name:string) {
   return {visible:value==='show',toggle:()=>setValue(value==='show'?'hide':'show')}
 }
 
-export function Graph({network, telemetry, selected, select, compact, inspect, configure, openPath, resources, owners, openResource}:{
+export function Graph({network, telemetry, selected, select, compact, inspect, configure, openPath, resources, owners, roles, openResource}:{
+  roles:ReadonlyMap<string,NodeInfo['role']>
   resources:TopologyResource[]; owners:Set<string>; openResource:OpenResource
   network:Network; telemetry?:Telemetry; selected?:NetworkNode; select:(id:string)=>void; compact:boolean
   inspect:(id:string)=>void; configure:(id:string)=>void; openPath:OpenPath
@@ -71,9 +73,7 @@ export function Graph({network, telemetry, selected, select, compact, inspect, c
     if (compact && !item.gateways.includes(selected?.id??'')) select(item.gateways[0]??'')
     setChoice(item.kind+':'+item.id)
   }
-  const gatewayIds=mapGateways(network)
-  const gateway=selected && (gatewayIds.has(selected.id) || owners.has(selected.id))
-  const role=selected && network.resources && nodeSummary(selected,network.resources).role
+  const role=selected && roles.get(selected.id)
   const ring=compact && nodes.length>=3 && nodes.length<=8
   const base=coreLayout(nodes,owners,compact)
   const [layout, ,changes]=useNodesState<FlowNode>(base.map(b=>({...b,data:{}})))
@@ -127,7 +127,7 @@ export function Graph({network, telemetry, selected, select, compact, inspect, c
     const focused=n.id===active?.id
     const related=details?.gateways.includes(n.id)
     return {...n,type:'networkNode',ariaLabel:item.name,className:details?(related?'ln-owner':'ln-muted'):undefined,
-      data:{node:item,gateway:gatewayIds.has(n.id)||owners.has(n.id),
+      data:{node:item,role:roles.get(n.id),
         active:focused,ring,toggle:()=>focus(focused?'':n.id),line:delay.visible?peers.get(n.id):undefined}}
   })
   const links:Edge[]=[]
@@ -180,9 +180,7 @@ export function Graph({network, telemetry, selected, select, compact, inspect, c
     <ScrollArea viewport={<aside className="ln-inspector" ref={inspector} aria-label="拓扑节点信息"/>}>
       {!details && <header className="ln-node-summary" data-selected={!!selected}>
         <div className="ln-node-identity">
-          {selected && <span className="avatar" data-gateway={gateway} aria-hidden>
-            {gateway ? <ArrowRightLeft/> : <Hexagon/>}
-          </span>}
+          {selected && <NodeSymbol role={role}/>}
           <div className="min-w-0">
             <div className="ln-node-title">
               <h3 aria-label={selected?.name??'选择节点'}>

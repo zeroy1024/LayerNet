@@ -1,8 +1,10 @@
 import {deferred,LoadingBoundary} from '@/components/deferred'
 import {useOverviewSamples} from '@/queries/traffic'
 import {useEffect, useMemo, useState} from 'react'
-import {ArrowDown, ArrowRightLeft, ArrowUp, ChevronRight, CircleAlert, Hexagon} from 'lucide-react'
+import {ArrowDown, ArrowUp, ChevronRight, CircleAlert} from 'lucide-react'
 import {message, serverNowMs, serverNowSec, type Network} from '@/api'
+import {NodeSymbol} from '@/components/node-symbol'
+import type {NodeInfo} from '@/lib/node-info'
 import type {Telemetry} from '@/policy'
 import {add, bytes, overviewHistory, periods, nodeSpeed, shortRates, rate, throughput, total, type Duplex} from '@/lib/traffic'
 import {
@@ -18,7 +20,7 @@ const missing:Duplex = {rx:null,tx:null}
 
 type Props = {
   network:Network
-  gatewayIds:ReadonlySet<string>
+  roles:ReadonlyMap<string,NodeInfo['role']>
   telemetry?:Telemetry
   onNode:(id:string)=>void
 }
@@ -28,7 +30,7 @@ function Reading({value}:{value:string}) {
   return <span className="traffic-reading">{amount}{unit && <> <small>{unit}</small></>}</span>
 }
 
-export function OverviewTraffic({network,gatewayIds,telemetry,onNode}:Props) {
+export function OverviewTraffic({network,roles,telemetry,onNode}:Props) {
   const [period,setPeriod]=useViewChoice('overview-range',Object.keys(periods),'15')
   const [order,setOrder]=useViewChoice('ranking',['live','day'],'live')
   const live=order==='live'
@@ -121,9 +123,7 @@ export function OverviewTraffic({network,gatewayIds,telemetry,onNode}:Props) {
           <TableBody>{rows.map(({node,values,amount,recent,shortSeries})=><TableRow key={node.id}>
             <TableCell data-kind="title" data-label="节点">
               <Button variant="ghost" className="row-label" aria-label={'查看 '+node.name+' 的流量'} onClick={()=>onNode(node.id)}>
-                <span className="avatar round" data-online={node.online} data-gateway={gatewayIds.has(node.id)}>
-                  {gatewayIds.has(node.id) ? <ArrowRightLeft/> : <Hexagon/>}
-                </span>
+                <NodeSymbol className="avatar round" role={roles.get(node.id)} online={node.online}/>
                 <strong>{node.name}</strong>
                 {!node.online && <small>{node.revoked?'已撤销授权':node.state==='waiting'?'待接入':'离线'}</small>}
               </Button>

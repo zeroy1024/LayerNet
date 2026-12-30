@@ -7,6 +7,7 @@ import {policyOptions} from '@/queries/policy'
 import '@xyflow/react/dist/style.css'
 import {CircleAlert, Network as NetworkIcon} from 'lucide-react'
 import {message, type Network} from '@/api'
+import {nodeRoles} from '@/lib/node-info'
 import {topologyResources} from '@/lib/topology-layout'
 import type {OpenResource} from './topology-resources'
 import {Alert, AlertDescription, Button, Empty, EmptyHeader, EmptyMedia, EmptyTitle} from '@/components/ui'
@@ -44,6 +45,7 @@ function ConnectionView({network,section,openPath,openResource,selectNode,initia
     enabled:view==='topology' && !!nodes.length && (!network.resources || !!network.resources.routes.enabled || !!network.resources.vpn.enabled),
   })
   const resources=useMemo(()=>policy.data?topologyResources(nodes,policy.data):[],[nodes,policy.data])
+  const roles=useMemo(()=>nodeRoles(nodes,network.resources,policy.data),[nodes,network.resources,policy.data])
   const owners=useMemo(()=>new Set(resources.flatMap(r=>r.gateways)),[resources])
   const [metric,setMetric]=useViewChoice<Metric>('matrix',metrics,'延迟')
   const compact=useCompactLayout()
@@ -83,7 +85,7 @@ function ConnectionView({network,section,openPath,openResource,selectNode,initia
           <Button variant="link" disabled={policy.isFetching} onClick={()=>void policy.refetch()}>重试</Button>
         </AlertDescription></Alert>}
         <Graph key={String(compact)+nodes.map(n=>n.id+(owners.has(n.id)?'*':'')).join(',')}
-          network={network} compact={compact} resources={resources} owners={owners} openResource={openResource}
+          network={network} compact={compact} resources={resources} owners={owners} roles={roles} openResource={openResource}
           telemetry={telemetry.data} selected={selected} select={selectNode} inspect={inspect} configure={configure} openPath={openPath}/>
       </>}
       {telemetry.data && view==='matrix' && <Matrix network={network} readings={readings}

@@ -1,0 +1,3 @@
+.node-symbol { color: var(--sub); }
+.node-symbol:is([data-role="子网网关"],[data-role="子网及 VPN 网关"]) { color: var(--teal); }
+.node-symbol[data-role="VPN 网关"] { color: var(--blue); }

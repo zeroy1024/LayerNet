@@ -62,8 +62,6 @@
 .node-presence .status + .status.blue { color: var(--blue); }
 .node-presence .status + .status.notice { color: var(--orange); }
 .node-presence .status + .status svg { width: var(--s3); height: var(--s3); }
-.avatar:is([data-role="子网网关"],[data-role="子网及 VPN 网关"]) { color: var(--teal); }
-.avatar[data-role="VPN 网关"] { color: var(--blue); }
 .node-origin { display: inline-flex; align-items: center; gap: var(--s2); color: var(--sub); cursor: help; }
 .node-origin svg { width: var(--icon-sm); height: var(--icon-sm); }
 .node-list tbody tr.node-row { cursor: pointer; }

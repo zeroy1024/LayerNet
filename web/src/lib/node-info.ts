@@ -31,6 +31,19 @@ function nodeRole(gateway:boolean,vpn:boolean):NodeInfo['role'] {
   return gateway ? vpn ? '子网及 VPN 网关' : '子网网关' : vpn ? 'VPN 网关' : '普通节点'
 }
 
+// A VPN gateway may be enabled before it has a visible VPN network.
+// Use the same enabled resources as the node list, independent of map layers.
+export function nodeRoles(nodes:NetworkNode[],resources?:Resources,policy?:Policy) {
+  const roles=new Map<string,NodeInfo['role']>()
+  if (!resources && !policy) return roles
+  const subnets=policy && new Set(policy.routes.filter(r=>r.enabled).map(r=>r.node_id))
+  const vpn=new Set(policy ? policy.vpn.filter(p=>p.enabled).map(p=>p.node_id) : resources?.gateways)
+  for (const {id} of nodes) {
+    roles.set(id,nodeRole(subnets ? subnets.has(id) : !!resources?.subnets[id]?.length,vpn.has(id)))
+  }
+  return roles
+}
+
 export function nodeCustomNames(node:NetworkNode,policy:Policy) {
   const custom=customNames(policy.overrides[node.id]??{})
   if (node.mtu_override!==null) custom.unshift('MTU')

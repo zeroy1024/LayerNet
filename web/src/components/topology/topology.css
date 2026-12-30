@@ -18,10 +18,9 @@
 .map-node .map-symbol {
   position: relative; display: inline-grid; place-items: center; flex: none;
   width: var(--map-symbol); height: var(--map-symbol); border-radius: var(--radius-full);
-  color: var(--blue); background: var(--paper); box-shadow: 0 0 0 var(--s1) var(--paper);
+  background: var(--paper); box-shadow: 0 0 0 var(--s1) var(--paper);
   border: 1.5px solid color-mix(in srgb,currentColor 54%,var(--paper));
 }
-.map-node[data-gateway=true] .map-symbol { color: var(--teal); }
 .map-node[data-online=false] .map-symbol { color: var(--muted); }
 .map-node .map-symbol svg:not(.map-status) { width: 59%; height: 59%; stroke-width: 1.9; }
 .map-node .map-symbol svg.map-status {

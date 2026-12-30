@@ -1,6 +1,6 @@
 import {alerting,role,fecLabel,fecCount,overhead,recoveryShare,qualityLabel,channelLoss,series} from '../src/lib/link-quality.ts'
 import {freshSnapshot} from '../src/lib/runtime.ts'
-import {directCounts} from '../src/lib/node-info.ts'
+import {directCounts,nodeRoles,nodeSummary} from '../src/lib/node-info.ts'
 import {channelLabel,flowRate,millis,percent,routeLabel} from '../src/lib/link-format.ts'
 import {rate} from '../src/lib/traffic.ts'
 import {channelCounts,pair,peerName} from '../src/features/connections/readings.ts'
@@ -17,6 +17,20 @@ const reading=(peer_id,peers=[],routes=[])=>({
   id:nodes[peer_id-1].id,online:true,stats:{peer_id,peers,routes},
 })
 const summary=(...reports)=>connectivity(nodes,{nodes:reports})
+
+test('拓扑与节点列表区分普通、子网、VPN 和双角色节点，不依赖可见分支和在线状态',()=>{
+  const resources={subnets:{a:[],b:['10.1.0.0/24'],d:['10.2.0.0/24']},gateways:['c','d'],overrides:{}}
+  const policy={
+    routes:nodes.map(({id})=>({node_id:id,enabled:id==='b'||id==='d'})),
+    vpn:nodes.map(({id})=>({node_id:id,enabled:id==='c'||id==='d'})),
+    vpn_networks:[],
+  }
+  const expected=nodes.map(n=>nodeSummary(n,resources).role)
+  assert.deepEqual(expected,['普通节点','子网网关','VPN 网关','子网及 VPN 网关'])
+  assert.deepEqual([...nodeRoles(nodes,resources).values()],expected)
+  assert.deepEqual([...nodeRoles(nodes,undefined,policy).values()],expected)
+  assert.equal(nodeRoles(nodes,resources,{...policy,vpn:[]}).get('d'),'子网网关')
+})
 
 test('完整拓扑按配置挂载通告网段和共享 VPN，不从在线状态推断关联',()=>{
   const subnet={id:'lan',name:'LAN',enabled:true,node_id:'a',cidr:'192.168.1.0/24',mapped_cidr:'10.1.1.0/24'}
