@@ -54,7 +54,7 @@ async function exercise(width) {
   let writes=0
   await context.route('**/*',async route=>{
     const req=route.request()
-    const {origin:site,pathname:path}=new URL(req.url())
+    const {origin:site,pathname:path,searchParams}=new URL(req.url())
     if (site!==origin) return route.abort()
     if (!path.startsWith('/api/')) return route.continue()
     const json=data=>route.fulfill({json:data})
@@ -67,6 +67,10 @@ async function exercise(width) {
         return json({networks:[net],management_addr:'127.0.0.1:1'})
       }
       if (path===base+'/policy') return json(policy)
+      if (path===base+'/link-history' && searchParams.get('source')===second.id &&
+          searchParams.get('target')===gateway.id && searchParams.get('range')==='15m') {
+        return json({at:Math.floor(Date.now()/1000),span:5,points:[]})
+      }
       if (path===base+'/telemetry') return json({nodes:nodes.map((n,i)=>({
         id:n.id,revision:n.revision,online:true,updated_at:Math.floor(Date.now()/1000),
         stats:{peer_id:i+1,peers:[],rx_bytes:0,tx_bytes:0,routes:n===second ? [{
