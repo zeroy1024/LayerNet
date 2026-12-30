@@ -197,4 +197,37 @@ await withBrowser(async browser=>{
     await page.goBack()
     await page.locator('.ln-matrix').waitFor()
   },{size:64})
+
+  await scenario('当前异常不混入历史恢复，跨出首页八台节点仍能定位网关和丢包方向',async({network,a,b,page,telemetry,responses,path,go,button,dialog,expect,emit})=>{
+    const gateway=network.nodes[10]
+    Object.assign(gateway,{online:false,state:'offline'})
+    Object.assign(network.nodes[8],{state:'error',error:'模拟下发失败'})
+    network.resources={subnets:{[gateway.id]:['10.56.0.0/16']},gateways:[gateway.id],overrides:{},
+      routes:{enabled:1,total:1},services:{enabled:0,total:0},firewall:{enabled:1,total:1},vpn:{enabled:0,total:0}}
+    network.degraded=1
+    telemetry.nodes[1].stats.peers[0].loss_rate=.08
+    responses[path+'/events'].events.unshift({id:8,kind:'recovered',node_id:a.id,at:telemetry.at,message:'早前链路恢复'})
+    await go('overview')
+    const summary=page.getByRole('region',{name:'网络异常摘要'})
+    await expect(summary).toContainText('需要关注 · 3 项')
+    await expect(summary).toContainText('涉及 1 台网关')
+    await expect(page.locator('.overview-graph .react-flow__node')).toHaveCount(8)
+    await button('查看异常').click()
+    await expect(dialog.getByRole('button',{name:/查看节点/}).first()).toHaveAccessibleName('查看节点 '+gateway.name)
+    await button('查看节点 '+gateway.name,dialog).click()
+    await expect(page.locator('.node-inspector h2')).toHaveText(gateway.name)
+    await go('activity&section=alerts')
+    await expect(page.getByRole('heading',{name:/异常与恢复记录/})).toContainText('1')
+    await expect(summary).toContainText('3 项')
+    await button('查看异常').click()
+    await button('查看路径 '+b.name+' 至 '+a.name,dialog).click()
+    await expect(page.locator('.path-direction').first()).toContainText('8%')
+    await go('overview')
+    Object.assign(gateway,{online:true,state:'applied'})
+    Object.assign(network.nodes[8],{state:'applied',error:null})
+    network.degraded=0
+    telemetry.nodes[1].stats.peers[0].loss_rate=0
+    await emit('node')
+    await expect(summary).toHaveCount(0)
+  },{size:12})
 })

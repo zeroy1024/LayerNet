@@ -1,3 +1,5 @@
+import type {WorkspaceLinks} from '@/lib/navigation'
+import {ServiceDetail} from './service-detail'
 import {Actions, TableAction} from '@/components/table-action'
 import {EnableSwitch} from '@/components/confirm-action'
 import {serverNowSec} from '@/api'
@@ -19,13 +21,14 @@ import {entryChange, type EntryChange} from './entry-draft'
 import {EntryEditor} from './entry-editor'
 
 export type ListProps = {
-  scope:Scope;kind:'routes'|'services';openPath:(from:string,to:string)=>void
-  openVpnNetwork:(id:string)=>void
+  scope:Scope;kind:'routes'|'services'
+  links:Pick<WorkspaceLinks,'go'|'showDetail'|'openPath'|'openVpnNetwork'>
 }
 
-export function ForwardingList({scope,kind,openPath,openVpnNetwork,settings}:ListProps & {settings?:ReactNode}) {
+export function ForwardingList({scope,kind,links,settings}:ListProps & {settings?:ReactNode}) {
   const [selected,setSelected]=useState<string>()
-  const detail=scope.policy.routes.find(r=>r.id===selected)
+  const detail=scope.policy[kind].find(r=>r.id===selected)
+  const {openPath,openVpnNetwork}=links
   const {network, policy, enroll} = scope
   const [entry,edit]=useState<Entry>()
   const [action,setAction]=useState<EntryChange>()
@@ -87,7 +90,7 @@ export function ForwardingList({scope,kind,openPath,openVpnNetwork,settings}:Lis
               <span className="policy-object">{node?.name ?? '节点已移除'}</span><small className="micro mono">{node?.ip}</small>
             </TableCell>
             return <TableRow key={item.id} data-result={scope.focus===item.id || undefined} className={item.enabled ? '' : 'muted-row'}>
-              <TableCell data-label={label+'名称'} data-kind="title"><Button variant="ghost" className="row-label" aria-label={item.name} onClick={()=>'cidr' in item?setSelected(item.id):edit(item)}>
+              <TableCell data-label={label+'名称'} data-kind="title"><Button variant="ghost" className="row-label" aria-label={item.name} onClick={()=>setSelected(item.id)}>
                 <span><strong className="resource-name">{item.name}</strong>
                   {'protocol' in item && <small className="micro"><span className="pill mono">{protocols[item.protocol]}</span></small>}</span>
               </Button></TableCell>
@@ -142,7 +145,9 @@ export function ForwardingList({scope,kind,openPath,openVpnNetwork,settings}:Lis
       </Table>
     </div>}
 
-    {detail && <RouteDetail scope={scope} route={detail} reported={advertisement(reports,owners.get(detail.node_id),detail)} dismiss={()=>setSelected(undefined)}
+    {detail && 'target_ip' in detail && <ServiceDetail scope={scope} service={detail} index={index} links={links}
+      dismiss={()=>setSelected(undefined)} edit={()=>{setSelected(undefined);edit(detail)}}/>}
+    {detail && 'cidr' in detail && <RouteDetail scope={scope} route={detail} reported={advertisement(reports,owners.get(detail.node_id),detail)} dismiss={()=>setSelected(undefined)}
       edit={()=>{setSelected(undefined);edit(detail)}} openPath={openPath}/>}
     {action && <Publish scope={scope} {...action} onClose={()=>setAction(undefined)}
       reviewDetails={action.route && <RoutePreview scope={scope} route={action.route} draft={action.draft} remove={action.danger}/>}/>}

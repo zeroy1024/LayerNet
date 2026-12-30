@@ -2,7 +2,7 @@ import type {Network} from '../../api/networks.ts'
 import type {Policy,Route,Service} from '../../api/policy.ts'
 import {addressNumber as ipv4} from '../../lib/network-fields.ts'
 import {effectiveSettings} from '../../lib/engine/inheritance.ts'
-import {activeBinding,vpnBindings} from '../../lib/vpn.ts'
+import {activeBinding,vpnBindings,type Binding} from '../../lib/vpn.ts'
 import {lookup} from '../../lib/policy/resources.ts'
 
 export type Entry = Service | Route
@@ -43,21 +43,25 @@ export function forwardingIndex(network:Network,policy:Policy) {
     if (virtual && !allowsVirtual(item.node_id)) return '绑定虚拟 IP 需要先启用监听节点的 TUN。'
     return ''
   }
-  const vpnTargets = new Map<string,string>()
-  for (const {client} of vpnBindings(policy).filter(activeBinding)) {
-    vpnTargets.set(client.ip,client.name)
+  const vpnTargets = new Map<string,Binding>()
+  for (const binding of vpnBindings(policy).filter(activeBinding)) {
+    vpnTargets.set(binding.client.ip,binding)
   }
 
-  function targetInfo(value:string) {
+  // The same resolver powers the editor hint, list and read-only details.
+  function serviceTarget(value:string) {
     const ip = ipv4(value)
-    if (ip === undefined) return '请输入完整的 IPv4 地址'
+    if (ip === undefined) return {label:'请输入完整的 IPv4 地址'}
     const node = network.nodes.find(n=>n.ip === value)
-    if (node) return '节点 · ' + node.name
+    if (node) return {node,label:'节点 · ' + node.name}
     const route = routes.find(r=>r.route.enabled && r.contains(ip))?.route
-    if (route) return `路由 · ${route.name} 经 ${lookup(network, route.node_id)}`
-    if (vpnTargets.has(value)) return 'VPN 设备 · ' + vpnTargets.get(value)
-    return ''
+    if (route) return {route,label:`路由 · ${route.name} 经 ${lookup(network, route.node_id)}`}
+    const vpn=vpnTargets.get(value)
+    if (vpn) return {vpn,label:'VPN 设备 · ' + vpn.client.name}
+    return {label:''}
   }
+
+  const targetInfo=(value:string)=>serviceTarget(value).label
 
   function impact(next:Entry, remove = false) {
     if (!('cidr' in next)) return ''
@@ -74,7 +78,7 @@ export function forwardingIndex(network:Network,policy:Policy) {
     return `关联 ${linked.length} 个服务（${names}），其中 ${enabled} 个已启用。${enabled ? '变更可能影响已启用服务的访问。' : ''}转发目标保持不变。`
   }
 
-  return {network,policy,owners,virtualRange,allowsVirtual,serviceConflict,targetInfo,impact}
+  return {network,policy,owners,virtualRange,allowsVirtual,serviceConflict,targetInfo,serviceTarget,impact}
 }
 
 export type ForwardingIndex=ReturnType<typeof forwardingIndex>

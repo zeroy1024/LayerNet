@@ -1,3 +1,4 @@
+import type {WorkspaceLinks} from '@/lib/navigation'
 import {deferred} from '@/components/deferred'
 import {useEffect, useState, type ComponentType} from 'react'
 import {keepPreviousData, useQuery} from '@tanstack/react-query'
@@ -36,16 +37,15 @@ const SettingsPage = policyView(async()=>(await import('@/features/network/setti
 type PolicyView = 'routes' | 'services' | 'firewall' | 'vpn' | 'network'
 
 export function PolicyPage({network, gateway, view, configure, onSuccess, enroll, overviewError, overviewFetching, retryOverview,
-  section, openSection, openPath, focus, clearFocus, showDetail, vpnNetwork, openVpnNetwork, openGateways}:{
-  openPath:(from:string,to:string)=>void
-  section:string; openSection:(section:string)=>void; focus?:string; clearFocus:()=>void
-  showDetail:(id:string,section?:string)=>void; openGateways:(focus?:string)=>void
-  vpnNetwork?:string; openVpnNetwork:(id?:string,focus?:string)=>void
+  section, links, focus, vpnNetwork}:{
+  links:WorkspaceLinks
+  section:string; focus?:string; vpnNetwork?:string
   overviewError?:string; overviewFetching:boolean; retryOverview:()=>void
   network:Network; view:PolicyView; configure:(id?:string)=>void
   gateway?:Overview['gateway']
   onSuccess:(text:string)=>void; enroll:()=>void
 }) {
+  const {showDetail,openSection,openGateways,openVpnNetwork}=links
   const policy = useQuery({
     ...policyOptions(network),
     // Keep an open editor mounted so a newer version can invalidate its draft.
@@ -89,12 +89,12 @@ export function PolicyPage({network, gateway, view, configure, onSuccess, enroll
     <div inert={!!unavailable} aria-busy={policy.isFetching}>
       {member && matches && <div className="related-scope">
         <span>{member.name} · 关联 {matches.length} 条{view==='firewall'?'规则，已在完整匹配顺序中标出':''}</span>
-        <Button variant="link" onClick={clearFocus}>{view==='firewall'?'取消标记':'查看全部'}</Button>
+        <Button variant="link" onClick={()=>links.go(view)}>{view==='firewall'?'取消标记':'查看全部'}</Button>
       </div>}
       {telemetry.error && showStats && <Alert variant="destructive"><CircleAlert/><AlertDescription>无法读取运行统计。{message(telemetry.error)}</AlertDescription></Alert>}
       {view === 'network' && <SettingsPage showDetail={showDetail} scope={scope} gateway={gateway} configure={configure} section={section} openSection={openSection}/>}
       {(view === 'routes' || view === 'services') && <Forwarding scope={scope} kind={view} section={section}
-        openSection={openSection} openPath={openPath} openVpnNetwork={openVpnNetwork}/>}
+        openSection={openSection} links={links}/>}
       {view === 'firewall' && <Firewall scope={scope} section={section} openSection={openSection}/>}
       {view === 'vpn' && <Vpn key={vpnNetwork ? 'network-'+vpnNetwork : section} scope={scope}
         section={section} openNode={id=>showDetail(id,'vpn')} openGateways={openGateways} networkId={vpnNetwork} openNetwork={openVpnNetwork}/>}

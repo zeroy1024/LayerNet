@@ -33,7 +33,7 @@ export function WorkspaceContent({search,location,links,data,isFetching,isPendin
   refresh:()=>void
 }) {
   const {view,section,page,network,networks,missing}=location
-  const {go,showDetail,openPath,openVpnNetwork,openGateways,replaceTopologyFocus,openSection}=links
+  const {go,showDetail,openPath,openVpnNetwork,replaceTopologyFocus}=links
   const gateway=data?.gateway
   const configure = (id:string, node?:string) => {
     const target = networks.find(n=>n.id===id)
@@ -69,12 +69,11 @@ export function WorkspaceContent({search,location,links,data,isFetching,isPendin
             revoke={n=>setModal({kind:'revoke',network,node:n.id})}
             remove={n=>setModal({kind:'remove',network,node:n.id})}
             open={n => configure(network.id,n.id)} />}
-          {network && view==='overview' && <NetworkOverview key={network.id} network={network}
+          {network && view==='overview' && <NetworkOverview key={network.id} network={network} stale={!!overviewError} showDetail={showDetail}
             go={go} openPath={openPath} enroll={()=>setModal({kind:'enroll',network})}/>}
           {network && (view==='routes'||view==='services'||view==='firewall'||view==='vpn'||view==='network') &&
             <PolicyPage key={network.id+view+section+(search.focus??'')} overviewError={overviewError} overviewFetching={isFetching} retryOverview={retryOverview} view={view} network={network} onSuccess={changed}
-              section={section} openSection={openSection} openPath={openPath} gateway={gateway} focus={search.focus} clearFocus={()=>go(view)} showDetail={showDetail}
-              vpnNetwork={search.vpn_network} openVpnNetwork={openVpnNetwork} openGateways={openGateways}
+              section={section} links={links} gateway={gateway} focus={search.focus} vpnNetwork={search.vpn_network}
               configure={id=>configure(network.id,id)} enroll={()=>setModal({kind:'enroll',network})}/>}
           {network && view==='connections' && <Connections network={network} inspect={showDetail} configure={id=>configure(network.id,id)}
             openResource={(kind,id)=>kind==='vpn'?openVpnNetwork(id):go('routes',network.id,undefined,id)}
@@ -82,7 +81,7 @@ export function WorkspaceContent({search,location,links,data,isFetching,isPendin
             selectNode={replaceTopologyFocus}/>}
           {network && view==='activity' && (section==='incidents' ? <SystemEvents key={network.id}/> :
             <Activity key={network.id+(section==='versions'?'versions':'events')} network={network}
-              section={section} refresh={refresh} showDetail={showDetail}
+              section={section} refresh={refresh} showDetail={showDetail} openPath={openPath} stale={!!overviewError}
               eventFilter={search.section==='alerts'?'alerts':search.section==='audit'?'audit':'events'}
               onEventFilter={next=>go('activity',network.id,next)}/>)}
           {view==='import' && <ImportPage key={view} importSession={importSession}/>}

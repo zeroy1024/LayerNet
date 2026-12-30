@@ -1,3 +1,4 @@
+import {NetworkAttention} from '@/components/network-attention'
 import {eventsOptions} from '@/queries/networks'
 import {memo, useEffect, useMemo, useRef, useState} from 'react'
 import {useQuery} from '@tanstack/react-query'
@@ -27,6 +28,8 @@ type OverviewProps = {
   network:Network
   go:(view:View,networkId?:string,section?:string,focus?:string)=>void
   openPath:OpenPath
+  showDetail:(id:string)=>void
+  stale:boolean
   enroll:()=>void
 }
 
@@ -88,7 +91,7 @@ const ActivityTimeline=memo(function ActivityTimeline({events,nodes}:{events:Net
   </ScrollArea>
 })
 
-export function NetworkOverview({network,go,enroll,openPath}:OverviewProps) {
+export function NetworkOverview({network,go,enroll,openPath,showDetail,stale}:OverviewProps) {
   const {nodes,id}=network
   const [focus,select]=useState<string>()
   const shown=useMemo(()=>nodes.slice(0,previewLimit),[nodes])
@@ -113,6 +116,7 @@ export function NetworkOverview({network,go,enroll,openPath}:OverviewProps) {
       暂时无法读取节点连接。{message(telemetry.error)}{readings && ' 当前显示上次上报的快照。'}
       <Button variant="link" disabled={telemetry.isFetching} onClick={()=>void telemetry.refetch()}>重试</Button>
     </AlertDescription></Alert>}
+    <NetworkAttention network={network} events={activity.data?.events} openPath={openPath} showDetail={showDetail} stale={stale}/>
     <div className="network-overview">
       <section className="overview-map">
         <div className="overview-heading">

@@ -1,3 +1,4 @@
+import {NetworkAttention} from '@/components/network-attention'
 import {useState} from 'react'
 import {useQuery} from '@tanstack/react-query'
 import {CircleAlert, Activity as ActivityIcon, Search, X} from 'lucide-react'
@@ -21,6 +22,8 @@ type Props={
   eventFilter:EventFilter
   onEventFilter:(next:EventFilter)=>void
   showDetail:(id:string)=>void
+  openPath:(from:string,to:string)=>void
+  stale:boolean
 }
 
 const eventFilters:{value:EventFilter;label:string}[]=[
@@ -29,7 +32,7 @@ const eventFilters:{value:EventFilter;label:string}[]=[
   {value:'audit',label:'操作记录'},
 ]
 
-export function Activity({network,refresh,section,eventFilter,onEventFilter,showDetail}:Props){
+export function Activity({network,refresh,section,eventFilter,onEventFilter,showDetail,openPath,stale}:Props){
   const [rev,setRev]=useState<number>()
   const [notice,setNotice]=useState('')
   const [search,setSearch]=useState('')
@@ -43,16 +46,18 @@ export function Activity({network,refresh,section,eventFilter,onEventFilter,show
   const {byId,rows,alertCount}=eventRows(network,events.data?.events??[],tab,needle)
   const revisions=versionRows(history.data?.versions??[],needle)
   const count=versions?revisions.length:rows.length
-  const title=versions?'配置版本':alerts?'异常告警':tab==='audit'?'操作记录':'事件与日志'
+  const title=versions?'配置版本':alerts?'异常与恢复记录':tab==='audit'?'操作记录':'事件与日志'
   const help=versions?'保留最近 200 个版本，可比较变更后恢复。':
     alerts?'最近 300 条事件中的掉线、失败、丢包超限与恢复记录，节点状态按当前数据展示':
     tab==='audit'?'最近 300 条事件中的配置变更和管理操作':'最近 300 条网络事件与管理日志，按发生时间倒序排列'
   return <>
+    {!versions && tab!=='audit' && <NetworkAttention network={network} events={events.data?.events}
+      showDetail={showDetail} openPath={openPath} stale={stale}/>}
     <Header title={title} count={query.data?count:undefined} note={versions?'当前 v'+network.revision:undefined} help={help}>
       {!versions && <ToggleGroup className="select-group" aria-label="事件类型" value={[tab]} spacing={1}
         onValueChange={([next])=>{if(next)onEventFilter(next as EventFilter)}}>
         {eventFilters.map(item=><ToggleGroupItem key={item.value} value={item.value}>
-          {item.label}{item.value==='alerts' && alertCount>0 && <small className="ml-1">{alertCount}</small>}
+          {item.label}{item.value==='alerts' && alertCount>0 && <small className="ml-1">{alertCount} 条</small>}
         </ToggleGroupItem>)}
       </ToggleGroup>}
       {(search || count>0) && <InputGroup className="resource-search">

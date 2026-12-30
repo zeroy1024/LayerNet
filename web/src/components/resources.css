@@ -153,3 +153,9 @@
 @media (max-width: 359px) {
   .acl-endpoint:has(> :nth-child(2)) { grid-template-columns: minmax(0, 1fr); }
 }
+
+.route-detail button.resource-link {
+  min-width: 0; max-width: 100%; height: auto; padding-inline: 0;
+  white-space: normal; text-align: left; overflow-wrap: anywhere;
+}
+.route-detail button.resource-link + span { flex: none; }

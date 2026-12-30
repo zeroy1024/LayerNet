@@ -1,4 +1,4 @@
-import {useEffect,useState,type ReactNode} from 'react'
+import {useEffect,useMemo,useState,type ReactNode} from 'react'
 import {Circle, Ellipsis, Layers, LogOut, Moon, PanelLeftClose, PanelLeftOpen, Sun} from 'lucide-react'
 import {expireSession,sessionGeneration} from '@/api/client'
 import {message} from '@/api'
@@ -10,6 +10,7 @@ import {
   Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription, SheetTrigger,
   useToastManager, Tooltip, TooltipTrigger, TooltipContent,
 } from '@/components/ui'
+import {networkHealth} from '@/lib/network-health'
 import {NetworkSwitcher} from './network-switcher'
 import {WorkspaceSearch} from './workspace-search'
 import {pageIcons} from './navigation-icons'
@@ -48,9 +49,7 @@ export function WorkspaceLayout({search,location,links,ready,create,children,ove
     if (!search.focus || search.view==='connections') viewport?.scrollTo(0,0)
   }, [search.view, search.network, search.section, search.vpn_network, search.focus, search.detail])
 
-  const syncAlerts = network?.nodes.filter(n=>!n.revoked && (n.state==='offline' || n.state==='error')).length ?? 0
-  const degraded = network?.degraded??0
-  const alertHint = [syncAlerts && syncAlerts+' 个节点离线或同步失败',degraded && degraded+' 条链路丢包超限'].filter(Boolean).join(' · ')
+  const alertHint=useMemo(()=>network?networkHealth(network).summary:'',[network])
   useEffect(()=>{
     document.title = page.title + (network && !standalone(view)?' · '+network.name:'') + ' · LayerNet'
   },[view,page,network?.name])

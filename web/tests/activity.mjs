@@ -1,3 +1,4 @@
+import {networkHealth,affectedPaths} from '../src/lib/network-health.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {eventRows,versionRows} from '../src/features/activity/filter.ts'
@@ -20,4 +21,27 @@ test('历史筛选可按版本和摘要查找',()=>{
   const versions=[{revision:9,summary:'Initial',at:1000},{revision:14,summary:'Modified',at:2000}]
   assert.deepEqual(versionRows(versions,'v14'),[versions[1]])
   assert.deepEqual(versionRows(versions,'initial'),[versions[0]])
+})
+
+test('当前异常按节点去重，网关优先，待接入、撤权和历史告警不占名额',()=>{
+  const nodes=[{id:'error',state:'error'},{id:'off',state:'offline'},{id:'waiting',state:'waiting'},
+    {id:'revoked',state:'offline',revoked:true},{id:'gateway',state:'offline'}]
+  const result=networkHealth({nodes,resources:{gateways:['gateway'],subnets:{gateway:['a','b']}},degraded:2})
+  assert.equal(result.count,5)
+  assert.deepEqual(result.issues.map(x=>x.node.id),['gateway','error','off'])
+  assert.equal(result.gateways,1)
+  assert.equal(result.issues[0].subnets,2)
+  assert.equal(networkHealth({nodes:nodes.slice(2,4)}).count,0)
+})
+
+test('丢包链路按节点对聚合，定位最差方向，忽略未上报和内部通道',()=>{
+  const nodes=['a','b'].map(id=>({id,name:id,online:true}))
+  const row=(i,loss_rate)=>({id:nodes[i].id,online:true,updated_at:88,stats:{
+    peer_id:i+1,peers:[{peer_id:2-i,protocol:'udp',loss_rate},{peer_id:2-i,protocol:'ring',loss_rate:1}],routes:[],
+  }})
+  assert.deepEqual(affectedPaths(nodes,{nodes:[row(0,.05),row(1,.12)]}),[
+    {from:'b',to:'a',source:'b',target:'a',loss:.12,at:88},
+  ])
+  assert.deepEqual(affectedPaths(nodes,{nodes:[row(0,.02),row(1,null)]}),[])
+  assert.deepEqual(affectedPaths(nodes),[])
 })

@@ -87,6 +87,7 @@ review-ui: test-dist test-debug image-browser
 
 test-browser: test-dist test-debug image-browser
 	@$(BROWSER) node web/tests/operator-flows.mjs
+	@$(BROWSER) node web/tests/service-detail.mjs
 	@$(BROWSER) node web/tests/publication.mjs
 	@$(BROWSER) node web/tests/publication-recovery.mjs
 	@$(BROWSER) node web/tests/editor-lifetime.mjs
