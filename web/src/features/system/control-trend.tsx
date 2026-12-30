@@ -33,11 +33,8 @@ export default function Trend({points,field,label,day}:{
     function tooltip(index:number) {
       const sample=samples[index]
       if(!sample || sample.value==null)return '暂无采样'
-      const time=clock.format(sample.at*1000)
-      const peakTime=clock.format(sample.peakAt*1000)
-      if(field==='p95')return peakTime+'\n最高 P95 '+format(sample.peak)
-      return time+(field==='cpu'?'  均值 ':'  末值 ')+format(sample.value)+
-        '\n'+peakTime+'  峰值 '+format(sample.peak)
+      const at=field==='p95'?sample.peakAt:sample.at
+      return clock.format(at*1000)+'  '+format(sample.value)
     }
     ref.current.setOption({
       animation:false,grid:{left:4,right:4,top:6,bottom:20},
