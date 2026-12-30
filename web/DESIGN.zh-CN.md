@@ -236,7 +236,7 @@ VPN 网络列表通过网络名进入接入设备页。状态列提供启停开�
 
 ## 验收
 
-按[项目约定](../AGENTS.zh-CN.md)选择验证范围。样式调整优先在 `make dev` 的 Vite 页面确认，真实拓扑预览用 `make preview`。单个逻辑文件可用 `make unit-web CASE=connectivity`。前端回归和浏览器专项分别使用 `make test-web`、`make test-browser`，仅在需要相应范围时执行。
+按[项目约定（英文）](../AGENTS.md)选择验证范围。样式调整优先在 `make dev` 的 Vite 页面确认，真实拓扑预览用 `make preview`。单个逻辑文件可用 `make unit-web CASE=connectivity`。前端回归和浏览器专项分别使用 `make test-web`、`make test-browser`，仅在需要相应范围时执行。
 
 通过 [`make capture-web` 和 `make compare-web`](../deploy/dev/README.zh-CN.md#前端重构对照) 对照固定数据下的截图和可访问性树。概览分别捕获流量图加载中和已绘制两种状态。静态页面与一次性凭据使用不同的测试场景，凭据不进入截图基准。
 

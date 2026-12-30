@@ -1,12 +1,10 @@
 # Working on LayerNet
 
-**English** · [简体中文](AGENTS.zh-CN.md)
-
 Start with `make help` at the repository root and follow the [development guide](deploy/dev/README.md). Communicate in Simplified Chinese. Preserve business logic, validation and isolation boundaries.
 
 ## Documentation
 
-Keep project documentation in English at the canonical path and Simplified Chinese in the adjacent `.zh-CN.md` file. Update both together, link to the other edition and keep navigation in the reader's language. Keep `docs/openapi.json` and `docs/openapi.zh-CN.json` structurally identical. Preserve upstream license texts.
+Keep `AGENTS.md` in English only. For other project documentation, use English at the canonical path and Simplified Chinese in the adjacent `.zh-CN.md` file. Update both together, link to the other edition and keep navigation in the reader's language. Keep `docs/openapi.json` and `docs/openapi.zh-CN.json` structurally identical. Preserve upstream license texts.
 
 ## Commit messages
 

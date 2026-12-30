@@ -116,7 +116,7 @@ chore(release): release v0.1.2
 feat(api)!: require a network revision
 ```
 
-类型和破坏性变更规则见 [项目约定](../../AGENTS.zh-CN.md#提交信息)。[commit-msg](../../.githooks/commit-msg) 在本地检查标题结构、空行和整条消息的 ASCII 字符范围。英文语义由提交者核对。创建合并提交或回退提交时也需按此格式填写消息。钩子与下方的 `pre-push` 共用启用步骤。
+类型和破坏性变更规则见[项目约定（英文）](../../AGENTS.md#commit-messages)。[commit-msg](../../.githooks/commit-msg) 在本地检查标题结构、空行和整条消息的 ASCII 字符范围。英文语义由提交者核对。创建合并提交或回退提交时也需按此格式填写消息。钩子与下方的 `pre-push` 共用启用步骤。
 
 ## 推送前验收
 
