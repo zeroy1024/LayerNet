@@ -26,7 +26,10 @@ for (const dark of [false,true]) {
   }
 }
 assert.match(tokens, /--s1:\s*4px;/)
-assert.match(await read('style.css'), /--spacing:\s*var\(--s1\)/)
+const style=await read('style.css')
+assert.match(style,/--spacing:\s*var\(--s1\)/)
+assert.match(style,/@import "tailwindcss" source\(none\);/,'自动扫描会使 CSS 依赖前一次 dist 内容')
+assert.deepEqual([...style.matchAll(/@source "([^"]+)"/g)].map(match=>match[1]),['./','../index.html'])
 const registry = JSON.parse(await read('../components.json'))
 assert.equal(registry.iconLibrary, 'lucide')
 assert.equal(registry.style, 'base-mira')

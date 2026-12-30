@@ -21,7 +21,7 @@ import {OverviewTraffic} from './overview-traffic'
 import {mapTypes,mapGateways,type MapPoint} from '@/components/topology/map-elements'
 import {useTopology} from '@/components/topology/use-topology'
 import type {OpenPath} from '@/components/topology/link-quality'
-import '@/overview.css'
+import './overview.css'
 
 type OverviewProps = {
   network:Network

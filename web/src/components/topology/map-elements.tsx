@@ -9,7 +9,7 @@ import {lossLimit, type Link} from '@/lib/connectivity'
 import {linkCurve} from '@/lib/topology-layout'
 import {packetInterval, type LinkRates} from '@/lib/link-traffic'
 import type {Network, NetworkNode} from '@/api'
-import '@/topology.css'
+import './topology.css'
 import {percent} from '@/lib/link-format'
 
 export type Line = {

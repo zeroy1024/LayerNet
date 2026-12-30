@@ -11,7 +11,7 @@ import {
   ComboboxTrigger, Field, FieldError, FieldLabel, HelpLabel, Select, SelectContent, SelectItem,
   SelectTrigger, SelectValue,
 } from '@/components/ui'
-import '@/components/route-options.css'
+import './route-options.css'
 
 export type PolicyEditorProps={
   scope:Scope

@@ -14,7 +14,7 @@ import {Publish} from '@/components/publish'
 import {SettingsGroup, SettingsSearch} from '@/components/settings-controls'
 import {State} from '@/components/status'
 import {DerpImport, type ImportDraft} from './derp-import'
-import '@/components/derp.css'
+import './derp.css'
 
 type Edit = {kind:'master'|'add'|'import'} | {kind:'update'|'remove'|'toggle';entry:DerpEndpoint}
 const empty={enabled:false,endpoints:[]}

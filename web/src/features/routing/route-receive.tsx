@@ -14,7 +14,7 @@ import {
 import {Publish} from '@/components/publish'
 import {nodeLabel} from '@/components/resource-fields'
 import {PolicyTarget,type PolicyEditorProps} from './route-assignment'
-import '@/components/route-options.css'
+import './route-options.css'
 
 function summary(policy:Policy, settings?:Advanced) {
   const mode = receiveMode(settings)

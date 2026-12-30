@@ -9,7 +9,7 @@ import {
 import type {Scope} from '@/components/policy-scope'
 import {Header} from '@/components/feature-header'
 import {State} from '@/components/status'
-import '@/components/route-options.css'
+import './route-options.css'
 import {available, exitUsage} from './exit-order'
 import {GatewayEditor, ProviderEditor, type ProviderChange} from './exit-gateway'
 

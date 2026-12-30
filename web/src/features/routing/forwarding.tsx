@@ -6,7 +6,7 @@ import type {Scope} from '@/components/policy-scope'
 import {ReceiveEditor} from './route-receive'
 import {ExitNodes} from './exit-nodes'
 import {ExitPolicyEditor} from './exit-policy'
-import '@/resources.css'
+import '@/components/resources.css'
 import {ForwardingList, type ListProps} from './forwarding-list'
 
 export function Forwarding({section,openSection,...list}:ListProps & {

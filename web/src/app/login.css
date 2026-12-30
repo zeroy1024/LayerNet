@@ -1,0 +1,15 @@
+.ln-login {
+  min-height: 100dvh; display: grid; place-items: center; background: var(--canvas);
+  padding: calc(var(--safe-top) + var(--s16)) var(--gutter) calc(var(--safe-bottom) + var(--s16));
+}
+.login-theme { position: absolute; top: calc(var(--safe-top) + var(--s4)); right: calc(var(--safe-right) + var(--s4)); }
+.ln-form {
+  display: grid; grid-template-columns: minmax(0,1fr); gap: var(--section-space);
+  padding: var(--gutter); width: min(26rem,100%); min-width: 0;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-xl);
+}
+.ln-form h2 { font-size: var(--type-title); }
+.login-token [data-slot=input-group-addon] { padding-left: var(--s3); color: var(--muted); }
+.login-token:focus-within [data-slot=input-group-addon] { color: var(--blue); }
+.login-token:has([aria-invalid=true]) [data-slot=input-group-addon] { color: var(--red); }
+.login-token[data-slot=input-group] input { padding-left: var(--s2); }

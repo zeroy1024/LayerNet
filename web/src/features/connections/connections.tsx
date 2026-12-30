@@ -14,7 +14,7 @@ import {Graph} from './graph'
 import {Matrix} from './matrix'
 import {PathView} from './path-view'
 import {metrics, type Metric} from './readings'
-import '@/connections.css'
+import './connections.css'
 
 const views = ['topology','matrix','path'] as const
 

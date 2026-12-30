@@ -7,9 +7,10 @@ import {Gate} from './app/session'
 // order independent of which page or dialog is loaded first.
 import './components/review.css'
 import './components/settings.css'
-import './components/controller.css'
-import './nodes.css'
+import './features/system/controller.css'
+import './features/nodes/nodes.css'
 import './style.css'
+import './app/workspace.css'
 
 const client = new QueryClient({defaultOptions: {queries: {retry: false}}})
 

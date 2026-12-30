@@ -6,7 +6,7 @@ import {
   Alert, AlertDescription, Button, Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList,
   BreadcrumbPage, BreadcrumbSeparator,
 } from '@/components/ui'
-import '@/resources.css'
+import '@/components/resources.css'
 import type {OpenVpnNetwork} from './portal'
 import {VpnDevices} from './device-list'
 

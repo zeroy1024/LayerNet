@@ -11,7 +11,7 @@ import {
   HelpTip,
 } from '@/components/ui'
 import {useViewChoice} from '@/hooks/use-view-choice'
-import '@/overview-traffic.css'
+import './overview-traffic.css'
 
 const TrafficChart = deferred(async()=>(await import('@/traffic-chart')).default)
 const missing:Duplex = {rx:null,tx:null}

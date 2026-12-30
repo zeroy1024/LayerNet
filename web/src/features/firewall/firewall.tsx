@@ -12,7 +12,7 @@ import {
   Button, Label, Select, SelectTrigger, SelectValue, SelectContent, SelectItem, Combobox,
   ComboboxInput, ComboboxContent, ComboboxEmpty, ComboboxList, ComboboxItem, ComboboxTrigger,
 } from '@/components/ui'
-import '@/resources.css'
+import '@/components/resources.css'
 import {describe, formatRefList, actions, ruleFacts} from './rule-presentation'
 import {editRule, saveRules, type RuleInput} from './rule-draft'
 import {RuleEditor} from './rule-editor'
