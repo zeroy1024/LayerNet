@@ -2,6 +2,14 @@
 
 日常开发使用项目根目录的 Makefile。先看 `make help`，具体环境见 [开发说明](deploy/dev/README.md)。沟通用简体中文，保持已有的业务逻辑、校验与隔离边界。
 
+## Commit messages
+
+- Write the subject, body, and trailers in English only. Use plain ASCII punctuation. Keep a blank line between the subject and any body or trailers.
+- Use `type(scope): summary` with a concise, imperative summary. Choose a lowercase module name such as `nodes`, `routing`, `firewall`, `vpn`, `topology`, `settings`, `gateway`, `storage`, or `docker`. For cross-module changes, use `web`, `server`, or omit the scope.
+- Allowed types are `feat`, `fix`, `refactor`, `perf`, `style`, `docs`, `test`, `build`, `ci`, `chore`, and `revert`. Use `style` for formatting only.
+- Use `chore(release): release v0.1.2` for a release, substituting the actual version. Mark breaking changes with `!` before the colon, as in `feat(api)!: require a network revision`. Explain the migration in English.
+- Apply the same rules to merge and revert messages. Keep published history intact. See [commit checks](deploy/dev/README.md#提交信息).
+
 ## 按用户本次意图执行
 
 | 请求 | 默认处理 |

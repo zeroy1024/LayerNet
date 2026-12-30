@@ -103,6 +103,19 @@ SQLite 使用临时匿名卷，PostgreSQL 使用仅本次运行可见的临时�
 
 `test_resources.py` 检查官方客户端端口绑定和释放、路由、规则、WireGuard 配置导出和撤销。`test_observe.py` 核对迁移暂存后的观察锁。`test_loopback.py` 将两台官方客户端回读后的三版配置复制到临时目录，使用限定在回环的 TCP 隧道及 KCP 代理重放，验证允许、拒绝和恢复，并保留独立的成功对照。普通 TCP、独立 TUN 与内核 WireGuard 握手由 [Docker 验收](../lab/README.md)覆盖。公网试验只代表当次测试链路，生产服务部署、远程管理链路和现网切换仍需另行验证。`demo.mjs` 启动八个隔离客户端并生成 `.local/eight.png` 和 `.local/eight-routes.png`。加上 `--chart` 后会等到连续两分钟有采样，再检查流量图并保存 `.local/eight-connections.png`。
 
+## 提交信息
+
+提交标题、正文和页脚统一使用英文。标题采用 `type(scope): summary`，跨模块时可省略范围。范围使用小写字母、数字和连字符。正文和页脚与标题之间空一行。
+
+```text
+fix(topology): align gateway icons with the node list
+test(upgrade): verify client reconnection after a Docker upgrade
+chore(release): release v0.1.2
+feat(api)!: require a network revision
+```
+
+类型和破坏性变更规则见 [AGENTS.md](../../AGENTS.md#commit-messages)。[commit-msg](../../.githooks/commit-msg) 在本地检查标题结构、空行和整条消息的 ASCII 字符范围。英文语义由提交者核对。创建合并提交或回退提交时也需按此格式填写消息。钩子与下方的 `pre-push` 共用启用步骤。
+
 ## 推送前验收
 
 仓库提供 [.githooks/pre-push](../../.githooks/pre-push)。Git 不会随克隆自动启用钩子。首次使用新克隆时先检查已有 hooks 配置，确认没有需要保留的钩子后可运行 `git config --local core.hooksPath .githooks`。用 `git config --get core.hooksPath` 核对。

@@ -1,0 +1,28 @@
+#!/bin/sh
+set -eu
+export LC_ALL=C
+
+# Git keeps literal comment lines with -m and -F, but strips editor guidance.
+case ${GIT_EDITOR-} in
+    :) message=$(git stripspace < "$1") ;;
+    *) message=$(git stripspace --strip-comments < "$1") ;;
+esac
+
+printf '%s\n' "$message" | awk '
+    /[^ -~\t]/ {
+        print "Write the entire commit message in English using ASCII characters."
+        exit 1
+    }
+    NR == 1 {
+        if (!sub(/^(feat|fix|refactor|perf|style|docs|test|build|ci|chore|revert)(\([a-z0-9]+(-[a-z0-9]+)*\))?!?: /, "") ||
+            !/^[!-~][ -~]*$/ || !/[A-Za-z]/) {
+            print "Expected type(scope): summary or type: summary. Use a lowercase scope and an English summary."
+            print "Example: fix(topology): align gateway icons with the node list"
+            exit 1
+        }
+    }
+    NR == 2 && length {
+        print "Separate the subject from the body or trailers with a blank line."
+        exit 1
+    }
+' >&2
