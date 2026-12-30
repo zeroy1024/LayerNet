@@ -1,6 +1,6 @@
 # Test builds never read the running preview, its credentials or its work volumes.
 export DEV_LAB := $(PROJECT)-test:et272
-TEST := docker compose -p $(PROJECT)-test --progress quiet -f deploy/dev/test.yaml run --rm --no-deps -T
+TEST := sh -euc '. ./deploy/dev/temporary.sh; run_test "$$@"' sh $(PROJECT)-test
 TOOLS := $(TEST) tools
 BROWSER := $(TEST) browser
 NETWORK_CASES := test-direct test-routes test-vpn test-advanced test-secure test-nat test-gateway test-derp
@@ -27,6 +27,10 @@ test-web: test-deps
 
 test-architecture: image-tools
 	@$(TOOLS) python3 -B -m scripts.tests.test_architecture
+
+.PHONY: test-docker-cleanup
+test-docker-cleanup: image-tools
+	@$(TOOLS) sh scripts/tests/test_docker_cleanup.sh
 
 test-server: test-architecture
 	@$(TOOLS) cargo test --workspace --locked
@@ -92,20 +96,30 @@ test-browser: test-dist test-debug image-browser
 	@$(BROWSER) node web/tests/routes.mjs
 	@$(BROWSER) sh -ec 'for mode in BROWSER_ET RESOURCES SERVICE_BINDS OPS; do env LAYERNET_$$mode=1 node web/tests/smoke.mjs; done'
 
+BUILD_LAB = $(TOOLS) tar -cf - -C /work/dev Dockerfile -C /work/target/release layernet-server | \
+  $(BUILD) --target lab -t "$$DEV_LAB"
+TEMP_LABELS = --label org.layernet.owner=$(LAYERNET_OWNER) --label org.layernet.kind=temporary
+
+# An explicit build keeps its named image. Actual tests use a private tag.
 test-lab-image: test-release image-driver
 	@mkdir -p .local/docker-lab
-	@$(TOOLS) tar -cf - -C /work/dev Dockerfile -C /work/target/release layernet-server | \
-	  $(BUILD) -t $(DEV_LAB) --target lab -
+	@$(BUILD_LAB) -
 
-test-network: test-lab-image
-	@$(TEST) driver python3 scripts/network/docker_lab.py
-
-test-forwarding test-firewall: test-lab-image
-	@$(TEST) driver python3 scripts/network/docker_lab.py --case $(@:test-%=%)
-
-$(NETWORK_CASES): test-lab-image
-	@$(TEST) driver python3 scripts/network/docker_$(@:test-%=%).py
+.PHONY: test-network-suite
+test-network-suite test-network test-forwarding test-firewall $(NETWORK_CASES): test-release image-driver
+	@mkdir -p .local/docker-lab
+	@set -eu; . ./deploy/dev/temporary.sh; temporary_image "$(PROJECT)-test"; \
+	  export DEV_LAB="$$resource"; \
+	  $(BUILD_LAB) $(TEMP_LABELS) -; \
+	  for item in $(if $(filter test-network-suite,$@),network $(NETWORK_CASES:test-%=%),$(@:test-%=%)); do \
+	    case "$$item" in \
+	      network) set -- scripts/network/docker_lab.py ;; \
+	      forwarding|firewall) set -- scripts/network/docker_lab.py --case "$$item" ;; \
+	      *) set -- "scripts/network/docker_$$item.py" ;; \
+	    esac; \
+	    $(TEST) driver python3 "$$@"; \
+	  done
 
 # Shared prerequisites run once. Build web assets before embedding the debug binary.
-test-all: test-lint test-web test-dist test-server test-browser test-api test-release-tools test-client test-release test-network $(NETWORK_CASES)
+test-all: test-lint test-web test-dist test-server test-browser test-api test-release-tools test-client test-release test-network-suite
 	@$(BROWSER) node web/tests/demo.mjs --release --chart --new-output

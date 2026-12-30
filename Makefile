@@ -16,6 +16,9 @@ export DEV_CHECK := layernet-dev:check-$(IMAGE_KEY)
 export DEV_BROWSER := layernet-dev:browser-$(IMAGE_KEY)
 export DEV_DRIVER := layernet-dev:driver-$(IMAGE_KEY)
 BUILD := docker buildx build --builder default --load
+# Sibling worktrees share an owner, separate clones do not.
+override LAYERNET_OWNER := $(shell sh deploy/dev/resources.sh owner)
+export LAYERNET_OWNER
 .NOTPARALLEL:
 .PHONY: help image-tools image-et image-check image-browser image-driver reset build
 help:
@@ -25,6 +28,8 @@ help:
 	  'make preview-lan / preview-vpn / preview-all   追加子网、VPN 或两者' \
 	  'make traffic / traffic-stop    开关预览流量' \
 	  'make status / logs / login     状态、开发日志、本机管理员凭据' \
+	  'make docker-plan / docker-clean  预览或回收已失效的本仓库测试缓存和旧工具镜像' \
+	  'make test-docker-cleanup     验证 Docker 回收范围和退出处理' \
 	  'make stop / reset        停止保留数据 / 显式清空开发环境' \
 	  'make capture-web / compare-web   采集或逐像素核对本地前端基准' \
 	  'make bench-web           固定样本的前端性能测量' \
@@ -44,14 +49,19 @@ help:
 	  'make test-all            完整本地验收，仅明确要求或推送前执行' \
 	  'make build               构建本地生产镜像，不推送'
 
+.PHONY: docker-plan docker-clean docker-maintenance
+docker-plan docker-clean docker-maintenance:
+	@sh deploy/dev/resources.sh $(@:docker-%=%)
+
 image-tools: IMAGE = $(DEV_TOOLS)
 image-et: IMAGE = $(DEV_ET)
 image-check: IMAGE = $(DEV_CHECK)
 image-browser: IMAGE = $(DEV_BROWSER)
 image-driver: IMAGE = $(DEV_DRIVER)
-image-tools image-et image-check image-browser image-driver:
+image-tools image-et image-check image-browser image-driver: docker-maintenance
 	@docker image inspect "$(IMAGE)" >/dev/null 2>&1 || \
-	  $(BUILD) --target $(@:image-%=%) -t "$(IMAGE)" -f deploy/dev/Dockerfile deploy/dev
+	  $(BUILD) --label org.layernet.owner=$(LAYERNET_OWNER) --label org.layernet.kind=tool \
+	    --target $(@:image-%=%) -t "$(IMAGE)" -f deploy/dev/Dockerfile deploy/dev
 
 build:
 	@$(BUILD) -t layernet:local -f deploy/Dockerfile .

@@ -11,7 +11,7 @@ ci-save: image-tools
 	@mkdir -p .local
 	@$(TOOLS) sh -ec 'mkdir -p /cache/pnpm; tar -C /cache -cf - cargo/registry/cache cargo/registry/index cargo/git/db pnpm' > .local/downloads.tar
 
-test-release-tools: image-tools
+test-release-tools: image-tools test-docker-cleanup
 	@$(TOOLS) python3 -B -m unittest scripts.tests.test_release
 
 # Transfer just the web assets between jobs. The runner binds the extracted
@@ -46,9 +46,9 @@ unpack-package:
 	  test -s "$$dir/layernet-server"
 
 verify-package: unpack-package
-	@set -eu; \
-	  image="$(PROJECT)-release:$$RELEASE_ARCH"; \
-	  $(BUILD) --target packaged --platform "linux/$$RELEASE_ARCH" -t "$$image" -f deploy/Dockerfile .; \
+	@set -eu; . ./deploy/dev/temporary.sh; temporary_image "$(PROJECT)-release"; \
+	  image="$$resource"; \
+	  $(BUILD) $(TEMP_LABELS) --target packaged --platform "linux/$$RELEASE_ARCH" -t "$$image" -f deploy/Dockerfile .; \
 	  docker run --rm --network none --read-only "$$image" --version; \
 	  expected=$$(shasum -a 256 "release/bin/$$RELEASE_ARCH/layernet-server"); \
 	  actual=$$(docker run --rm --network none --read-only --entrypoint sha256sum "$$image" /usr/local/bin/layernet-server); \

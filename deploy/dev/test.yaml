@@ -73,3 +73,9 @@ volumes:
   pnpm: {}
   modules: {}
   dist: {}
+
+networks:
+  default:
+    name: ${LAYERNET_TEST_NETWORK:-${COMPOSE_PROJECT_NAME}_default}
+    labels:
+      org.layernet.owner: ${LAYERNET_OWNER:-unmanaged}

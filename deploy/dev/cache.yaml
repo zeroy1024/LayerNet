@@ -1,0 +1,12 @@
+# Only for fresh or previously marked test caches. Adding labels to an
+# existing Compose volume would prompt for destructive recreation.
+x-cache: &cache
+  labels:
+    org.layernet.owner: ${LAYERNET_OWNER:?}
+
+volumes:
+  cargo: *cache
+  target: *cache
+  pnpm: *cache
+  modules: *cache
+  dist: *cache
