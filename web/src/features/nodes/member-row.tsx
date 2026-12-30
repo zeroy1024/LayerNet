@@ -1,6 +1,6 @@
 import {ResourceCount} from '@/components/resource-count'
 import {TableAction} from '@/components/table-action'
-import {useEffect, useRef, type MouseEvent} from 'react'
+import {memo, useEffect, useRef, type MouseEvent} from 'react'
 import {Ban, Circle, GitBranch, Hexagon, KeyRound, Route, Settings2, ShieldCheck, Trash2, Waypoints} from 'lucide-react'
 import type {NetworkNode} from '@/api'
 import type {NodeInfo} from '@/lib/node-info'
@@ -42,9 +42,10 @@ export function MemberMenu({node,rotate,revoke,remove}:MenuProps) {
   </DropdownMenu>
 }
 
-export function MemberRow({network, node, info, direct, open, openResource, rotate, revoke, remove, waitingView, focus, selected, showDetail, checked, onToggleSelect}: {
+// Selection and per-node counters change independently on large networks.
+export const MemberRow=memo(function MemberRow({network, node, info, direct, open, openResource, rotate, revoke, remove, waitingView, focus, selected, showDetail, checked, onToggleSelect}: {
   node:NetworkNode; info?:Pick<NodeInfo,'role'|'custom'> & Partial<NodeInfo>; direct?:number; waitingView:boolean; selected:boolean
-  checked:boolean; onToggleSelect:(checked:boolean)=>void
+  checked:boolean; onToggleSelect:(id:string,checked:boolean)=>void
 } & Pick<NodesProps,'network'|'open'|'openResource'|'rotate'|'revoke'|'remove'|'focus'|'showDetail'>) {
   const row = useRef<HTMLTableRowElement>(null)
   const highlighted = focus===node.id
@@ -67,7 +68,7 @@ export function MemberRow({network, node, info, direct, open, openResource, rota
   return <TableRow ref={row} className="node-row" data-result={highlighted || undefined} data-selected={selected || undefined} onClick={onRowClick}>
     <TableCell data-label="节点名称" data-kind="title">
       <div className="node-select-row">
-        <Checkbox aria-label={'选择节点 '+node.name} checked={checked} onCheckedChange={onToggleSelect}/>
+        <Checkbox aria-label={'选择节点 '+node.name} checked={checked} onCheckedChange={checked=>onToggleSelect(node.id,checked)}/>
         <Button variant="ghost" className="row-label" aria-label={node.name} aria-describedby={'role-'+node.id}
           aria-description="查看节点详情" onClick={()=>showDetail(node.id)}>
           <span className="avatar" data-role={info?.role}><Icon/></span>
@@ -108,4 +109,4 @@ export function MemberRow({network, node, info, direct, open, openResource, rota
       </div>
     </TableCell>
   </TableRow>
-}
+})

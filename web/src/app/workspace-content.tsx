@@ -5,14 +5,14 @@ import type {WorkspaceLocation,WorkspaceLinks,WorkspaceSearch} from '@/lib/navig
 import type {ImportSession} from '@/features/import/use-import-session'
 import {Alert,AlertDescription,Button,Spinner} from '@/components/ui'
 import type {Modal} from './editor-target'
+import {Networks} from '@/features/network/networks'
+import {Nodes} from '@/features/nodes/nodes'
 import {PolicyPage} from './policy-page'
 
 const Activity=deferred(async()=>(await import('@/features/activity/activity')).Activity)
 const SystemEvents=deferred(async()=>(await import('@/features/system/incidents')).SystemEvents)
 const SystemPage=deferred(async()=>(await import('@/features/system/system')).SystemPage)
 const ImportPage=deferred(async()=>(await import('@/features/import/import-page')).ImportPage)
-const Networks=deferred(async()=>(await import('@/features/network/networks')).Networks)
-const Nodes=deferred(async()=>(await import('@/features/nodes/nodes')).Nodes)
 const Connections = deferred(async()=>(await import('@/features/connections/connections')).Connections)
 
 const NetworkOverview = deferred(async()=>(await import('@/features/overview/overview')).NetworkOverview)

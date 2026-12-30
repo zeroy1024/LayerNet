@@ -43,15 +43,17 @@ export function nodeSelection(members:NetworkNode[],nodes:NetworkNode[],selected
   const allVisibleSelected = nodes.length > 0 && visibleSelectedCount === nodes.length
   const someVisibleSelected = visibleSelectedCount > 0 && !allVisibleSelected
 
-  function change(previous:string[],ids:string[],checked:boolean) {
-    const next=new Set(previous.filter(id=>liveIds.has(id)))
-    for(const id of ids){
-      if(checked)next.add(id)
-      else next.delete(id)
-    }
-    return [...next]
+  return {pickedSet,pickedNodes,allVisibleSelected,someVisibleSelected}
+}
+
+export function changeSelection(members:NetworkNode[],previous:string[],ids:string[],checked:boolean){
+  const liveIds=new Set(members.map(n=>n.id))
+  const next=new Set(previous.filter(id=>liveIds.has(id)))
+  for(const id of ids){
+    if(checked)next.add(id)
+    else next.delete(id)
   }
-  return {pickedSet,pickedNodes,allVisibleSelected,someVisibleSelected,change}
+  return [...next]
 }
 
 export function neighbors(members:NetworkNode[],nodes:NetworkNode[],detail?:string) {

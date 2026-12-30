@@ -1,5 +1,5 @@
 import {TableAction} from '@/components/table-action'
-import {useMemo, useState} from 'react'
+import {useCallback, useMemo, useState} from 'react'
 import {useQuery} from '@tanstack/react-query'
 import {Check, Circle, CircleAlert, Hexagon, KeyRound, Plus, Search, Settings2, X} from 'lucide-react'
 import type {NetworkNode} from '@/api'
@@ -18,7 +18,7 @@ import {NodeDetail} from './node-detail'
 import {BatchConfig} from './batch-config'
 import type {NodesProps} from './node-types'
 import {MemberMenu, MemberRow} from './member-row'
-import {nodeResults, nodeSelection, neighbors, needsAttention, statuses, type Status} from '@/lib/node-list'
+import {nodeResults, nodeSelection, changeSelection, neighbors, needsAttention, statuses, type Status} from '@/lib/node-list'
 
 export function Nodes({gateway, network, initialStatus, open, create, allNetworks, remove, rotate, revoke, onSuccess, openResource, focus, detail, showDetail,
   openVpnNetwork,vpnFocus,overviewError,retryOverview}:NodesProps) {
@@ -64,9 +64,11 @@ export function Nodes({gateway, network, initialStatus, open, create, allNetwork
     retryPolicy:overviewError ? retryOverview : policy.isError && !policy.isFetching ? ()=>void policy.refetch() : undefined,
   }
   const {prevNode,nextNode}=neighbors(members,nodes,detail)
-  const {pickedSet,pickedNodes,allVisibleSelected,someVisibleSelected,change}=nodeSelection(members,nodes,selectedIds)
-  const toggleAllVisible=(checked:boolean)=>setSelectedIds(prev=>change(prev,nodes.map(n=>n.id),checked))
-  const toggleNode=(id:string,checked:boolean)=>setSelectedIds(prev=>change(prev,[id],checked))
+  const {pickedSet,pickedNodes,allVisibleSelected,someVisibleSelected}=nodeSelection(members,nodes,selectedIds)
+  const toggleAllVisible=(checked:boolean)=>setSelectedIds(prev=>changeSelection(members,prev,nodes.map(n=>n.id),checked))
+  const toggleNode=useCallback((id:string,checked:boolean)=>{
+    setSelectedIds(prev=>changeSelection(members,prev,[id],checked))
+  },[members])
 
   const add = <Button variant="default" onClick={create}><Plus/>接入节点</Button>
   return <div className="nodes-workspace" data-inspecting={inspecting || undefined}>
@@ -160,7 +162,7 @@ export function Nodes({gateway, network, initialStatus, open, create, allNetwork
               direct={direct.get(node.id)} waitingView={waitingView} focus={focus} selected={detail===node.id}
               open={open} openResource={openResource}
               rotate={rotate} revoke={revoke} remove={remove} showDetail={showDetail}
-              checked={pickedSet.has(node.id)} onToggleSelect={checked=>toggleNode(node.id,checked)}/>)}
+              checked={pickedSet.has(node.id)} onToggleSelect={toggleNode}/>)}
             {!nodes.length && <TableRow><TableCell colSpan={waitingView?5:9}><p className="py-6 text-center muted">
               <span role="status">{status==='custom' && !details ? '等待读取节点配置' :
                 status==='attention' && !query?'当前没有离线或同步失败的节点':

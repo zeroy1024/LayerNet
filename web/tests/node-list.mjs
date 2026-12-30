@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {nodeResults,nodeSelection,neighbors} from '../src/lib/node-list.ts'
+import {nodeResults,nodeSelection,neighbors,changeSelection} from '../src/lib/node-list.ts'
 
 const members=['Alpha','Beta','Gamma','Delta'].map((name,i)=>({
   name,id:String(i),ip:'10.1.2.'+(i+1),revision:2,applied_revision:2,
@@ -27,12 +27,12 @@ test('仅对筛选结果全选，批量编辑仍按成员顺序保留隐藏项�
   assert.deepEqual(selection.pickedNodes,[a,d])
   assert.equal(selection.someVisibleSelected,true)
   assert.equal(selection.allVisibleSelected,false)
-  const updated=selection.change(old,[a.id,b.id],true)
+  const updated=changeSelection(members,old,[a.id,b.id],true)
   assert.deepEqual(updated,[d.id,a.id,b.id])
   const next=nodeSelection(members,[a,b],updated)
   assert.equal(next.allVisibleSelected,true)
   assert.equal(next.someVisibleSelected,false)
-  assert.deepEqual(next.change(updated,[a.id,b.id],false),[d.id])
+  assert.deepEqual(changeSelection(members,updated,[a.id,b.id],false),[d.id])
   assert.equal(nodeSelection(members,[],updated).allVisibleSelected,false)
 })
 test('详情优先遍历筛选结果，外部链接定位到隐藏节点时使用完整列表',()=>{
