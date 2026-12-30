@@ -178,20 +178,33 @@ await withBrowser(async browser=>{
     await expect(path.last()).toContainText('45 ms')
   })
 
-  await scenario('直连通道与中继选路可以共存，矩阵和路径使用同一方向',async({a,b,telemetry,go,page,button,expect})=>{
-    telemetry.nodes[0].stats.routes=[{peer_id:2,next_hop:4,via_derp:true,ip:b.ip,hostname:b.name,cost:2,latency_ms:48,cidrs:[]}]
-    await go('connections&section=matrix')
-    const cell=button(a.name+' 至 '+b.name)
-    await expect(cell).toContainText('DERP 中继')
-    await expect(cell).toContainText('2 ms')
-    await expect(button(b.name+' 至 '+a.name)).not.toContainText('中继')
-    await cell.click()
-    const first=page.locator('.path-direction').first()
-    await expect(first).toContainText('48 ms')
-    await expect(first).toContainText('2 ms')
-    await expect(first).toContainText('有直连通道，当前选路经中继')
-    await expect(page.locator('.path-direction').last()).not.toContainText('DERP')
-  },{width:390,height:844})
+  for (const isDefault of [true,null]) {
+    const title=isDefault ? '中继选路与默认直连通道分别显示延迟' : '默认通道未知时仍保留直连明细，不把最低延迟当作默认值'
+    await scenario(title,async({a,b,telemetry,go,page,button,expect})=>{
+      const source=telemetry.nodes[0].stats
+      source.peers[0].is_default=isDefault
+      source.routes=[{peer_id:2,next_hop:4,via_derp:true,ip:b.ip,hostname:b.name,cost:2,latency_ms:48,cidrs:[]}]
+      await go('connections&section=matrix')
+      const cell=button(a.name+' 至 '+b.name)
+      await expect(cell).toContainText('DERP 中继')
+      await expect(cell).toContainText('2 ms')
+      await expect(button(b.name+' 至 '+a.name)).not.toContainText('中继')
+      await cell.click()
+      const first=page.locator('.path-direction').first()
+      await expect(first).toContainText('路径延迟 48 ms')
+      await expect(first).toContainText('有直连通道，当前选路经中继')
+      if (isDefault) {
+        await expect(first).toContainText('默认 TCP · 2 ms')
+      } else {
+        await expect(first).toContainText('默认通道未知')
+        await expect(first).not.toContainText('2 ms')
+      }
+      const forward=page.getByRole('table',{name:'双向通道'}).getByRole('row')
+        .filter({has:page.locator('[data-label=方向]').getByText(a.name,{exact:true})})
+      await expect(forward.locator('[data-label=通道延迟]')).toHaveText('2 ms')
+      await expect(page.locator('.path-direction').last()).not.toContainText('DERP')
+    },{width:390,height:844})
+  }
 
   await scenario('列表与详情的通告状态随上报一起失效，未知不会计入未见通告',async({a,b,telemetry,policy,page,dialog,button,go,emit,expect})=>{
     const route=policy.routes.find(r=>r.node_id===b.id)
