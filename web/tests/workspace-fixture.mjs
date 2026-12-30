@@ -12,13 +12,16 @@ export const id = n => '12345678-1234-4321-8123-'+String(n).padStart(12,'0')
 
 export function workspaceData(size=8) {
   const nodes = Array.from({length:size}, (_,i)=>{
+    // The imported example already uses non-contiguous addresses in the
+    // first /24. Keep generated members in the next part of the /16.
     const input=sample.nodes[i] ?? {id:id(i+1000), name:'Node-'+(i+1),
-      ip:'10.42.'+Math.floor((i+2)/256)+'.'+(i+2)%256, mtu_override:null}
+      ip:'10.42.'+(1+Math.floor((i+2)/256))+'.'+(i+2)%256, mtu_override:null}
     return {...input, revision:3, applied_revision:i===2?null:3, online:i!==2,
       state:i===2?'waiting':'applied', effective_mtu:input.mtu_override??sample.mtu,
       instance_id:input.id, observing:false, revoked:false, observed_ip:input.ip, observed_mtu:input.mtu_override??sample.mtu,
       observed_name:input.name, version:'2.7.2',error:null}
   })
+  for(const key of ['id','name','ip'])assert.equal(new Set(nodes.map(n=>n[key])).size,size,'重复的模拟节点 '+key)
   const [a,b]=nodes
   const network={id:id(1),name:'Review',cidr:'10.42.0.0/16',revision:10,mtu:sample.mtu,nodes}
   const policy={...structuredClone(sample.policy),
