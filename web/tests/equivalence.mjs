@@ -70,9 +70,28 @@ async function exercise(browser,width,height,theme) {
     }
     for(const [key,title] of pages) {
       const scene=key.replace('/','-')
-      if(!full&&!boundary.has(key) || !selected(prefix+scene)) continue
+      const overview=key==='overview'
+      if(!full&&!boundary.has(key) || !selected(prefix+scene) && !(overview&&selected(prefix+'overview-ready')))continue
+      if(overview){
+        // A stable screenshot can still be a loading placeholder. Exercise
+        // both states without depending on module speed or arbitrary delays.
+        const held=Promise.withResolvers()
+        await page.route(/\/assets\/traffic-chart-[^/]+\.js$/,async route=>{
+          await held.promise
+          return route.continue()
+        },{times:1})
+        try{
+          await visit(key,title)
+          await page.locator('.react-flow__node').first().waitFor()
+          await page.getByText('正在载入流量图…',{exact:true}).waitFor()
+          await shot(scene)
+        }finally{held.resolve()}
+        await page.locator('.throughput-plot canvas').first().waitFor()
+        await shot('overview-ready')
+        continue
+      }
       await visit(key,title)
-      if(key==='overview'||key==='connections/topology') await page.locator('.react-flow__node').first().waitFor()
+      if(key==='connections/topology')await page.locator('.react-flow__node').first().waitFor()
       await shot(scene)
     }
     if(full&&selected(prefix+'vpn-devices')) {
@@ -150,6 +169,6 @@ await withBrowser(async browser=>{
   for (const [width,height] of sizes) for (const theme of ['light','dark']) await exercise(browser,width,height,theme)
 })
 assert.ok(count>0,'未匹配页面')
-if(!filter)assert.equal(count,(29+11)*8+6*8)
+if(!filter)assert.equal(count,(29+12)*8+6*8)
 assert.deepEqual(mismatches,[],'请核对 .local/web-baseline/differences '+mismatches.join(', '))
 console.log('✓ '+count+' 张固定视口截图与可访问性树核对完成，仅使用模拟数据')

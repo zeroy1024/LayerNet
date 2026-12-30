@@ -1,5 +1,5 @@
 import {deferred} from '@/components/deferred'
-import {useEffect, useState} from 'react'
+import {useEffect, useState, type ComponentType} from 'react'
 import {keepPreviousData, useQuery} from '@tanstack/react-query'
 import {CircleAlert} from 'lucide-react'
 import {message, type Network, type Overview} from '@/api'
@@ -10,10 +10,28 @@ import {nodeInfo} from '@/lib/node-info'
 import type {Scope} from '@/components/policy-scope'
 import {Alert, AlertDescription, Button, Spinner} from '@/components/ui'
 
-const Forwarding = deferred(async()=>(await import('@/features/routing/forwarding')).Forwarding)
-const Firewall = deferred(async()=>(await import('@/features/firewall/firewall')).Firewall)
-const Vpn = deferred(async()=>(await import('@/features/vpn/vpn')).Vpn)
-const SettingsPage = deferred(async()=>(await import('@/features/network/settings')).SettingsPage)
+// The page code may arrive after the policy query. Locate the row only
+// after that feature has actually mounted its table.
+function policyView<Props extends {scope:Scope}>(load:()=>Promise<ComponentType<Props>>) {
+  return deferred<Props>(async()=>{
+    const Page=await load()
+    return function LoadedPolicy(props:Props) {
+      const {focus,unavailable}=props.scope
+      useEffect(()=>{
+        if (!focus || unavailable) return
+        const row = document.querySelector('main [data-result=true], main [data-associated=true]')
+        if (row) row.scrollIntoView({block:'center'})
+        else document.getElementById('page-viewport')?.scrollTo(0,0)
+      },[focus,unavailable])
+      return <Page {...props}/>
+    }
+  })
+}
+
+const Forwarding = policyView(async()=>(await import('@/features/routing/forwarding')).Forwarding)
+const Firewall = policyView(async()=>(await import('@/features/firewall/firewall')).Firewall)
+const Vpn = policyView(async()=>(await import('@/features/vpn/vpn')).Vpn)
+const SettingsPage = policyView(async()=>(await import('@/features/network/settings')).SettingsPage)
 
 type PolicyView = 'routes' | 'services' | 'firewall' | 'vpn' | 'network'
 
@@ -56,12 +74,6 @@ export function PolicyPage({network, gateway, view, configure, onSuccess, enroll
   const feedback = overviewError ? null : policy.error
     ? <Alert variant="destructive"><CircleAlert/><AlertDescription>{unavailable} <Button variant="link" disabled={policy.isFetching} onClick={retryPolicy}>重试</Button></AlertDescription></Alert>
     : unavailable && <p className="loading-line" role="status"><Spinner aria-hidden/>{unavailable}</p>
-  useEffect(()=>{
-    if (!focus || unavailable) return
-    const row = document.querySelector('main [data-result=true], main [data-associated=true]')
-    if (row) row.scrollIntoView({block:'center'})
-    else document.getElementById('page-viewport')?.scrollTo(0,0)
-  },[focus,unavailable])
   if (!data) return feedback
   if (openingPolicy) return feedback ?? <p className="loading-line" role="status"><Spinner aria-hidden/>正在读取网络配置…</p>
   const member = focus && network.nodes.find(n=>n.id===focus)

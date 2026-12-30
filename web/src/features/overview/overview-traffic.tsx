@@ -1,6 +1,6 @@
-import {deferred} from '@/components/deferred'
+import {deferred,LoadingBoundary} from '@/components/deferred'
 import {useOverviewSamples} from '@/queries/traffic'
-import {Suspense, useEffect, useMemo, useState} from 'react'
+import {useEffect, useMemo, useState} from 'react'
 import {ArrowDown, ArrowRightLeft, ArrowUp, ChevronRight, CircleAlert, Hexagon} from 'lucide-react'
 import {message, serverNowMs, serverNowSec, type Network} from '@/api'
 import type {Telemetry} from '@/policy'
@@ -91,9 +91,9 @@ export function OverviewTraffic({network,gatewayIds,telemetry,onNode}:Props) {
       </AlertDescription></Alert>}
       <div className="throughput-plot">
         {points.some(p=>total(p)!=null) ?
-          <Suspense fallback={<span role="status">正在载入流量图…</span>}>
+          <LoadingBoundary fallback={<span role="status">正在载入流量图…</span>}>
             <TrafficChart mode="throughput" name={network.name} data={points} shortSeries={points===short}/>
-          </Suspense> : <span role="status">{samples.error ? '历史流量暂不可用' : empty}</span>}
+          </LoadingBoundary> : <span role="status">{samples.error ? '历史流量暂不可用' : empty}</span>}
       </div>
       <div className="throughput-foot">
         <span>24 小时总流量 <strong>{bytes(total(usage.day))}</strong>
@@ -133,7 +133,7 @@ export function OverviewTraffic({network,gatewayIds,telemetry,onNode}:Props) {
             <TableCell data-label={receive}><Reading value={format(values.rx)}/></TableCell>
             <TableCell data-label={trend}>{!live ? <strong>{bytes(amount)}</strong> :
               recent.some(p=>total(p)!=null) ?
-                <Suspense fallback="—"><TrafficChart mode="trend" name={node.name} data={recent} shortSeries={shortSeries}/></Suspense> : '—'}
+                <LoadingBoundary fallback="—"><TrafficChart mode="trend" name={node.name} data={recent} shortSeries={shortSeries}/></LoadingBoundary> : '—'}
             </TableCell>
             <TableCell aria-hidden="true"><ChevronRight/></TableCell>
           </TableRow>)}</TableBody>

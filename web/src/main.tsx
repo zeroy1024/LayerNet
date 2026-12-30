@@ -3,6 +3,12 @@ import {createRoot} from 'react-dom/client'
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query'
 import {ScrollArea, TooltipProvider} from '@/components/ui'
 import {Gate} from './app/session'
+// These styles were part of the initial workspace cascade. Keep their
+// order independent of which page or dialog is loaded first.
+import './components/review.css'
+import './components/settings.css'
+import './components/controller.css'
+import './nodes.css'
 import './style.css'
 
 const client = new QueryClient({defaultOptions: {queries: {retry: false}}})

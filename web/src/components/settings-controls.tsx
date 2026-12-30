@@ -3,7 +3,6 @@ import {Circle, RotateCcw, Search, X} from 'lucide-react'
 import {Button, FieldLabel, HelpLabel, HelpTip, InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, Label, Switch} from '@/components/ui'
 import {DraftGuard} from './draft-guard'
 import {preventRepeat} from '@/hooks/use-review-step'
-import './settings.css'
 
 export function SettingsGroup({title, count, help, actions, children}:{
   title:string

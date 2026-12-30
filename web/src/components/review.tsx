@@ -3,7 +3,6 @@ import {TriangleAlert} from 'lucide-react'
 import type {Network} from '../api'
 import type {Preview} from '../policy'
 import {HelpTip} from '@/components/ui'
-import './review.css'
 
 export type ReviewFact = [label:string, value:ReactNode, previous?:ReactNode]
 

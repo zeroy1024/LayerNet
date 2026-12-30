@@ -10,7 +10,9 @@ import {
 import {Header} from '@/components/feature-header'
 import {eventRows, versionRows, type EventFilter} from './filter'
 import {EventTable, VersionTable} from './tables'
-import {Restore} from './restore'
+import {deferred,LoadingBoundary} from '@/components/deferred'
+
+const Restore=deferred(async()=>(await import('./restore')).Restore,props=>props.onClosed(false))
 
 type Props={
   network:Network
@@ -75,9 +77,11 @@ export function Activity({network,refresh,section,eventFilter,onEventFilter,show
         </Empty>}
     </div>
     {versions&&!!revisions.length&&<p className="hint mt-4">节点清单变化的版本仅供查看。恢复其他版本前请核对地址范围和受影响的节点。</p>}
-    {rev!==undefined&&<Restore network={network} rev={rev} onClosed={restored=>{
-      setRev(undefined)
-      if(restored){setNotice('已恢复 v'+rev+' 的设置，正在同步新版本。');refresh()}
-    }}/>}
+    {rev!==undefined&&<LoadingBoundary fallback={<p className="sr-only" role="status">正在加载操作面板…</p>}>
+      <Restore network={network} rev={rev} onClosed={restored=>{
+        setRev(undefined)
+        if(restored){setNotice('已恢复 v'+rev+' 的设置，正在同步新版本。');refresh()}
+      }}/>
+    </LoadingBoundary>}
   </>
 }

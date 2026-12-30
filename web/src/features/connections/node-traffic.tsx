@@ -1,5 +1,5 @@
-import {deferred} from '@/components/deferred'
-import {Suspense, useEffect, useMemo, useState} from 'react'
+import {deferred,LoadingBoundary} from '@/components/deferred'
+import {useEffect, useMemo, useState} from 'react'
 import {useSamples} from '@/queries/traffic'
 import {useViewChoice} from '@/hooks/use-view-choice'
 import {add, bytes, history, periods, total, type Duplex} from '@/lib/traffic'
@@ -55,9 +55,9 @@ export function NodeTraffic({network,node}:{network:Network; node:NetworkNode}) 
       <Button variant="link" disabled={samples.isFetching} onClick={()=>void samples.refetch()}>重试</Button>
     </AlertDescription></Alert>}
     {coverage>0 ?
-      <Suspense fallback={<div className="ln-no-samples" role="status">正在载入流量图…</div>}>
+      <LoadingBoundary fallback={<div className="ln-no-samples" role="status">正在载入流量图…</div>}>
         <TrafficChart name={node.name} data={slice}/>
-      </Suspense> :
+      </LoadingBoundary> :
       !samples.error && <div className="ln-no-samples" role="status">
         <span><Activity size="var(--icon-md)"/>{samples.isPaused?'等待网络恢复…':samples.isPending?'正在加载历史流量…':'该时段暂无连续两分钟的采样'}</span>
         {span>0 && <Button variant="link" onClick={()=>setRange('1440')}>查看近 24 小时</Button>}

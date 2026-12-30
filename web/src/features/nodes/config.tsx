@@ -26,7 +26,6 @@ import {PeerSettings} from '@/components/configuration/peer-settings'
 import {peerChanges,peerPlan,peerRows,type PeerRow} from '@/lib/policy/peers'
 import {useDraftOverlay} from '@/components/draft-guard'
 import { preventRepeat, useReviewStep } from '@/hooks/use-review-step'
-import '@/components/settings.css'
 
 interface Props extends OverviewStatus {
   network: Network

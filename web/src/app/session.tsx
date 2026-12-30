@@ -4,7 +4,7 @@ import {subscribeToUpdates} from './event-stream'
 import {sessionExpired} from '@/api/client'
 import { useForm } from 'react-hook-form'
 import { CircleAlert, KeyRound, Layers, LogIn, Moon, Sun } from 'lucide-react'
-import { App } from '@/App'
+import {deferred,LoadingBoundary} from '@/components/deferred'
 import {message} from '@/api'
 import {sessionApi} from '@/api/session'
 import {
@@ -12,6 +12,8 @@ import {
   Toaster, Tooltip, TooltipContent, TooltipTrigger,
 } from '@/components/ui'
 import { useTheme } from '@/hooks/use-theme'
+
+const App=deferred(async()=>(await import('@/App')).App)
 
 type Login = {token:string}
 
@@ -41,8 +43,9 @@ export function Gate(){
       <Button onClick={()=>{setConnectionError('');setAttempt(n=>n+1)}}>重新连接</Button>
     </div>
   </div>
-  if(ready===undefined)return <div className="ln-login muted" role="status">正在连接控制面…</div>
-  if(ready)return <Toaster limit={1} timeout={4800}><App/></Toaster>
+  const connecting=<div className="ln-login muted" role="status">正在连接控制面…</div>
+  if(ready===undefined)return connecting
+  if(ready)return <Toaster limit={1} timeout={4800}><LoadingBoundary fallback={connecting}><App/></LoadingBoundary></Toaster>
   return <div className="ln-login">
     <Tooltip>
       <TooltipTrigger render={<Button className="login-theme" variant="ghost" size="icon"/>}

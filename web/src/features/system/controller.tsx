@@ -1,5 +1,5 @@
-import {deferred} from '@/components/deferred'
-import {Suspense, useState} from 'react'
+import {deferred,LoadingBoundary} from '@/components/deferred'
+import {useState} from 'react'
 import {useQuery} from '@tanstack/react-query'
 import {CheckCircle2, ChevronRight, CircleAlert, CircleHelp} from 'lucide-react'
 import {message, serverNowSec, type Gateway} from '@/api'
@@ -9,7 +9,6 @@ import {bytes, rate} from '@/lib/traffic'
 import {Header} from '@/components/feature-header'
 import {SettingsGroup} from '@/components/settings-controls'
 import {Alert, AlertDescription, Button, HelpTip, ToggleGroup, ToggleGroupItem} from '@/components/ui'
-import '@/components/controller.css'
 import {stamp, duration} from '@/lib/time'
 import {Incidents} from './incidents'
 
@@ -33,11 +32,11 @@ function Trends({r}:{r?:Runtime}){
     <div className="control-series">{metrics.map(m=><div key={m.key}>
       <div className="help-caption">{m.name}<HelpTip label={m.name}>{m.help}</HelpTip></div>
       <strong>{m.value}</strong>
-      <Suspense fallback={<small>正在加载…</small>}>
+      <LoadingBoundary fallback={<small>正在加载…</small>}>
         {query.data?.points.some(p=>p[m.key]!=null)?
           <Trend points={query.data.points} field={m.key} label={m.name} day={range==='24h'}/>:
           <small>{query.isLoading?'正在读取…':query.error?'历史不可用':'暂无采样'}</small>}
-      </Suspense>
+      </LoadingBoundary>
     </div>)}</div>
     {query.error&&<p className="notice" role="alert">{message(query.error)} <Button variant="link" onClick={()=>void query.refetch()}>重试</Button></p>}
   </SettingsGroup>

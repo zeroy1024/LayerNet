@@ -16,7 +16,6 @@ import {
 } from '@/components/ui'
 import {NodeDetail} from './node-detail'
 import {BatchConfig} from './batch-config'
-import '@/nodes.css'
 import type {NodesProps} from './node-types'
 import {MemberMenu, MemberRow} from './member-row'
 import {nodeResults, nodeSelection, neighbors, needsAttention, statuses, type Status} from '@/lib/node-list'

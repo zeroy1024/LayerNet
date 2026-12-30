@@ -1,19 +1,18 @@
-import {deferred} from '@/components/deferred'
-import {Activity} from '@/features/activity/activity'
-import {SystemEvents} from '@/features/system/incidents'
-import {Suspense} from 'react'
+import {deferred,LoadingBoundary} from '@/components/deferred'
 import {CircleAlert} from 'lucide-react'
 import type {Overview} from '@/api'
 import type {WorkspaceLocation,WorkspaceLinks,WorkspaceSearch} from '@/lib/navigation'
-import {SystemPage} from '@/features/system/system'
-import {ImportPage} from '@/features/import/import-page'
 import type {ImportSession} from '@/features/import/use-import-session'
-import {Networks} from '@/features/network/networks'
-import {Nodes} from '@/features/nodes/nodes'
 import {Alert,AlertDescription,Button,Spinner} from '@/components/ui'
 import type {Modal} from './editor-target'
 import {PolicyPage} from './policy-page'
 
+const Activity=deferred(async()=>(await import('@/features/activity/activity')).Activity)
+const SystemEvents=deferred(async()=>(await import('@/features/system/incidents')).SystemEvents)
+const SystemPage=deferred(async()=>(await import('@/features/system/system')).SystemPage)
+const ImportPage=deferred(async()=>(await import('@/features/import/import-page')).ImportPage)
+const Networks=deferred(async()=>(await import('@/features/network/networks')).Networks)
+const Nodes=deferred(async()=>(await import('@/features/nodes/nodes')).Nodes)
 const Connections = deferred(async()=>(await import('@/features/connections/connections')).Connections)
 
 const NetworkOverview = deferred(async()=>(await import('@/features/overview/overview')).NetworkOverview)
@@ -55,21 +54,21 @@ export function WorkspaceContent({search,location,links,data,isFetching,isPendin
     </Alert>}
     {data && (
       <>
-        {view==='networks' && <Networks networks={networks} current={network} select={n => go('overview',n.id)}
-          importNetwork={()=>go('import')} remove={n=>setModal({kind:'remove',network:n})} openResource={go}
-          create={() => setModal({kind: 'create'})} configure={n => go('network',n.id,'general')} />}
-        {network && view==='nodes' && <Nodes key={network.id+(search.section??'')+(search.focus??'')} focus={search.focus} network={network} allNetworks={()=>go('networks')}
-          detail={search.detail} showDetail={showDetail} gateway={gateway}
-          openVpnNetwork={openVpnNetwork} vpnFocus={search.section==='vpn'} overviewError={overviewError} retryOverview={retryOverview}
-          initialStatus={search.section==='pending'?'waiting':undefined}
-          onSuccess={changed}
-          openResource={(target,id,member,panel)=>target==='vpn'?go('vpn',id,'gateways',member):go(target,id,panel,member)}
-          create={() => setModal({kind: 'enroll', network})}
-          rotate={n=>setModal({kind:'enroll',network,node:n.id})}
-          revoke={n=>setModal({kind:'revoke',network,node:n.id})}
-          remove={n=>setModal({kind:'remove',network,node:n.id})}
-          open={n => configure(network.id,n.id)} />}
-        <Suspense fallback={<p className="loading-line" role="status"><Spinner aria-hidden/>正在读取{page.title}…</p>}>
+        <LoadingBoundary fallback={<p className="loading-line" role="status"><Spinner aria-hidden/>正在读取{page.title}…</p>}>
+          {view==='networks' && <Networks networks={networks} current={network} select={n => go('overview',n.id)}
+            importNetwork={()=>go('import')} remove={n=>setModal({kind:'remove',network:n})} openResource={go}
+            create={() => setModal({kind: 'create'})} configure={n => go('network',n.id,'general')} />}
+          {network && view==='nodes' && <Nodes key={network.id+(search.section??'')+(search.focus??'')} focus={search.focus} network={network} allNetworks={()=>go('networks')}
+            detail={search.detail} showDetail={showDetail} gateway={gateway}
+            openVpnNetwork={openVpnNetwork} vpnFocus={search.section==='vpn'} overviewError={overviewError} retryOverview={retryOverview}
+            initialStatus={search.section==='pending'?'waiting':undefined}
+            onSuccess={changed}
+            openResource={(target,id,member,panel)=>target==='vpn'?go('vpn',id,'gateways',member):go(target,id,panel,member)}
+            create={() => setModal({kind: 'enroll', network})}
+            rotate={n=>setModal({kind:'enroll',network,node:n.id})}
+            revoke={n=>setModal({kind:'revoke',network,node:n.id})}
+            remove={n=>setModal({kind:'remove',network,node:n.id})}
+            open={n => configure(network.id,n.id)} />}
           {network && view==='overview' && <NetworkOverview key={network.id} network={network}
             go={go} openPath={openPath} enroll={()=>setModal({kind:'enroll',network})}/>}
           {network && (view==='routes'||view==='services'||view==='firewall'||view==='vpn'||view==='network') &&
@@ -89,7 +88,7 @@ export function WorkspaceContent({search,location,links,data,isFetching,isPendin
           {view==='import' && <ImportPage key={view} importSession={importSession}/>}
           {view==='system' && <SystemPage key={view} section={section} gateway={gateway}
             viewEvents={network?()=>go('activity',network.id,'incidents'):undefined}/>}
-        </Suspense>
+        </LoadingBoundary>
       </>
     )}
   </>
