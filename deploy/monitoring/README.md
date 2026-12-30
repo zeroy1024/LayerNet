@@ -6,6 +6,8 @@
 
 ## 探针与时限
 
+Docker 镜像内置存活检查。容器启动有 15 秒宽限期，正常运行后每 30 秒执行一次 `layernet-server healthcheck`，按 `LAYERNET_HTTP_ADDR` 访问 `/healthz`，监听所有网卡时使用回环地址。仅 HTTP 204 表示成功。单次请求超时 3 秒，Docker 执行超时 5 秒，连续失败 3 次会标记为 `unhealthy`。可用 `docker compose ps` 查看状态，Compose 不会仅因该标记重启容器。
+
 在控制面主机执行。两个探针均返回空响应体。存活用于进程检查，就绪用于判断存储与采集是否工作。避免用就绪失败直接触发重启。
 
 ```sh

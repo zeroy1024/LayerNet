@@ -52,4 +52,19 @@ verify-package: unpack-package
 	  docker run --rm --network none --read-only "$$image" --version; \
 	  expected=$$(shasum -a 256 "release/bin/$$RELEASE_ARCH/layernet-server"); \
 	  actual=$$(docker run --rm --network none --read-only --entrypoint sha256sum "$$image" /usr/local/bin/layernet-server); \
-	  test "$${expected%% *}" = "$${actual%% *}"
+	  test "$${expected%% *}" = "$${actual%% *}"; \
+	  ( \
+	    token=$$(docker run --rm --network none --read-only --entrypoint cat "$$image" /proc/sys/kernel/random/uuid); \
+	    cid=$$(docker run -d --rm --network none --read-only --tmpfs /data \
+	      -e LAYERNET_ADMIN_TOKEN="$$token" -e LAYERNET_HTTP_ADDR=0.0.0.0:18081 "$$image"); \
+	    trap 'docker stop -t 3 "$$cid" >/dev/null' EXIT; \
+	    i=0; while [ "$$i" -lt 45 ]; do \
+	      state=$$(docker inspect --format '{{.State.Health.Status}}' "$$cid"); \
+	      case "$$state" in \
+	        healthy) echo "Docker healthcheck: healthy"; exit 0 ;; \
+	        starting) i=$$((i+1)); sleep 1 ;; \
+	        *) break ;; \
+	      esac; \
+	    done; \
+	    docker inspect --format '{{json .State.Health}}' "$$cid" >&2; exit 1; \
+	  )

@@ -33,6 +33,8 @@ ENV LAYERNET_DB=/data/managed.db \
     LAYERNET_ET_ADDR=0.0.0.0:22020
 EXPOSE 18080 22020
 STOPSIGNAL SIGINT
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+    CMD ["/usr/local/bin/layernet-server", "healthcheck"]
 ENTRYPOINT ["/usr/local/bin/layernet-server"]
 
 # This target uses the tested archive contents. No RUN or emulation is required.

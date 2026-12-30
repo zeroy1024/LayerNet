@@ -13,7 +13,7 @@
 | `make package` | 生成本机 Linux 架构的压缩包，检查版本、启动临时库登录并核对内嵌首页 |
 | `make build` | 从源码构建本机 Docker 镜像，供部署和调试使用 |
 
-发布目录为仓库内的 `release/`，Git 会忽略它。验证本机包对应的镜像时，指定实际版本和架构，例如 `make verify-package RELEASE_TAG=v0.1.0 RELEASE_ARCH=arm64`。该命令离线启动镜像执行版本检查，并对比镜像与压缩包的程序 SHA-256。
+发布目录为仓库内的 `release/`，Git 会忽略它。验证本机包对应的镜像时，指定实际版本和架构，例如 `make verify-package RELEASE_TAG=v0.1.0 RELEASE_ARCH=arm64`。该命令检查版本，对比镜像与压缩包中程序的 SHA-256，并在隔离容器中用临时数据库和自定义 HTTP 端口确认 Docker 健康状态变为 `healthy`。
 
 ## 首次配置 GitHub
 

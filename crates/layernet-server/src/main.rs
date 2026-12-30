@@ -61,6 +61,37 @@ fn listen_addr(key: &str, value: &str) -> Result<SocketAddr> {
     Ok(addr)
 }
 
+fn http_addr() -> Result<SocketAddr> {
+    listen_addr(
+        "LAYERNET_HTTP_ADDR",
+        optional_env("LAYERNET_HTTP_ADDR")?
+            .as_deref()
+            .unwrap_or("127.0.0.1:18080"),
+    )
+}
+
+async fn healthcheck() -> Result<()> {
+    let mut addr = http_addr()?;
+    if addr.ip().is_unspecified() {
+        addr.set_ip(Ipv4Addr::LOCALHOST.into());
+    }
+    let status = reqwest::Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(std::time::Duration::from_secs(3))
+        .build()?
+        .get(format!("http://{addr}/healthz"))
+        .header("X-LayerNet", "1")
+        .send()
+        .await?
+        .status();
+    ensure!(
+        status == reqwest::StatusCode::NO_CONTENT,
+        "/healthz 返回 {status}"
+    );
+    Ok(())
+}
+
 async fn shutdown_signal() {
     #[cfg(unix)]
     {
@@ -90,6 +121,7 @@ async fn main() -> Result<()> {
         .with_max_level(tracing::Level::WARN)
         .init();
     match std::env::args().nth(1).as_deref() {
+        Some("healthcheck") => return healthcheck().await,
         Some("restore") => return maintenance::restore_offline().await,
         Some("stage-import") => return staging::stage().await,
         Some("--version") => {
@@ -103,12 +135,7 @@ async fn main() -> Result<()> {
         Some(_) => anyhow::bail!("未知命令，未启动服务"),
         None => {}
     }
-    let http_addr = listen_addr(
-        "LAYERNET_HTTP_ADDR",
-        optional_env("LAYERNET_HTTP_ADDR")?
-            .as_deref()
-            .unwrap_or("127.0.0.1:18080"),
-    )?;
+    let http_addr = http_addr()?;
     let et_addr = listen_addr(
         "LAYERNET_ET_ADDR",
         optional_env("LAYERNET_ET_ADDR")?
