@@ -100,7 +100,12 @@ PostgreSQL 专项使用 `postgres:18.7-trixie` 和独立的临时文件系统，
 
 仓库提供 [.githooks/pre-push](../../.githooks/pre-push)。Git 不会随克隆自动启用钩子。首次使用新克隆时先检查已有 hooks 配置，确认没有需要保留的钩子后可运行 `git config --local core.hooksPath .githooks`。用 `git config --get core.hooksPath` 核对。
 
-钩子对一次推送只执行一次 `make test-all`。只删除远程引用时跳过。推送的提交必须指向当前 HEAD，测试输入须与提交一致，验收后还会再次核对。若不一致，请在对应提交的独立工作区推送。钩子失败会阻止推送，不会替你提交、修改文件或自行发起推送。
+推送的提交须指向当前 HEAD。钩子按远程目标选择检查，失败即阻止推送。删除引用时跳过该引用。
+
+- 普通分支和非版本标签只运行 `make check-push`，用 Git 检查提交差异中的空白错误和冲突标记，不启动容器。已有引用以远程旧提交为基线，新引用默认与 `origin/main` 的共同祖先比较，找不到共同祖先时检查整个提交快照。未提交的改动不参与比较。
+- 远程目标包含 `refs/tags/v*` 时，额外执行一次 `make test-all`，即使同时推送分支也只执行一次。完整验收前后都会核对 HEAD 和测试输入。请先单独推送 main，等对应提交的 CI 通过后再推送版本标签。
+
+未启用钩子时，在对应提交的工作区手动执行上述检查。已有远程引用使用 `make check-push PUSH_BASE=<远程旧提交>`，新引用使用 `make check-push`。发布时保持测试输入干净并执行一次 `make test-all`，验收通过后再推送标签。
 
 ## 原生构建
 

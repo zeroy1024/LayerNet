@@ -1,8 +1,8 @@
 #!/bin/sh
-# One invocation per push, even if several refs point at the same commit.
+# GitHub Release matches the destination tag, including renamed refspecs.
 set -eu
 head=$(git rev-parse --verify HEAD)
-pending=no
+release=no
 while read -r local_ref local_oid remote_ref remote_oid; do
     case "$local_oid" in
         *[!0]*) ;;
@@ -12,9 +12,15 @@ while read -r local_ref local_oid remote_ref remote_oid; do
         echo "待推送的 $local_ref 与当前 HEAD 不同，请在对应工作区推送，避免验收错误版本。" >&2
         exit 1
     fi
-    pending=yes
+    case "$remote_oid" in
+        *[!0]*) make check-push PUSH_BASE="$remote_oid" PUSH_HEAD="$head" </dev/null ;;
+        *) make check-push PUSH_HEAD="$head" </dev/null ;;
+    esac
+    case "$remote_ref" in
+        refs/tags/v*) release=yes ;;
+    esac
 done
-[ "$pending" = yes ] || exit 0
+[ "$release" = yes ] || exit 0
 
 check_inputs() {
     changes=$(git status --porcelain --untracked-files=normal -- \

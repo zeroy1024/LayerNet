@@ -46,8 +46,18 @@ help:
 	  'make test-web / test-server / test-api / test-browser / test-client' \
 	  'make test-direct / test-network / test-routes / test-forwarding / test-firewall' \
 	  'make test-vpn / test-advanced / test-secure / test-nat / test-gateway / test-derp' \
-	  'make test-all            完整本地验收，仅明确要求或推送前执行' \
+	  'make check-push          检查待推送提交的空白错误和冲突标记' \
+	  'make test-all            完整本地验收，仅明确要求或推送 v* 标签前执行' \
 	  'make build               构建本地生产镜像，不推送'
+
+.PHONY: check-push
+PUSH_HEAD ?= HEAD
+check-push:
+	@set -eu; base="$(PUSH_BASE)"; \
+	if [ -z "$$base" ]; then \
+	  base=$$(git merge-base origin/main "$(PUSH_HEAD)" 2>/dev/null || git hash-object -t tree /dev/null); \
+	fi; \
+	git diff --check "$$base" "$(PUSH_HEAD)" --
 
 .PHONY: docker-plan docker-clean docker-maintenance
 docker-plan docker-clean docker-maintenance:
