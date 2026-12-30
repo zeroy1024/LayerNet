@@ -1,5 +1,5 @@
 import {queryOptions,skipToken} from '@tanstack/react-query'
-import type {Network,NetworkNode} from '../api/networks.ts'
+import type {Network,NetworkNode,Configuration} from '../api/networks.ts'
 import {policyApi,type Policy} from '../api/policy.ts'
 import {nodeDependencies} from '../lib/node-removal.ts'
 import {keys} from './keys.ts'
@@ -29,5 +29,17 @@ export function policyPreviewOptions(net:Network,draft:Policy,resetMtu:string[]|
     queryKey:keys.policyPreview(net,review?{draft,resetMtu}:null),
     queryFn:()=>policyApi.preview(net,draft,undefined,resetMtu),
     enabled:review && enabled,
+  })
+}
+
+// The network form can preview a policy-only update. Node changes always
+// preview the complete config and policy together, including both revisions.
+export function configPreviewOptions(net:Network,config:Configuration|undefined,draft:Policy|undefined,
+  {review,enabled}:{review:boolean;enabled:boolean}) {
+  return queryOptions({
+    ...previewDefaults,
+    queryKey:keys.configPreview(net,review?config??null:null,review?draft:null),
+    queryFn:draft ? ()=>policyApi.preview(net,draft,config) : skipToken,
+    enabled:review && enabled && !!draft,
   })
 }

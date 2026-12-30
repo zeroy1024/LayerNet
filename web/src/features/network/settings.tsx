@@ -1,4 +1,7 @@
-import {keys} from '@/queries/keys'
+import {useSubmission} from '@/hooks/use-submission'
+import {useConfigPreview} from '@/hooks/use-config-preview'
+import {draftStatus,staleTarget} from '@/lib/policy/publication'
+import {ConfigImpact} from '@/components/configuration/config-impact'
 import {TableAction} from '@/components/table-action'
 import { addressNumber, addressUsage, mtuError, mtuLimits, nameError, networkHints, networkPool, occupiedAddresses, portLimits } from '@/lib/network-fields'
 import { api, message, type Configuration, type Gateway, type Network, type NetworkNode } from '@/api'
@@ -6,7 +9,6 @@ import { gatewaySummary } from '@/lib/gateway'
 import { nodeInfo } from '@/lib/node-info'
 import { vpnUsage } from '@/lib/vpn'
 import { useId, useMemo, useState, type FormEvent } from 'react'
-import { useQuery } from '@tanstack/react-query'
 import { ArrowUpRight, CircleAlert, Pencil } from 'lucide-react'
 import {
   advancedChanges, advancedErrors, advancedOptions, flagText, meshOptions, normalizeSettings,
@@ -23,7 +25,7 @@ import {
 } from '@/components/ui'
 import {PeerSettings} from '@/components/configuration/peer-settings'
 import {peerChanges,peerPlan,peerRows,type PeerRow} from '@/lib/policy/peers'
-import {AffectedNodes, ReviewChanges, ReviewWarnings} from '@/components/review'
+import {ReviewChanges} from '@/components/review'
 import type {Scope} from '@/components/policy-scope'
 import {Header} from '@/components/feature-header'
 import {Publish} from '@/components/publish'
@@ -153,36 +155,23 @@ function NetworkReviewSheet({network,config,draft,changes,newRange,mtuChanged,un
   onPublished:()=>void
 }) {
   const [base] = useState(network)
-  const [pending, setPending] = useState(false)
-  const [error, setError] = useState('')
+  const {pending,error,begin,fail}=useSubmission<'publish'>()
   const errorId = useId()
   const {rootProps, close} = useOverlay(onClose, pending)
   const {canConfirm, titleRef} = useReviewStep(true)
-  const stale = network.id !== base.id || network.revision !== base.revision
-  const blocked = !rootProps.open || pending || stale || !!unavailable
-  const review = useQuery({
-    queryKey:keys.configPreview(base,config??null,draft),
-    queryFn:()=>policyApi.preview(base, draft, config),
-    enabled:!blocked,
-    gcTime:0,
-    retry:false,
-    refetchOnWindowFocus:false,
-  })
-  const checking = review.fetchStatus !== 'idle'
-  const confirmable = canConfirm && !blocked && !checking && review.isSuccess && !review.error
+  const stale = staleTarget(base,network)
+  const {blocked}=draftStatus({open:rootProps.open,pending,stale,unavailable})
+  const preview=useConfigPreview(base,config,draft,{review:true,enabled:!blocked,canConfirm})
 
   async function confirm() {
-    if (!confirmable) return
-    setPending(true)
-    setError('')
+    if (!preview.confirmable || !begin('publish')) return
     try {
       if (config) await api.updateConfig(base, config, draft)
       else await policyApi.save(base, draft)
       onPublished()
       close()
     } catch (e) {
-      setError(message(e))
-      setPending(false)
+      fail(e)
     }
   }
 
@@ -204,22 +193,13 @@ function NetworkReviewSheet({network,config,draft,changes,newRange,mtuChanged,un
           <ReviewChanges changes={changes}/>
           {newRange && <p className="notice">请确认手动填写的转发目标和防火墙网段仍然有效。</p>}
         </section>
-        {!stale && !unavailable && (checking ?
-          <p role="status" className="muted">{review.isPaused ? '网络连接中断，正在等待恢复…' : '正在检查配置和受影响的节点…'}</p>
-          : review.error ? <Alert variant="destructive"><CircleAlert/><AlertDescription>
-            {message(review.error)} <Button type="button" variant="link" disabled={blocked} onClick={()=>void review.refetch()}>重新检查</Button>
-          </AlertDescription></Alert>
-          : review.data && <section className="config-section">
-            <ReviewWarnings warnings={review.data.warnings}/>
-            <AffectedNodes network={network} ids={review.data.affected} impacts={review.data.impacts}/>
-            {mtuChanged && <p className="hint">{network.nodes.filter(n=>n.mtu_override!==null).length} 个节点保留独立 MTU。新节点将继承更新后的默认值。</p>}
-          </section>)}
+        {!stale && !unavailable && <ConfigImpact network={network} preview={preview} blocked={blocked} mtuChanged={!!mtuChanged}/>}
         {stale && !pending && <Alert variant="destructive"><CircleAlert/><AlertDescription>网络配置已更新至 v{network.revision}，请关闭后重新核对。</AlertDescription></Alert>}
         {error && <Alert id={errorId} variant="destructive"><CircleAlert/><AlertDescription>{error}</AlertDescription></Alert>}
       </ScrollPanel>
       <SheetFooter>
         <Button type="button" variant="ghost" disabled={pending} onClick={close}>返回修改</Button>
-        <Button type="button" disabled={!confirmable} onClick={()=>void confirm()}>
+        <Button type="button" disabled={!preview.confirmable} onClick={()=>void confirm()}>
           {!pending && <ArrowUpRight/>}{pending ? '提交中…' : '确认发布'}
         </Button>
       </SheetFooter>
@@ -253,8 +233,7 @@ function NetworkGeneral({scope, configure}: {scope:Scope; configure:(id?:string)
   const [reviewing, setReviewing] = useState(false)
 
   const stale = !!edit && edit.baseRevision !== network.revision
-  const [saving,setSaving]=useState(false)
-  const [saveError,setSaveError]=useState('')
+  const {pending:saving,error:saveError,setError:setSaveError,begin,release}=useSubmission<'rename'>()
   const locked = saving || stale || !!unavailable
   const patch = (next:{name?:string; cidr?:string; mtu?:string}) => {
     setSaveError('')
@@ -285,14 +264,13 @@ function NetworkGeneral({scope, configure}: {scope:Scope; configure:(id?:string)
   const resetDraft = () => { setEdit(null); setChecked(false); setSaveError('') }
   async function rename() {
     if (!canReview || !nameOnly || invalidName) return
-    setSaving(true)
-    setSaveError('')
+    if (!begin('rename')) return
     try {
       await api.updateConfig(network,config,policy)
       resetDraft()
       onSuccess('已保存网络名称。')
     } catch(e) {setSaveError(message(e))}
-    finally {setSaving(false)}
+    finally {release()}
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {

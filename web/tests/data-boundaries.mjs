@@ -3,7 +3,7 @@ import test from 'node:test'
 import {QueryClient} from '@tanstack/react-query'
 import {keys} from '../src/queries/keys.ts'
 import {invalidateUpdates,networkChanged,rememberCreated} from '../src/queries/invalidation.ts'
-import {policyOptions,removalOptions} from '../src/queries/policy.ts'
+import {policyOptions,removalOptions,configPreviewOptions,policyPreviewOptions} from '../src/queries/policy.ts'
 import {policyApi} from '../src/api/policy.ts'
 import {api} from '../src/api/networks.ts'
 import {nodeApi} from '../src/api/nodes.ts'
@@ -69,4 +69,29 @@ test('Query 取消只终止读取，版本化写入和节点操作使用各自�
   written.resolve()
   await Promise.all(updates)
   client.clear()
+})
+
+test('预览无持久缓存，编辑、禁用和可提交状态保留不同的查询身份',()=>{
+  const draft={overrides:{}}
+  const config={node:member}
+  const editing={review:false,enabled:true}
+  const active={review:true,enabled:true}
+  const disabled={review:true,enabled:false}
+  const node=configPreviewOptions(net,config,draft,active)
+  const network=configPreviewOptions(net,undefined,draft,active)
+  const policy=policyPreviewOptions(net,draft,['b'],active)
+  assert.deepEqual(node.queryKey,['preview',net.id,3,config,draft])
+  assert.deepEqual(network.queryKey,['preview',net.id,3,null,draft])
+  assert.deepEqual(policy.queryKey,['preview',net.id,3,{draft,resetMtu:['b']}])
+  for(const query of [node,network,policy]){
+    assert.equal(query.enabled,true)
+    assert.equal(query.gcTime,0)
+    assert.equal(query.retry,false)
+    assert.equal(query.refetchOnWindowFocus,false)
+  }
+  assert.equal(configPreviewOptions(net,config,undefined,active).enabled,false)
+  assert.equal(configPreviewOptions(net,config,draft,disabled).enabled,false)
+  assert.equal(policyPreviewOptions(net,draft,undefined,disabled).enabled,false)
+  assert.deepEqual(configPreviewOptions(net,config,draft,editing).queryKey,['preview',net.id,3,null,null])
+  assert.deepEqual(policyPreviewOptions(net,draft,undefined,editing).queryKey,['preview',net.id,3,null])
 })
