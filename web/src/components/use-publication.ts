@@ -1,3 +1,4 @@
+import {deployment} from '@/lib/policy/deployment'
 import {useLayoutEffect,useRef,useState} from 'react'
 import {useQuery} from '@tanstack/react-query'
 import {message} from '@/api/client'
@@ -29,7 +30,7 @@ export interface PublicationOptions extends Proposal {
 }
 
 function publishedMessage(title: string, preview: Preview) {
-  return preview.affected.length ? title+'已发布 · 涉及 '+preview.affected.length+' 台节点，实际生效以同步状态为准。' : title+'已保存。'
+  return preview.affected.length ? title+' · 已保存，涉及 '+preview.affected.length+' 台节点。' : title+'已保存。'
 }
 
 // Opening captures the version. Polling can invalidate an editor but must not
@@ -65,7 +66,7 @@ export function usePublication({scope,title,draft,resetMtu,onClose,onPublished,d
   async function commit(checked:Preview) {
     await policyApi.save(base, draft, resetMtu)
     onPublished?.()
-    onSuccess(publishedMessage(title, checked))
+    onSuccess(publishedMessage(title, checked),deployment(base,checked.affected))
     close()
   }
 

@@ -1,3 +1,4 @@
+import type {Deployment} from '@/lib/policy/deployment'
 import {NetworkAttention} from '@/components/network-attention'
 import {useState} from 'react'
 import {useQuery} from '@tanstack/react-query'
@@ -18,7 +19,7 @@ const Restore=deferred(async()=>(await import('./restore')).Restore,props=>props
 type Props={
   network:Network
   section:string
-  refresh:()=>void
+  refresh:(delivery?:Deployment)=>void
   eventFilter:EventFilter
   onEventFilter:(next:EventFilter)=>void
   showDetail:(id:string)=>void
@@ -83,9 +84,9 @@ export function Activity({network,refresh,section,eventFilter,onEventFilter,show
     </div>
     {versions&&!!revisions.length&&<p className="hint mt-4">节点清单变化的版本仅供查看。恢复其他版本前请核对地址范围和受影响的节点。</p>}
     {rev!==undefined&&<LoadingBoundary fallback={<p className="sr-only" role="status">正在加载操作面板…</p>}>
-      <Restore network={network} rev={rev} onClosed={restored=>{
+      <Restore network={network} rev={rev} onClosed={(restored,delivery)=>{
         setRev(undefined)
-        if(restored){setNotice('已恢复 v'+rev+' 的设置，正在同步新版本。');refresh()}
+        if(restored){setNotice('已恢复 v'+rev+' 的设置。');refresh(delivery)}
       }}/>
     </LoadingBoundary>}
   </>

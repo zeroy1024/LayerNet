@@ -1,3 +1,4 @@
+import type {ChangeNotice} from '@/lib/policy/deployment'
 import type {WorkspaceLinks} from '@/lib/navigation'
 import {deferred} from '@/components/deferred'
 import {useEffect, useState, type ComponentType} from 'react'
@@ -43,7 +44,7 @@ export function PolicyPage({network, gateway, view, configure, onSuccess, enroll
   overviewError?:string; overviewFetching:boolean; retryOverview:()=>void
   network:Network; view:PolicyView; configure:(id?:string)=>void
   gateway?:Overview['gateway']
-  onSuccess:(text:string)=>void; enroll:()=>void
+  onSuccess:ChangeNotice; enroll:()=>void
 }) {
   const {showDetail,openSection,openGateways,openVpnNetwork}=links
   const policy = useQuery({

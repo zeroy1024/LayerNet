@@ -1,3 +1,4 @@
+import {deployment,recordDeployment,deploymentProgress} from '../src/lib/policy/deployment.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {staleTarget,draftStatus,directSave,canPublish,requiresConfirmation} from '../src/lib/policy/publication.ts'
@@ -41,4 +42,42 @@ test('更新已有资源保持顺序且不改原数组，新资源追加至末�
   assert.deepEqual(upsert(items,extra),[...items,extra])
   assert.equal(lookup({nodes:items},'b'),'B')
   assert.equal(lookup({nodes:items},'c'),'已移除的节点')
+})
+
+test('发布进度绑定网络与节点目标版本，只核对本次实际受影响的节点',()=>{
+  const states=['applied','pending','offline','waiting','observing','revoked','failed','superseded','missing','swapped','oldAck','notAffected']
+  const before={id:'net',revision:30,nodes:states.map(id=>({
+    id,name:id,revision:7,applied_revision:7,instance_id:id,state:'applied',online:true,
+  }))}
+  assert.equal(deployment(before,[]),undefined)
+  const item=deployment(before,[...states.slice(0,-1),'applied'])
+  assert.equal(item.revision,31)
+  assert.equal(item.targets.length,11)
+  assert.deepEqual(item.targets[0],{id:'applied',revision:8,instance:'applied'})
+  const nodes=before.nodes.filter(n=>n.id!=='missing').map(n=>({
+    ...n,revision:8,applied_revision:8,...({
+      pending:{state:'pending'},offline:{state:'offline',online:false},waiting:{state:'waiting',online:false},
+      observing:{observing:true},revoked:{revoked:true},failed:{state:'error'},
+      superseded:{revision:9,applied_revision:9},swapped:{instance_id:'changed'},oldAck:{applied_revision:7},
+    })[n.id],
+  }))
+  const now={...before,nodes,revision:32}
+  const current=deploymentProgress(item,now)
+  assert.equal(current.applied,1)
+  assert.equal(current.failed,1)
+  assert.equal(current.rows[0].state,'failed')
+  assert.deepEqual(Object.fromEntries(current.rows.map(r=>[r.target.id,r.state])),{
+    applied:'applied',pending:'pending',offline:'offline',waiting:'waiting',observing:'observing',
+    revoked:'revoked',failed:'failed',superseded:'superseded',missing:'missing',swapped:'superseded',oldAck:'pending',
+  })
+  for(const report of [deploymentProgress(item,before),deploymentProgress(item,{...now,id:'other'}),
+    deploymentProgress(item,now,true)])assert.ok(report.rows.every(r=>r.state==='unknown'))
+})
+
+test('回读追踪按网络隔离，迟到的旧提交不顶替新提交，保留有限的版本信息',()=>{
+  let log=new Map()
+  for(const revision of [1,3,4,7,6,6,2,5])log=recordDeployment(log,{network:'a',revision,targets:[]})
+  log=recordDeployment(log,{network:'b',revision:1,targets:[]})
+  assert.deepEqual(log.get('a').map(d=>d.revision),[7,6,5,4,3])
+  assert.deepEqual(log.get('b').map(d=>d.revision),[1])
 })

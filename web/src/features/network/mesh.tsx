@@ -125,9 +125,9 @@ export function NetworkMesh({scope, gateway, configure, openSection}: {
 
     {reviewing && <NetworkReviewSheet network={network} draft={draft} changes={changes}
       unavailable={unavailable} onClose={()=>setReviewing(false)}
-      onPublished={()=>{
+      onPublished={delivery=>{
         resetDraft()
-        onSuccess('已保存组网配置，正在同步受影响节点。')
+        onSuccess('已保存组网配置，'+(delivery?'正在同步受影响节点。':'无需同步节点。'),delivery)
       }}/>}
   </>
 }

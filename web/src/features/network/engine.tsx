@@ -101,9 +101,9 @@ export function NetworkEngine({scope, configure}: {scope:Scope; configure:(id?:s
 
     {reviewing && <NetworkReviewSheet network={network} draft={draft} changes={changes}
       unavailable={unavailable} onClose={()=>setReviewing(false)}
-      onPublished={()=>{
+      onPublished={delivery=>{
         resetDraft()
-        onSuccess('已保存引擎默认参数，正在同步受影响节点。')
+        onSuccess('已保存引擎默认参数，'+(delivery?'正在同步受影响节点。':'无需同步节点。'),delivery)
       }}/>}
   </>
 }

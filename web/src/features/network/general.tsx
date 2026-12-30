@@ -132,9 +132,9 @@ export function NetworkGeneral({scope, configure}: {scope:Scope; configure:(id?:
     {reviewing && <NetworkReviewSheet network={network} config={config} draft={policy} changes={changes}
       newRange={newRange} mtuChanged={mtuChanged} unavailable={unavailable}
       onClose={()=>setReviewing(false)}
-      onPublished={()=>{
+      onPublished={delivery=>{
         resetDraft()
-        onSuccess('已保存常规配置，正在同步受影响节点。')
+        onSuccess('已保存常规配置，'+(delivery?'正在同步受影响节点。':'无需同步节点。'),delivery)
       }}/>}
   </>
 }

@@ -1,3 +1,4 @@
+import type {Deployment,ChangeNotice} from '@/lib/policy/deployment'
 import {deferred,LoadingBoundary} from '@/components/deferred'
 import {CircleAlert} from 'lucide-react'
 import type {Overview} from '@/api'
@@ -29,8 +30,8 @@ export function WorkspaceContent({search,location,links,data,isFetching,isPendin
   retryOverview:()=>void
   importSession:ImportSession
   setModal:(value:Modal)=>void
-  changed:(text:string)=>void
-  refresh:()=>void
+  changed:ChangeNotice
+  refresh:(delivery?:Deployment)=>void
 }) {
   const {view,section,page,network,networks,missing}=location
   const {go,showDetail,openPath,openVpnNetwork,replaceTopologyFocus}=links

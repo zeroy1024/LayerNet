@@ -1,3 +1,4 @@
+import type {ChangeNotice} from '@/lib/policy/deployment'
 import {deferred,LoadingBoundary} from '@/components/deferred'
 import type {Network} from '@/api'
 import type {Navigate,WorkspaceSearch,WorkspaceLocation,WorkspaceLinks} from '@/lib/navigation'
@@ -23,7 +24,7 @@ export function WorkspaceOverlays({search,location,links,navigate,modal,importSe
   retryOverview:()=>void
   close:()=>void
   created:(network:Network)=>void
-  changed:(text:string)=>void
+  changed:ChangeNotice
 }) {
   const {network,networks}=location
   const {go,showDetail}=links

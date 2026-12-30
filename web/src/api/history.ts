@@ -11,7 +11,7 @@ export const historyApi = {
   events: (net:Network,signal?:AbortSignal)=>read<{events:NetworkEvent[]}>(pathOf(net)+'/events',signal),
   versions: (net:Network,signal?:AbortSignal)=>read<{versions:Revision[]}>(pathOf(net)+'/history',signal),
   compare: (net:Network,rev:number,signal?:AbortSignal)=>read<Diff>(pathOf(net)+'/history/'+rev,signal),
-  restore: (net:Network,rev:number,revision:number)=>request(pathOf(net)+'/history/'+rev+'/restore','POST',{revision}),
+  restore: (net:Network,rev:number,revision:number)=>request<Preview>(pathOf(net)+'/history/'+rev+'/restore','POST',{revision}),
 }
 
 export const importApi = {

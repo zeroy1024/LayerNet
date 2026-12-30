@@ -1,3 +1,4 @@
+import {deployment,type ChangeNotice} from '@/lib/policy/deployment'
 import {retryNotice} from './node-types'
 import {nodeActions} from '@/lib/engine/admission'
 import {nodeApi} from '@/api/nodes'
@@ -32,7 +33,7 @@ interface Props extends OverviewStatus {
   network: Network
   node?: NetworkNode
   onClose: () => void
-  onSuccess: (message: string) => void
+  onSuccess:ChangeNotice
 }
 
 export function EditConfig({network,node,onClose,onSuccess,unavailable,retryOverview}:Props) {
@@ -145,14 +146,19 @@ export function EditConfig({network,node,onClose,onSuccess,unavailable,retryOver
     if (!begin(action)) return
     try {
       if (action === 'publish') {
-        await api.updateConfig(net,config,draft)
-        onSuccess('已保存' + (member ? '节点配置' : '网络配置') + '，请在节点列表查看同步状态。')
+        const result=await api.updateConfig(net,config,draft)
+        // The name-only shortcut has no preview. Require the returned
+        // member to confirm that its runtime version actually advanced.
+        const affected=canRename
+          ? member && result?.id===member.id && result.revision===member.revision+1 ? [member.id] : []
+          : review.query.data?.affected
+        onSuccess('已保存'+(member?'节点配置。':'网络配置。'),deployment(net,affected))
       } else if (member && action === 'activate') {
         await nodeApi.activate(net,member,confirmation)
-        onSuccess('已允许该节点接收网络配置，正在同步。')
+        onSuccess('已允许该节点接收网络配置，正在同步。',deployment(net,[member.id]))
       } else if (member) {
         await nodeApi.retry(net,member)
-        onSuccess('已为 '+member.name+' 重新发起同步。')
+        onSuccess('已为 '+member.name+' 重新发起同步。',deployment(net,[member.id]))
       }
       close()
     } catch (e) {

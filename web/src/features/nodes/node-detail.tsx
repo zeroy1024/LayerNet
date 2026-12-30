@@ -1,3 +1,4 @@
+import {deployment,type ChangeNotice} from '@/lib/policy/deployment'
 import {directChannel} from '@/lib/connectivity'
 import {nodeApi} from '@/api/nodes'
 import { useEffect, useId, useState, type ReactNode } from 'react'
@@ -51,7 +52,7 @@ function ActivateDialog({network, node, onClose, onSuccess}:{
   network:DetailProps['network']
   node:NetworkNode
   onClose:()=>void
-  onSuccess:(text:string)=>void
+  onSuccess:ChangeNotice
 }) {
   const [base] = useState({network, node})
   const [confirmation, setConfirmation] = useState('')
@@ -67,7 +68,7 @@ function ActivateDialog({network, node, onClose, onSuccess}:{
     setError('')
     try {
       await nodeApi.activate(base.network,base.node,confirmation)
-      onSuccess('已允许该节点接收网络配置，正在同步。')
+      onSuccess('已允许该节点接收网络配置，正在同步。',deployment(base.network,[base.node.id]))
       close()
     } catch (e) {
       setError(message(e))
@@ -153,7 +154,7 @@ export function NodeDetail({gateway,network,node,showDetail,open,openResource,ro
     if (!node || !canRetry || !begin('retry')) return
     try {
       await nodeApi.retry(network,node)
-      onSuccess('已为 '+node.name+' 重新发起同步。')
+      onSuccess('已为 '+node.name+' 重新发起同步。',deployment(network,[node.id]))
       release()
     } catch (e) {fail(e)}
   }

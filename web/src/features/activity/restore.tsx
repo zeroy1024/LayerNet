@@ -1,3 +1,4 @@
+import {deployment,type Deployment} from '@/lib/policy/deployment'
 import {useSubmission} from '@/hooks/use-submission'
 import {useState, useRef} from 'react'
 import {useOverlay} from '@/hooks/use-overlay'
@@ -12,11 +13,11 @@ import {
 } from '@/components/ui'
 import {Compare} from './compare'
 
-export function Restore({network,rev,onClosed}:{network:Network;rev:number;onClosed:(restored:boolean)=>void}){
+export function Restore({network,rev,onClosed}:{network:Network;rev:number;onClosed:(restored:boolean,delivery?:Deployment)=>void}){
   const {pending:saving,error,setError,begin,fail}=useSubmission<'restore'>()
   const [base]=useState(network.revision)
-  const restored=useRef(false)
-  const {rootProps,close}=useOverlay(()=>onClosed(restored.current),saving)
+  const restored=useRef<{delivery?:Deployment}|null>(null)
+  const {rootProps,close}=useOverlay(()=>onClosed(!!restored.current,restored.current?.delivery),saving)
   const comparison=useQuery(diffOptions(network,rev,base))
   const {data,error:loadError}=comparison
   const stale=network.revision!==base || (!!data && data.revision!==base)
@@ -27,8 +28,8 @@ export function Restore({network,rev,onClosed}:{network:Network;rev:number;onClo
   async function restore(){
     if(!allowed||!data||!begin('restore'))return
     try{
-      await historyApi.restore(network,rev,data.revision)
-      restored.current=true
+      const saved=await historyApi.restore(network,rev,data.revision)
+      restored.current={delivery:deployment(network,saved?.affected??data.preview?.affected)}
       close()
     }catch(e){
       fail(e)

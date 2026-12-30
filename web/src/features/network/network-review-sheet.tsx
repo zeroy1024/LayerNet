@@ -1,3 +1,4 @@
+import {deployment,type Deployment} from '@/lib/policy/deployment'
 import {useSubmission} from '@/hooks/use-submission'
 import {useConfigPreview} from '@/hooks/use-config-preview'
 import {draftStatus, staleTarget} from '@/lib/policy/publication'
@@ -23,7 +24,7 @@ export function NetworkReviewSheet({network,config,draft,changes,newRange,mtuCha
   mtuChanged?:boolean
   unavailable?:string
   onClose:()=>void
-  onPublished:()=>void
+  onPublished:(delivery?:Deployment)=>void
 }) {
   const [base] = useState(network)
   const {pending,error,begin,fail}=useSubmission<'publish'>()
@@ -39,7 +40,7 @@ export function NetworkReviewSheet({network,config,draft,changes,newRange,mtuCha
     try {
       if (config) await api.updateConfig(base, config, draft)
       else await policyApi.save(base, draft)
-      onPublished()
+      onPublished(deployment(base,preview.query.data?.affected))
       close()
     } catch (e) {
       fail(e)
