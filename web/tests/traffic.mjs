@@ -2,7 +2,8 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {history,mirrorTraffic,nodeSpeed,shortRates,overviewHistory,trafficTimeAxis} from '../src/lib/traffic.ts'
 
-import {freshSnapshot,invalidations} from '../src/lib/runtime.ts'
+import {freshSnapshot} from '../src/lib/runtime.ts'
+import {invalidations} from '../src/queries/invalidation.ts'
 
 test('刷新后首个快照即可显示速率，零值和缺测分开处理',()=>{
   const node={id:'a',revision:2,online:true}

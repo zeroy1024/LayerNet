@@ -1,7 +1,9 @@
 import {lazy, Suspense, useState} from 'react'
 import {useQuery} from '@tanstack/react-query'
 import {CheckCircle2, ChevronRight, CircleAlert, CircleHelp} from 'lucide-react'
-import {message, request, serverNowSec, type Gateway} from '@/api'
+import {message, serverNowSec, type Gateway} from '@/api'
+import type {Incident,Runtime} from '@/api/system'
+import {incidentsOptions,measurementsOptions,statusOptions} from '@/queries/system'
 import {bytes,rate} from '@/lib/traffic'
 import {useOverlay} from '@/lib/use-overlay'
 import {Header} from '@/components/publish'
@@ -10,21 +12,6 @@ import {ScrollPanel, Alert, AlertDescription, Button, Dialog, DialogContent, Dia
 import '@/components/controller.css'
 
 const Trend=lazy(()=>import('./control-trend'))
-type Incident={rule:string;message:string;severity:'critical'|'warning';started:number;ended:number|null}
-type Runtime={
-  health:'healthy'|'degraded'|'unavailable'|'unknown';at:number;uptime_seconds:number
-  cpu_percent:number|null;rss_bytes:number|null;fds:number|null;http_p95_ms:number|null
-  requests_per_second?:number;reports_per_second?:number
-  streams:number;http_inflight:number;probe_ms:number;heartbeat_at:number|null;sample_at:number|null
-  db_bytes:number|null;wal_bytes:number|null;disk_available_bytes:number|null;backup_at:number|null
-  online?:number;synced?:number;failed?:number;pending?:number;fresh?:number
-  gateway_instances:number|null;gateway_connected?:number;gateway_errors?:number;relay_bps?:number|null
-  rpc_timeouts_total:number;rpc_seconds_total:number;rpc_calls_total:number;cleanup_ok:boolean|null
-  convergence_ms:number|null;reconcile_ms:number|null;converging:number
-  totals:Record<string,number>;alerts:Incident[]
-}
-type Status={sqlite:boolean;online:number;revisions:number;et:string;management_addr:string|null;management_listen?:string;version:string;runtime?:Runtime|null}
-export type Measurement={at:number;cpu:number|null;rss:number|null;p95:number|null}
 const healthLabels={healthy:'运行正常',degraded:'部分异常',unavailable:'不可用',unknown:'状态未知'}
 const stamp=(at:number)=>new Date(at*1000).toLocaleString('zh-CN',{hour12:false})
 const ms=(n?:number|null)=>n==null?'—':n+' ms'
@@ -66,7 +53,7 @@ function IncidentDetails({event,close}:{event:Incident;close:()=>void}){
 }
 function Incidents({recent=false}:{recent?:boolean}){
   const [selected,setSelected]=useState<Incident>()
-  const q=useQuery({queryKey:['control-events'],queryFn:()=>request<{events:Incident[]}>('/status/events'),refetchInterval:15_000,retry:false})
+  const q=useQuery(incidentsOptions)
   const incidents=q.data?.events.slice(0,recent?4:300)
   if(q.error)return <Alert variant="destructive"><CircleAlert/><AlertDescription>{message(q.error)}
     <Button variant="link" onClick={()=>void q.refetch()}>重试</Button></AlertDescription></Alert>
@@ -88,16 +75,15 @@ export function SystemEvents(){
 }
 
 function Trends({r}:{r?:Runtime}){
-  const [range,setRange]=useState('1h')
-  const query=useQuery({queryKey:['control-history',range],queryFn:()=>request<{points:Measurement[]}>('/status/history?range='+range),
-    refetchInterval:range==='1h'?5000:60_000,retry:false})
+  const [range,setRange]=useState<'1h'|'24h'>('1h')
+  const query=useQuery(measurementsOptions(range))
   const metrics=[
     {key:'cpu',name:'CPU 使用率',value:percent(r?.cpu_percent??null),help:'进程 CPU 时间占比，100% 对应一个逻辑核心。'},
     {key:'rss',name:'常驻内存',value:size(r?.rss_bytes),help:'LayerNet 进程当前占用的物理内存。'},
     {key:'p95',name:'API 延迟 P95',value:ms(r?.http_p95_ms),help:'近一分钟内 95% 的请求返回响应头所需的时间上界，按区间估算。'},
   ] as const
   return <SettingsGroup title="运行监控" actions={
-    <ToggleGroup className="select-group" aria-label="监控时段" value={[range]} spacing={1} onValueChange={([v])=>{if(v)setRange(v)}}>
+    <ToggleGroup className="select-group" aria-label="监控时段" value={[range]} spacing={1} onValueChange={([v])=>{if(v==='1h'||v==='24h')setRange(v)}}>
       <ToggleGroupItem value="1h">近 1 小时</ToggleGroupItem><ToggleGroupItem value="24h">24 小时</ToggleGroupItem>
     </ToggleGroup>}>
     <div className="control-series">{metrics.map(m=><div key={m.key}>
@@ -121,12 +107,7 @@ function Group({name,items,help}:{name:string;items:Row[];help?:string}){
 }
 
 export function ControllerStatus({gateway,events}:{gateway?:Gateway;events?:()=>void}){
-  const status=useQuery({queryKey:['status'],refetchInterval:5000,retry:false,queryFn:async()=>{
-    const value=await request<Status>('/status')
-    if(value.management_addr===undefined||!value.version||!value.et||
-      !Number.isInteger(value.online)||!Number.isInteger(value.revisions))throw Error('控制面状态不完整。')
-    return value
-  }})
+  const status=useQuery({...statusOptions,refetchInterval:5000})
   const info=status.data
   const snap=info?.runtime
   const r=snap && !status.error && snap.health!=='unknown' && Math.abs(serverNowSec()-snap.at)<16?snap:undefined

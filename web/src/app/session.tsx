@@ -5,7 +5,8 @@ import {sessionExpired} from '@/api/client'
 import { useForm } from 'react-hook-form'
 import { CircleAlert, KeyRound, Layers, LogIn, Moon, Sun } from 'lucide-react'
 import { App } from '@/App'
-import { request, message } from '@/api'
+import {message} from '@/api'
+import {sessionApi} from '@/api/session'
 import {
   Alert, AlertDescription, Button, Field, FieldError, FieldLabel, InputGroup, InputGroupAddon, InputGroupInput,
   Toaster, Tooltip, TooltipContent, TooltipTrigger,
@@ -25,12 +26,13 @@ export function Gate(){
     let active = true
     const expired = ()=>{ client.clear(); setReady(false); reset() }
     window.addEventListener(sessionExpired, expired)
-    request<{authenticated:boolean}>('/session').then(r=>{
+    const controller = new AbortController()
+    sessionApi.read(controller.signal).then(r=>{
       if (!active) return
       setReady(r.authenticated)
     })
       .catch(e=>{if(active)setConnectionError(message(e))})
-    return ()=>{active=false;window.removeEventListener(sessionExpired,expired)}
+    return ()=>{active=false;controller.abort();window.removeEventListener(sessionExpired,expired)}
   },[client,reset,attempt])
   useEffect(()=> ready ? subscribeToUpdates(client) : undefined, [client, ready])
   if (connectionError) return <div className="ln-login">
@@ -51,7 +53,7 @@ export function Gate(){
     </Tooltip>
     <form className="ln-form" noValidate aria-busy={isSubmitting} onSubmit={handleSubmit(async data=>{
       try {
-        await request('/login','POST',data)
+        await sessionApi.login(data)
         reset()
         setReady(true)
       } catch (e) {

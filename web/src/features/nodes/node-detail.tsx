@@ -1,9 +1,10 @@
+import {nodeApi} from '@/api/nodes'
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import {
   ArrowDown, ArrowUp, ChevronDown, ChevronUp, Circle, CircleAlert,
   Hexagon, KeyRound, RefreshCw, Route, Settings2, ShieldCheck, Waypoints, X,
 } from 'lucide-react'
-import { message, pathOf, request, serverNowMs, type NetworkNode } from '@/api'
+import { message, serverNowMs, type NetworkNode } from '@/api'
 import type { Policy, Telemetry } from '@/policy'
 import type { NodeInfo } from '@/lib/node-info'
 import { bytes } from '@/lib/traffic'
@@ -61,11 +62,7 @@ function ActivateDialog({network, node, onClose, onSuccess}:{
     setPending(true)
     setError('')
     try {
-      await request(pathOf(base.network, base.node)+'/activate', 'POST', {
-        revision: base.network.revision,
-        confirm_name: confirmation,
-        instance_id: base.node.instance_id,
-      })
+      await nodeApi.activate(base.network,base.node,confirmation)
       onSuccess('已允许该节点接收网络配置，正在同步。')
       close()
     } catch (e) {
@@ -154,7 +151,7 @@ export function NodeDetail({gateway,network,node,showDetail,open,openResource,ro
     setRetrying(true)
     setActionError('')
     try {
-      await request(pathOf(network, node)+'/retry', 'POST', {revision: network.revision})
+      await nodeApi.retry(network,node)
       onSuccess('已为 '+node.name+' 重新发起同步。')
     } catch (e) {
       setActionError(message(e))

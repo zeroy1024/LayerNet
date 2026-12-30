@@ -2,7 +2,10 @@ import {ReviewFields, ReviewWarnings} from '@/components/review'
 import {useState} from 'react'
 import {useQuery, useQueryClient} from '@tanstack/react-query'
 import {CircleAlert} from 'lucide-react'
-import {message, request} from '@/api'
+import {message} from '@/api'
+import {systemApi, type GatewaySettings as Settings} from '@/api/system'
+import {gatewayOptions} from '@/queries/system'
+import {inventoryChanged} from '@/queries/invalidation'
 import {Alert, AlertDescription, Button, Field, HelpLabel, Input} from '@/components/ui'
 import {ConfirmAction} from '@/components/confirm-action'
 import {useOverlay} from '@/lib/use-overlay'
@@ -10,12 +13,9 @@ import {Header} from '@/components/publish'
 import {SettingsGroup, SettingsSaveBar, SettingsSwitch} from '@/components/settings-controls'
 import {preventRepeat} from '@/lib/use-review-step'
 
-type Settings = {revision:number; address:string; enabled:boolean; relay_data:boolean}
-type Gateway = {listen:string; effective_address:string|null; settings:Settings}
-
 export function GatewaySettings(){
   const cache=useQueryClient()
-  const query=useQuery({queryKey:['gateway'],queryFn:()=>request<Gateway>('/gateway'),retry:false})
+  const query=useQuery(gatewayOptions)
   const [draft,setDraft]=useState<Settings>()
   const [review,setReview]=useState(false)
   const [saving,setSaving]=useState(false)
@@ -43,12 +43,12 @@ export function GatewaySettings(){
     setSaving(true)
     setError('')
     try {
-      const result=await request<Gateway>('/gateway','PUT',{...value,address})
-      cache.setQueryData(['gateway'],result)
+      const result=await systemApi.saveGateway({...value,address})
+      cache.setQueryData(gatewayOptions.queryKey,result)
       setDraft(undefined)
       setSaved(true)
       setReview(false)
-      for(const key of ['networks','status'])void cache.invalidateQueries({queryKey:[key]})
+      inventoryChanged(cache)
     } catch(e){
       setError(message(e))
       void query.refetch()

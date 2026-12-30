@@ -1,3 +1,4 @@
+import {keys} from '@/queries/keys'
 import {TableAction} from '@/components/table-action'
 import {useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode} from 'react'
 import {useQuery} from '@tanstack/react-query'
@@ -119,7 +120,7 @@ export function Publish({scope, title, subject, facts, description, draft, reset
   const blocked = unavailableDraft || pending
   const saveDirectly = !!direct && !danger && !stop && !batch
   const preview = useQuery({
-    queryKey: ['preview', base.id, base.revision, review ? {draft,resetMtu} : null],
+    queryKey: keys.policyPreview(base,review ? {draft,resetMtu} : null),
     queryFn: () => policyApi.preview(base, draft, undefined, resetMtu),
     retry: false,
     gcTime: 0,

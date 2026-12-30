@@ -6,8 +6,9 @@ import {
   Network as NetworkIcon, Plus, Route, Search, Settings2, ShieldCheck, Trash2, Waypoints, X,
 } from 'lucide-react'
 import type { Gateway, Network, NetworkNode } from '@/api'
-import { policyApi, type Policy } from '@/policy'
-import { useTelemetry } from '@/lib/runtime'
+import type {Policy} from '@/policy'
+import {policyOptions} from '@/queries/policy'
+import { useTelemetry } from '@/queries/telemetry'
 import { directCounts, nodeInfo, nodeSummary, type NodeInfo } from '@/lib/node-info'
 import { addressCapacity } from '@/lib/network-fields'
 import {
@@ -31,14 +32,6 @@ interface NetworksProps {
   configure: (network: Network) => void
   remove: (network: Network) => void
   openResource: (view:'nodes'|'routes'|'services'|'firewall'|'vpn'|'network', networkId:string, section?:'general')=>void
-}
-
-function policyQuery(network:Network) {
-  return {
-    queryKey:['policy',network.id,network.revision],
-    queryFn:()=>policyApi.read(network),
-    staleTime:Infinity, retry:false,
-  }
 }
 
 function needsAttention(node: NetworkNode) {
@@ -336,7 +329,7 @@ export function Nodes({gateway, network, initialStatus, open, create, allNetwork
   const attention = members.filter(needsAttention).length
   const waitingCount = members.filter(n=>n.state==='waiting').length
   const waitingView = status==='waiting'
-  const policy = useQuery({...policyQuery(network),enabled:members.length>0})
+  const policy = useQuery({...policyOptions(network),staleTime:Infinity,enabled:members.length>0})
   const showStats = (!waitingView && online>0) || !!selected?.online
   const telemetry = useTelemetry(network,showStats)
   const readings = telemetry.data

@@ -1,14 +1,15 @@
+import {useOverviewSamples} from '@/queries/traffic'
 import {lazy, Suspense, useEffect, useMemo, useState} from 'react'
 import {ArrowDown, ArrowRightLeft, ArrowUp, ChevronRight, CircleAlert, Hexagon} from 'lucide-react'
 import {message, serverNowMs, serverNowSec, type Network} from '@/api'
 import type {Telemetry} from '@/policy'
-import {add, bytes, overviewHistory, periods, nodeSpeed, shortRates, rate, throughput, total, useOverviewSamples, type Duplex} from '@/lib/traffic'
+import {add, bytes, overviewHistory, periods, nodeSpeed, shortRates, rate, throughput, total, type Duplex} from '@/lib/traffic'
 import {
   Alert, AlertDescription, Button, Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow, ToggleGroup, ToggleGroupItem,
   HelpTip,
 } from '@/components/ui'
-import {useViewChoice} from '@/lib/runtime'
+import {useViewChoice} from '@/hooks/use-view-choice'
 import '@/overview-traffic.css'
 
 const TrafficChart = lazy(()=>import('@/traffic-chart'))

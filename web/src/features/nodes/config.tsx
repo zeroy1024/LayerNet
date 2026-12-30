@@ -1,7 +1,10 @@
+import {nodeApi} from '@/api/nodes'
+import {keys} from '@/queries/keys'
+import {policyOptions} from '@/queries/policy'
 import { useId, useRef, useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { CircleAlert, ArrowUpRight, RotateCcw } from 'lucide-react'
-import { api, pathOf, request, message, type Configuration, type Network, type NetworkNode } from '@/api'
+import { api, message, type Configuration, type Network, type NetworkNode } from '@/api'
 import { policyApi, type Policy, type Settings } from '@/policy'
 import {
   Alert, AlertDescription, Button, Field, FieldLabel, HelpLabel, FieldDescription, FieldError, Input,
@@ -130,8 +133,7 @@ export function EditConfig({network,node,onClose,onSuccess,unavailable,retryOver
   const stale = base.network.id !== network.id || base.network.revision !== network.revision ||
     base.node?.id !== node?.id || base.node?.revision !== node?.revision || base.node?.instance_id !== node?.instance_id
   const policy = useQuery({
-    queryKey:['policy',base.network.id,base.network.revision],
-    queryFn:()=>policyApi.read(base.network),
+    ...policyOptions(base.network),
     enabled:!stale && !unavailable, staleTime:Infinity, retry:false,
   })
   const original = policy.data
@@ -189,7 +191,7 @@ export function EditConfig({network,node,onClose,onSuccess,unavailable,retryOver
   // The same object-level change and policy snapshot are previewed and committed
   // together. Never apply remaining fields in a second, unreviewed request.
   const review = useQuery({
-    queryKey:['preview',base.network.id,base.network.revision,preview?config:null,preview?draft:null],
+    queryKey:keys.configPreview(base.network,preview?config:null,preview?draft:null),
     enabled:preview && canReview && !!draft,
     queryFn:()=>policyApi.preview(base.network,draft!,config),
     gcTime:0, retry:false, refetchOnWindowFocus:false,
@@ -231,12 +233,10 @@ export function EditConfig({network,node,onClose,onSuccess,unavailable,retryOver
         await api.updateConfig(net,config,draft)
         onSuccess('已保存' + (member ? '节点配置' : '网络配置') + '，请在节点列表查看同步状态。')
       } else if (member && action === 'activate') {
-        await request(pathOf(net,member)+'/activate','POST',{
-          revision:net.revision,confirm_name:confirmation,instance_id:member.instance_id,
-        })
+        await nodeApi.activate(net,member,confirmation)
         onSuccess('已允许该节点接收网络配置，正在同步。')
       } else if (member) {
-        await request(pathOf(net,member)+'/retry','POST',{revision:net.revision})
+        await nodeApi.retry(net,member)
         onSuccess('已为 '+member.name+' 重新发起同步。')
       }
       close()

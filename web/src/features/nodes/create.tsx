@@ -1,15 +1,17 @@
 import {ReviewFields} from '@/components/review'
 import { useId, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
-import { skipToken, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { ArrowRightLeft, ChevronRight, CircleAlert, Check, Copy, Eye, EyeOff, Globe, KeyRound, Network as NetworkIcon, Route, ShieldCheck, Terminal } from 'lucide-react'
-import { api, clientCommand, message, request, type Enrollment, type Network, type NetworkNode } from '@/api'
+import { api, clientCommand, message, type Enrollment, type Network, type NetworkNode } from '@/api'
 import {
   addressCapacity, addressError, addressUsage, nameError, cidrError, mtuLimits, mtuError,
   networkHints, networkPool, occupiedAddresses,
 } from '@/lib/network-fields'
-import { policyApi } from '@/policy'
-import { nodeDependencies, type NodeDependency, type RemovalTarget } from '@/lib/node-removal'
+import {nodeApi} from '@/api/nodes'
+import {policyOptions,removalOptions} from '@/queries/policy'
+import {statusOptions} from '@/queries/system'
+import { type NodeDependency, type RemovalTarget } from '@/lib/node-removal'
 import {
   Alert, AlertDescription, AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -111,7 +113,7 @@ function EnrollmentResult({network, enrollment, onClose}: {
   const [error, setError] = useState('')
   const title = useRef<HTMLHeadingElement>(null)
   useCredentialWarning(!saved)
-  const status = useQuery({queryKey:['status'],queryFn:()=>request<{et:string}>('/status'),staleTime:Infinity,retry:false})
+  const status = useQuery({...statusOptions,staleTime:Infinity})
   const etVersion = status.data?.et ? 'EasyTier '+status.data.et : 'EasyTier'
   const node = network.nodes.find(n => n.id === enrollment.node.id) ?? enrollment.node
   const address = enrollment.management_url
@@ -173,7 +175,7 @@ function EnrollmentResult({network, enrollment, onClose}: {
 // The member list already subscribes to this revision. A policy read error
 // must never prevent an administrator from revoking a node.
 function GrantImpact({network,node}:{network:Network;node:NetworkNode}) {
-  const {data}=useQuery({queryKey:['policy',network.id,network.revision],queryFn:()=>policyApi.read(network),enabled:false})
+  const {data}=useQuery({...policyOptions(network),enabled:false})
   if (data && !data.network_options?.credentials?.[node.id]) return null
   return <p className="notice">{data?'此节点使用限时凭证，':'若此节点使用限时凭证，'}其他正式节点也将同步凭证变更，可能短暂断网。</p>
 }
@@ -192,8 +194,7 @@ export function CreateNode({network, rotate, onClose, onSuccess, unavailable, re
   const stale = base.network.id !== network.id || base.network.revision !== network.revision ||
     base.rotate?.id !== rotate?.id || base.rotate?.revision !== rotate?.revision
   const policy = useQuery({
-    queryKey:['policy',base.network.id,base.network.revision],
-    queryFn:()=>policyApi.read(base.network),
+    ...policyOptions(base.network),
     enabled:!base.rotate && !enrollment && !stale && !unavailable,
     refetchOnWindowFocus:false, retry:false,
   })
@@ -239,7 +240,7 @@ export function CreateNode({network, rotate, onClose, onSuccess, unavailable, re
       </ScrollPanel>
       <AlertDialogFooter>
         <AlertDialogCancel disabled={pending}>取消</AlertDialogCancel>
-        <AlertDialogAction type="button" variant={original.revoked?'default':'destructive'} disabled={blocked} onClick={()=>void submit(()=>api.rotate(base.network,original))}>
+        <AlertDialogAction type="button" variant={original.revoked?'default':'destructive'} disabled={blocked} onClick={()=>void submit(()=>nodeApi.rotate(base.network,original))}>
           {original.revoked ? pending?'授权中…':'确认重新授权' : pending?'轮换中…':'轮换凭据'}
         </AlertDialogAction>
       </AlertDialogFooter>
@@ -253,7 +254,7 @@ export function CreateNode({network, rotate, onClose, onSuccess, unavailable, re
           <DialogTitle>接入节点</DialogTitle>
           <DialogDescription className="sr-only">在所选网络中创建节点并生成管理凭据。</DialogDescription>
         </DialogHeader>
-        <form noValidate onSubmit={handleSubmit(fields=>submit(()=>api.addNode(base.network,{
+        <form noValidate onSubmit={handleSubmit(fields=>submit(()=>nodeApi.addNode(base.network,{
           name:fields.name.trim(), ip:fields.ip.trim() || undefined, revision:base.network.revision,
         })))} onKeyDownCapture={preventRepeat} onChange={()=>setError('')}
           aria-describedby={error ? id+'-error' : undefined} autoComplete="off">
@@ -359,10 +360,8 @@ export function ConfirmAction({network, node, revoke, onClose, onSuccess, onVisi
   // Check a fresh snapshot without replacing the node list's policy cache.
   // DELETE guards the live session and validates the revision and remaining policy before commit.
   const check = useQuery({
-    queryKey:['node-removal',base.network.id,base.network.revision,base.node?.id],
-    queryFn:removal ? async ()=>nodeDependencies(base.network,removal,await policyApi.read(base.network)) : skipToken,
+    ...removalOptions(base.network,removal),
     enabled:!!removal && !reason && !pending,
-    gcTime:0, retry:false,
   })
   const checking = check.isPending || check.fetchStatus!=='idle'
   const dependencies = removal && !reason && !checking && check.isSuccess ? check.data : []
@@ -391,7 +390,7 @@ export function ConfirmAction({network, node, revoke, onClose, onSuccess, onVisi
     setError('')
     try {
       if (revoke) {
-        await api.revoke(base.network, node)
+        await nodeApi.revoke(base.network, node)
         onSuccess('已撤销 ' + name + ' 的授权')
       } else {
         await api.remove(base.network, base.node)

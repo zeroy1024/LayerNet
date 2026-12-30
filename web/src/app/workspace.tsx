@@ -6,7 +6,10 @@ import { Circle, CircleAlert, Ellipsis, Layers, LogOut, Moon, PanelLeftClose, Pa
 import { locationFor, navigation, pageKey, standalone, type Page, type View } from '@/lib/navigation'
 import { NetworkSwitcher } from '@/components/network-switcher'
 import { WorkspaceSearch } from '@/components/workspace-search'
-import { api, message, request, type Network, type Overview } from '@/api'
+import {message,type Network} from '@/api'
+import {sessionApi} from '@/api/session'
+import {networksOptions} from '@/queries/networks'
+import {networkChanged, refreshAfterRestore, rememberCreated} from '@/queries/invalidation'
 import { ImportResult, Operations, useImportSession } from '@/features/system/operations'
 import { Networks, Nodes } from '@/features/nodes/lists'
 import {
@@ -61,12 +64,7 @@ export function Workspace({search,router}:WorkspaceProps) {
     if (!search.focus || search.view==='connections') viewport?.scrollTo(0,0)
   }, [search.view, search.network, search.section, search.vpn_network, search.focus, search.detail])
 
-  const overview = useQuery({
-    queryKey: ['networks'],
-    queryFn: api.list,
-    retry: false,
-    refetchInterval: 10_000,
-  })
+  const overview = useQuery(networksOptions)
   const networks = overview.data?.networks ?? []
   const network = search.network ? networks.find(n => n.id === search.network) : networks[0]
   const missing = !!overview.data && !!search.network && !network && !standalone(search.view)
@@ -108,13 +106,13 @@ export function Workspace({search,router}:WorkspaceProps) {
     void router.navigate({to:'/',search:{view:'vpn',network:network?.id ?? '',vpn_network,focus}})
   const openGateways = (focus?:string) => go('vpn', network?.id ?? '', 'gateways', focus)
   const close = () => setModal(active => active === modal ? undefined : active)
-  const refresh = () => cache.invalidateQueries({predicate: q=>q.queryKey[0]!=='preview'})
+  const refresh = () => refreshAfterRestore(cache)
   async function logout() {
     if (loggingOut) return
     const generation=sessionGeneration()
     setLoggingOut(true)
     try {
-      await request('/logout','POST')
+      await sessionApi.logout()
       expireSession(generation)
     } catch (error) {
       setLoggingOut(false)
@@ -123,17 +121,12 @@ export function Workspace({search,router}:WorkspaceProps) {
   }
   const changed = (text:string) => {
     add({title:text, type:'success'})
-    void cache.invalidateQueries({queryKey:['networks']})
-    if (network) for (const key of ['events','stats']) {
-      void cache.invalidateQueries({queryKey:[key,network.id]}, {cancelRefetch:false})
-    }
+    networkChanged(cache,network)
   }
   const created = (createdNetwork: Network) => {
     // The create response is authoritative. Don't resolve its route against
     // the pre-create list or navigate later from a delayed refresh.
-    cache.setQueryData<Overview>(['networks'], current =>
-      !current || current.networks.some(item => item.id === createdNetwork.id)
-        ? current : {...current,networks:[...current.networks,createdNetwork]})
+    rememberCreated(cache,createdNetwork)
     go('nodes',createdNetwork.id)
     retryOverview()
   }

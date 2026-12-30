@@ -8,7 +8,10 @@ import {
   CircleAlert, Activity as ActivityIcon, Check, ChevronRight, Copy, RotateCcw,
   Upload, Eye, EyeOff, Terminal, Search, Sun, Moon, Monitor, X,
 } from 'lucide-react'
-import {api, clientCommand, message, request, pathOf, type Gateway, type Enrollment, type Network} from '@/api'
+import {clientCommand,message,type Gateway,type Enrollment,type Network} from '@/api'
+import {historyApi,importApi,type Snapshot,type Diff,type Imported} from '@/api/history'
+import {eventsOptions,historyOptions,diffOptions} from '@/queries/networks'
+import {inventoryChanged} from '@/queries/invalidation'
 import type {Advanced,Policy,Preview,Settings} from '@/policy'
 import {advancedErrors,advancedName,advancedText,options} from '@/components/config-options'
 import {addressListError, allowsPorts, entryError, objectIdOf, portsError, protocolsError, resolveObjects, sortProtocols, transport} from '@/lib/firewall'
@@ -50,9 +53,6 @@ type Props = {
   refresh:()=>void
   importSession:ImportSession
 }
-type Snapshot={name:string;cidr:string;mtu:number;nodes:{id:string;name:string;ip:string;mtu_override:number|null}[];policy:Policy}
-type Revision={revision:number;summary:string;at:number}
-type Diff={revision:number;current:Snapshot;snapshot:Snapshot;blocked:string|null;preview:Preview|null}
 const time=(v:number)=>new Date(v*1000).toLocaleString('zh-CN',{hour12:false})
 const labels:Record<string,string>={online:'上线',offline:'断开',loss:'丢包超限',recovered:'链路恢复',change:'变更',applied:'同步',error:'失败',audit:'操作'}
 
@@ -187,11 +187,7 @@ function Restore({network,rev,onClosed}:{network:Network;rev:number;onClosed:(re
   const submitted=useRef(false)
   const restored=useRef(false)
   const {rootProps,close}=useOverlay(()=>onClosed(restored.current),saving)
-  const path=pathOf(network)+'/history/'+rev
-  const comparison=useQuery({
-    queryKey:['diff',network.id,rev,base],queryFn:()=>request<Diff>(path),
-    retry:false,gcTime:0,refetchOnWindowFocus:false,
-  })
+  const comparison=useQuery(diffOptions(network,rev,base))
   const {data,error:loadError}=comparison
   const stale=network.revision!==base || (!!data && data.revision!==base)
   // React Query can return cached data and a refetch error at the same time.
@@ -203,7 +199,7 @@ function Restore({network,rev,onClosed}:{network:Network;rev:number;onClosed:(re
     submitted.current=true
     setSaving(true)
     try{
-      await request(path+'/restore','POST',{revision:data.revision})
+      await historyApi.restore(network,rev,data.revision)
       restored.current=true
       close()
     }catch(e){
@@ -256,14 +252,8 @@ function Activity({network,refresh,section,eventFilter='events',onEventFilter,sh
   const versions=section==='versions'
   const tab:EventFilter=versions?'events':eventFilter
   const alerts=tab==='alerts'
-  const events=useQuery({
-    queryKey:['events',network.id],queryFn:()=>api.events(network),
-    refetchInterval:30_000,enabled:!versions,
-  })
-  const history=useQuery({
-    queryKey:['history',network.id,network.revision],queryFn:()=>request<{versions:Revision[]}>(pathOf(network)+'/history'),
-    enabled:versions,
-  })
+  const events=useQuery({...eventsOptions(network),enabled:!versions})
+  const history=useQuery({...historyOptions(network),enabled:versions})
   const query=versions?history:events
   const needle=search.trim().toLowerCase()
   const byId=new Map(network.nodes.map(n=>[n.id,n]))
@@ -540,7 +530,7 @@ function ImportPage({importSession}:Pick<Props,'importSession'>){
     setTask('正在校验导入…')
     setError('')
     try{
-      const preview=await request<Preview>('/import/preview','POST',payload)
+      const preview=await importApi.preview(payload)
       if(job===sequence.current)setReview({preview,payload})
     }catch(e){if(job===sequence.current)setError(message(e))}
     finally{if(job===sequence.current)setTask('')}
@@ -617,8 +607,6 @@ function ImportPage({importSession}:Pick<Props,'importSession'>){
   </section>
 }
 
-type Imported = {network:Network;enrollments:Enrollment[]}
-
 export function ImportResult({importSession}:{importSession:ImportSession}){
   const {review}=importSession
   return review?<ImportDialog review={review} importSession={importSession}/>:null
@@ -652,10 +640,9 @@ function ImportDialog({review,importSession}:{review:CheckedImport;importSession
     posted.current=true
     setSaving(true)
     try{
-      const imported=await request<Imported>('/import','POST',payload)
+      const imported=await importApi.create(payload)
       setResult(imported)
-      void cache.invalidateQueries({queryKey:['networks']})
-      void cache.invalidateQueries({queryKey:['status']})
+      inventoryChanged(cache)
     }catch(e){
       setError(message(e))
     }finally{setSaving(false)}

@@ -4,7 +4,7 @@ import {GridComponent,TooltipComponent} from 'echarts/components'
 import {LineChart} from 'echarts/charts'
 import {CanvasRenderer} from 'echarts/renderers'
 import {bytes} from '@/lib/traffic'
-import type {Measurement} from './controller'
+import type {Measurement} from '@/api/system'
 
 use([LineChart,GridComponent,TooltipComponent,CanvasRenderer])
 export default function Trend({points,field,label,day}:{

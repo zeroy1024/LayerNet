@@ -1,5 +1,5 @@
 import {useEffect, useLayoutEffect, useReducer, useRef, useState, useSyncExternalStore, type CSSProperties} from 'react'
-import {useViewChoice} from '@/lib/runtime'
+import {useViewChoice} from '@/hooks/use-view-choice'
 import {
   BaseEdge, EdgeLabelRenderer, Handle, Position, type Edge, type EdgeProps, type Node, type NodeProps,
 } from '@xyflow/react'

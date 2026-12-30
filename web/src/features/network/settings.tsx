@@ -1,3 +1,4 @@
+import {keys} from '@/queries/keys'
 import {TableAction} from '@/components/table-action'
 import { addressNumber, addressUsage, mtuError, mtuLimits, nameError, networkHints, networkPool, occupiedAddresses, portLimits } from '@/lib/network-fields'
 import { api, message, type Configuration, type Gateway, type Network, type NetworkNode } from '@/api'
@@ -156,7 +157,7 @@ function NetworkReviewSheet({network,config,draft,changes,newRange,mtuChanged,un
   const stale = network.id !== base.id || network.revision !== base.revision
   const blocked = !rootProps.open || pending || stale || !!unavailable
   const review = useQuery({
-    queryKey:['preview', base.id, base.revision, config ?? null, draft],
+    queryKey:keys.configPreview(base,config??null,draft),
     queryFn:()=>policyApi.preview(base, draft, config),
     enabled:!blocked,
     gcTime:0,

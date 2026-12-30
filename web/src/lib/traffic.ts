@@ -1,32 +1,7 @@
-import {useQuery} from '@tanstack/react-query'
-import {pathOf, request, type Network} from '../api.ts'
-import type {Telemetry} from '../policy'
+import type {Duplex,NodeHistory,OverviewSamples,Point,Sample,Telemetry} from '../api/telemetry.ts'
+export type {Duplex,Point,Sample} from '../api/telemetry.ts'
 
 export const periods = {'15':'近 15 分钟','60':'近 1 小时','360':'近 6 小时','1440':'近 24 小时'}
-
-export type Sample = {node_id:string; minute:number; rx:number; tx:number; counter_epoch:string}
-export type Duplex = {rx:number|null; tx:number|null}
-export type Point = Duplex & {minute:number}
-
-export function useSamples(network:Network,nodeId:string) {
-  return useQuery({
-    queryKey:['samples',network.id,nodeId],
-    queryFn:()=>request<{samples:Sample[]}>(pathOf(network)+'/samples?node_id='+encodeURIComponent(nodeId)),
-    enabled:network.nodes.length>0,
-    staleTime:15_000,refetchInterval:30_000,
-  })
-}
-
-type OverviewSamples = {peaks:Record<string,Duplex>;points:Point[];nodes:(NodeHistory & {node_id:string})[]}
-
-export function useOverviewSamples(network:Network) {
-  return useQuery({
-    queryKey:['samples',network.id,'overview',network.nodes.map(n=>n.id)],
-    queryFn:()=>request<OverviewSamples>(pathOf(network)+'/samples?overview=true'),
-    enabled:network.nodes.length>0,
-    staleTime:15_000,refetchInterval:30_000,
-  })
-}
 
 function format(n:number|null|undefined, base:number, units:string[]) {
   if (n==null || !Number.isFinite(n) || n<0) return '—'
@@ -47,8 +22,6 @@ export function add(sum:Duplex,delta:Duplex) {
 function difference(before:number,after:number,scale:number) {
   return Number.isFinite(before) && Number.isFinite(after) && before>=0 && after>=before ? (after-before)*scale : null
 }
-
-type NodeHistory = {day:Duplex; recent:Point[]}
 
 // The API returns the last counter reading of each minute in chronological
 // order. Require adjacent readings per node before adding to the network.

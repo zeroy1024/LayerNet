@@ -1,5 +1,6 @@
 import type {QueryClient} from '@tanstack/react-query'
-import {invalidations} from '../lib/runtime.ts'
+import {invalidateUpdates} from '../queries/invalidation.ts'
+import {sessionApi} from '../api/session.ts'
 import {expireSession, sessionGeneration} from '../api/client.ts'
 
 export function subscribeToUpdates(client:QueryClient) {
@@ -15,16 +16,14 @@ export function subscribeToUpdates(client:QueryClient) {
     if (batch!==undefined) return
     batch=window.setTimeout(()=>{
       batch=undefined
-      for (const queryKey of invalidations(pending)) {
-        void client.invalidateQueries({queryKey},{cancelRefetch:false})
-      }
+      invalidateUpdates(client,pending)
       pending.clear()
     },500)
   }
   let reconnecting=false
   const listen=async()=>{
     try{
-      const res=await fetch('/api/v1/stream',{headers:{'X-LayerNet':'1'},signal:controller.signal})
+      const res=await sessionApi.stream(controller.signal)
       if(controller.signal.aborted || owner!==sessionGeneration())return
       if(res.status===401){expireSession(owner);return}
       if(!res.ok || !res.body) throw Error()

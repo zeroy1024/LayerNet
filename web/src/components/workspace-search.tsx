@@ -3,7 +3,7 @@ import {useQuery} from '@tanstack/react-query'
 import {ArrowRightLeft, Hexagon, KeyRound, Network as NetworkIcon, Route, Search, ShieldCheck, type LucideIcon} from 'lucide-react'
 import type {Network} from '../api'
 import {transport} from '@/lib/firewall'
-import {policyApi} from '../policy'
+import {policyOptions} from '@/queries/policy'
 import {destinations, pageKey, standalone, type View} from '@/lib/navigation'
 import {
   Button, Combobox, ComboboxTrigger, ComboboxInput, ComboboxList, ComboboxContent, ComboboxItem, ComboboxEmpty,
@@ -27,8 +27,7 @@ export function WorkspaceSearch({network,networks,go,inspect,openVpnNetwork}:{
 }) {
   const [open,setOpen] = useState(false)
   const policy = useQuery({
-    queryKey:['policy',network?.id,network?.revision],
-    queryFn:()=>policyApi.read(network!),
+    ...policyOptions(network),
     enabled:open && !!network,
     staleTime:Infinity,
     retry:false,

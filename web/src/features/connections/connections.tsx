@@ -1,18 +1,21 @@
 import {Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState} from 'react'
 import {useQuery} from '@tanstack/react-query'
-import {useTelemetry, useViewChoice} from '@/lib/runtime'
+import {useTelemetry} from '@/queries/telemetry'
+import {useSamples} from '@/queries/traffic'
+import {useViewChoice} from '@/hooks/use-view-choice'
+import {policyOptions} from '@/queries/policy'
 import {
   Background, Panel, ReactFlow, useNodesState,
   type Edge, type Node as FlowNode, type ReactFlowInstance,
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
-import {add, bytes, history, periods, total, useSamples, type Duplex} from '@/lib/traffic'
+import {add, bytes, history, periods, total, type Duplex} from '@/lib/traffic'
 import {
   CircleAlert, Activity, ArrowDown, ArrowRight, ArrowRightLeft, ArrowUp, Maximize,
   ChevronRight, Circle, Hexagon, Minus, Network as NetworkIcon, Plus,
 } from 'lucide-react'
 import {message, serverNowMs, type Network, type NetworkNode} from '@/api'
-import {policyApi, type Stats, type Telemetry} from '@/policy'
+import {type Stats, type Telemetry} from '@/policy'
 import {branchesFor, branchLayout, coreLayout, topologyResources, type TopologyResource} from '@/lib/topology-layout'
 import {
   LayerMenu, ResourceDetails, ResourceEdge, ResourceList, ResourceNode, type OpenResource, type ResourcePoint,
@@ -569,7 +572,7 @@ function ConnectionView({network,section,openPath,openResource,selectNode,initia
   const nodes = network.nodes
   const telemetry = useTelemetry(network,nodes.length>0)
   const policy=useQuery({
-    queryKey:['policy',network.id,network.revision],queryFn:()=>policyApi.read(network),staleTime:Infinity,
+    ...policyOptions(network),staleTime:Infinity,
     enabled:view==='topology' && !!nodes.length && (!network.resources || !!network.resources.routes.enabled || !!network.resources.vpn.enabled),
   })
   const resources=useMemo(()=>policy.data?topologyResources(nodes,policy.data):[],[nodes,policy.data])

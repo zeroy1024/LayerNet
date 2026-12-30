@@ -1,3 +1,4 @@
+import {policyApi} from '@/api/policy'
 import {useId, useRef, useState} from 'react'
 import {ChevronLeft, ChevronRight, CircleAlert, FileUp, Search} from 'lucide-react'
 import {
@@ -5,8 +6,8 @@ import {
   InputGroupAddon, InputGroupInput, Label, Spinner, Textarea,
   ScrollArea,
 } from '@/components/ui'
-import {message, pathOf, request, type Network} from '@/api'
-import {derpCandidates, derpLimit, matchEndpoint, sourceError, sourceLimit, type DerpMap} from '@/lib/derp'
+import {message, type Network} from '@/api'
+import {derpCandidates, derpLimit, matchEndpoint, sourceError, sourceLimit} from '@/lib/derp'
 import type {DerpEndpoint} from '@/lib/network-options'
 
 // Stored by the editor so returning from Publish's preview preserves the exact
@@ -40,7 +41,7 @@ export function DerpImport({network,saved,draft,change}:{
       const raw=file?await file.text():source
       const problem=sourceError(raw,!!file)
       if (problem) throw Error(problem)
-      const parsed=await request<DerpMap>(pathOf(network)+'/derp-map','POST',{source:raw.trim()})
+      const parsed=await policyApi.derpMap(network,raw.trim())
       change({source:file?'':source,result:derpCandidates(saved,parsed),selected:new Set()})
       setPage(0)
       setQuery('')

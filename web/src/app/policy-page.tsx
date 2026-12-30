@@ -2,8 +2,9 @@ import {lazy, useEffect, useState} from 'react'
 import {keepPreviousData, useQuery} from '@tanstack/react-query'
 import {CircleAlert} from 'lucide-react'
 import {message, type Network, type Overview} from '@/api'
-import {policyApi, type Policy} from '@/policy'
-import {useTelemetry} from '@/lib/runtime'
+import type {Policy} from '@/policy'
+import {policyOptions} from '@/queries/policy'
+import {useTelemetry} from '@/queries/telemetry'
 import {nodeInfo} from '@/lib/node-info'
 import type {Scope} from '@/components/publish'
 import {Alert, AlertDescription, Button, Spinner} from '@/components/ui'
@@ -27,8 +28,7 @@ export function PolicyPage({network, gateway, view, configure, onSuccess, enroll
   onSuccess:(text:string)=>void; enroll:()=>void
 }) {
   const policy = useQuery({
-    queryKey:['policy', network.id, network.revision],
-    queryFn:()=>policyApi.read(network),
+    ...policyOptions(network),
     // Keep an open editor mounted so a newer version can invalidate its draft.
     placeholderData: keepPreviousData,
     refetchOnWindowFocus: false,

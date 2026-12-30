@@ -1,3 +1,4 @@
+import {eventsOptions} from '@/queries/networks'
 import {memo, useEffect, useMemo, useRef, useState} from 'react'
 import {useQuery} from '@tanstack/react-query'
 import {
@@ -11,8 +12,8 @@ import {
   Alert, AlertDescription, Button, Empty, EmptyHeader, EmptyMedia, EmptyTitle, ScrollArea,
   Tooltip, TooltipTrigger, TooltipContent,
 } from '@/components/ui'
-import {api, message, type Network, type NetworkEvent, type NetworkNode} from '@/api'
-import {useTelemetry} from '@/lib/runtime'
+import {message, type Network, type NetworkEvent, type NetworkNode} from '@/api'
+import {useTelemetry} from '@/queries/telemetry'
 import {connectivity, type Link} from '@/lib/connectivity'
 import {previewLayout} from '@/lib/topology-layout'
 import type {View} from '@/lib/navigation'
@@ -94,8 +95,7 @@ export function NetworkOverview({network,go,enroll,openPath}:OverviewProps) {
   const focused=nodes.slice(0,previewLimit).find(n=>n.id===focus)
   const gatewayIds=mapGateways(network)
   const telemetry=useTelemetry(network,!!nodes.length)
-  const activity=useQuery({queryKey:['events',id],queryFn:()=>api.events(network),
-    enabled:!!nodes.length,refetchInterval:30_000})
+  const activity=useQuery({...eventsOptions(network),enabled:!!nodes.length})
   // Keep the last topology through a transient poll failure. The motion
   // clock stops emitting when the individual measurements expire.
   const readings=telemetry.data

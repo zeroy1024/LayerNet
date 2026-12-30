@@ -1,10 +1,12 @@
-import {expireSession, sessionGeneration} from '@/api/client'
+import {expireSession} from '@/api/client'
+import {maintenanceApi,type BackupPolicy as Policy,type Schedule,type Snapshot} from '@/api/maintenance'
+import {maintenanceOptions,sessionOptions} from '@/queries/system'
 import {ReviewFields} from '@/components/review'
 import {TableAction} from '@/components/table-action'
 import {useState} from 'react'
 import {useQuery} from '@tanstack/react-query'
 import {Archive, ChevronRight, CircleAlert} from 'lucide-react'
-import {request,message} from '@/api'
+import {message} from '@/api'
 import {bytes} from '@/lib/traffic'
 import {useOverlay} from '@/lib/use-overlay'
 import {preventRepeat} from '@/lib/use-review-step'
@@ -17,27 +19,15 @@ import {
   Table, TableHeader, TableHead, TableBody, TableRow, TableCell,
 } from '@/components/ui'
 
-type Policy = {revision:number;enabled:boolean;interval_hours:number;keep_count:number}
-type Schedule = {policy:Policy;last_at:number|null;next_at:number|null;retry_at:number|null;readable:boolean}
-type Snapshot = {id:string;automatic:boolean;kind:'backup'|'restored';bytes:number;at:number}
-type Maintenance = {
-  sqlite:boolean;bytes:number;directory:string;files:Snapshot[];schedule:Schedule|null
-  admin:{sessions:number;remaining:number|null;events:[number,string][]}
-}
-type Session = {authenticated:boolean}
 const stamp=(at:number)=>new Date(at*1000).toLocaleString('zh-CN',{hour12:false})
 const filename=(file:Snapshot)=>(file.automatic?'auto-':'')+file.id+'.'+file.kind
 function useMaintenance(){
-  return useQuery({queryKey:['maintenance'],queryFn:()=>request<Maintenance>('/maintenance'),refetchInterval:30000})
+  return useQuery(maintenanceOptions)
 }
 
 export function Account(){
   const details=useMaintenance()
-  const session=useQuery({queryKey:['session'],queryFn:async()=>{
-    const value=await request<Session>('/session')
-    if(typeof value.authenticated!=='boolean')throw Error('会话信息不完整。')
-    return value
-  }})
+  const session=useQuery(sessionOptions)
   const auth=session.isSuccess?session.data:undefined
   const admin=details.isSuccess?details.data.admin:undefined
   const login=()=>expireSession()
@@ -77,7 +67,7 @@ function SnapshotConfirm({job,done,cancel}:{job:Job;done:(id:string)=>void;cance
     setPending(true)
     setError('')
     try{
-      const result=await request<{id:string}>('/backups/'+encodeURIComponent(source.id)+'/restore','POST',undefined,300_000)
+      const result=await maintenanceApi.restore(source.id)
       done(result.id)
       close()
     }catch(e){setError(message(e));setPending(false)}
@@ -124,7 +114,7 @@ function BackupSettings({schedule,refresh}:{schedule:Schedule;refresh:()=>Promis
     setSaving(true)
     setError('')
     try {
-      await request<Policy>('/maintenance/backup-policy','PUT',value,30_000)
+      await maintenanceApi.save(value)
       setDraft(undefined)
       setSaved(true)
     }catch(e){setError(message(e))}
@@ -159,13 +149,7 @@ function BackupSettings({schedule,refresh}:{schedule:Schedule;refresh:()=>Promis
 }
 
 async function downloadBackup(file:Snapshot){
-  const owner=sessionGeneration()
-  const response=await fetch('/api/v1/backups/'+encodeURIComponent(file.id)+'/download',{
-    cache:'no-store',redirect:'error',headers:{'X-LayerNet':'1'},
-  })
-  if(response.status===401)expireSession(owner)
-  if(!response.ok)throw Error((await response.json().catch(()=>null))?.error||'备份下载失败')
-  const url=URL.createObjectURL(await response.blob())
+  const url=URL.createObjectURL(await maintenanceApi.download(file.id))
   const link=document.createElement('a')
   link.href=url
   link.download=filename(file)
@@ -187,7 +171,7 @@ export function MaintenancePage(){
     setBackupError('')
     setCompleted(undefined)
     try {
-      const result=await request<{id:string}>('/backups','POST',undefined,300_000)
+      const result=await maintenanceApi.create()
       setCompleted(result.id)
       await state.refetch()
     } catch(e) {setBackupError(message(e))}

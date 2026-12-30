@@ -1,7 +1,7 @@
 import {useState} from 'react'
 import {ArrowUpRight, Pencil} from 'lucide-react'
 import {serverNowSec} from '@/api'
-import {useTelemetry} from '@/lib/runtime'
+import {useTelemetry} from '@/queries/telemetry'
 import type {Route, Policy} from '@/policy'
 import {useOverlay} from '@/lib/use-overlay'
 import {defaultReceives} from '@/lib/route-assignment'

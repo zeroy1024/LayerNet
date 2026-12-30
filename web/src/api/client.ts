@@ -25,7 +25,17 @@ export function syncServerClock(response: Response) {
   }
 }
 
-export async function request<T>(path: string, method = 'GET', body?: unknown, timeout = 15_000): Promise<T> {
+// Queries may stop a read. A submitted mutation has its own server-side
+// lifecycle and must not be cancelled when its caller unmounts.
+export function read<T>(path: string, signal?: AbortSignal) {
+  return send<T>(path, 'GET', undefined, 15_000, signal)
+}
+
+export function request<T>(path: string, method = 'GET', body?: unknown, timeout = 15_000) {
+  return send<T>(path, method, body, timeout)
+}
+
+async function send<T>(path: string, method: string, body: unknown, timeout: number, signal?: AbortSignal): Promise<T> {
   const owner = generation
   const response = await fetch('/api/v1' + path, {
     method,
@@ -33,7 +43,7 @@ export async function request<T>(path: string, method = 'GET', body?: unknown, t
     redirect: 'error',
     headers: { 'Content-Type': 'application/json', 'X-LayerNet': '1' },
     body: body === undefined ? undefined : JSON.stringify(body),
-    signal: AbortSignal.timeout(timeout),
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeout)]) : AbortSignal.timeout(timeout),
   })
   syncServerClock(response)
   if (response.status === 401 && path !== '/login') expireSession(owner)
