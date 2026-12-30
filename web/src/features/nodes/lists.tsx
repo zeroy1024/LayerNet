@@ -191,6 +191,7 @@ export interface NodesProps {
   focus?: string
   vpnFocus?: boolean
   overviewError?: string
+  retryOverview: ()=>void
   openVpnNetwork: (id:string,focus?:string)=>void
   detail?: string
   showDetail: (id?: string) => void
@@ -321,7 +322,7 @@ function MemberRow({network, node, info, direct, open, openResource, rotate, rev
 }
 
 export function Nodes({gateway, network, initialStatus, open, create, allNetworks, remove, rotate, revoke, onSuccess, openResource, focus, detail, showDetail,
-  openVpnNetwork,vpnFocus,overviewError}:NodesProps) {
+  openVpnNetwork,vpnFocus,overviewError,retryOverview}:NodesProps) {
   const [search, setSearch] = useState('')
   const filter = initialStatus ?? (focus==='issues' ? 'attention' : focus==='applied' || focus==='online' ? focus : undefined)
   const [status, setStatus] = useState<Status>(filter??'all')
@@ -362,11 +363,11 @@ export function Nodes({gateway, network, initialStatus, open, create, allNetwork
   const matching = (id:Status)=>results.filter(n=>matchesStatus(n,id,summaries?.get(n.id)))
   const nodes = matching(status)
   const inspecting = detail !== undefined
-  const detailBase = inspecting ? {
+  const policyScope = {
     network, onSuccess, enroll:create,
     unavailable:overviewError ?? (policy.isError ? '无法读取节点配置。' : policy.isPending ? '正在读取节点配置…' : undefined),
-    retryPolicy:!overviewError && policy.isError && !policy.isFetching ? ()=>void policy.refetch() : undefined,
-  } : undefined
+    retryPolicy:overviewError ? retryOverview : policy.isError && !policy.isFetching ? ()=>void policy.refetch() : undefined,
+  }
   const activePool = nodes.some(n=>n.id===detail) ? nodes : members
   const activeIndex = selected ? activePool.findIndex(n=>n.id===selected.id) : -1
   const prevNode = activeIndex > 0 ? activePool[activeIndex - 1] : undefined
@@ -510,22 +511,19 @@ export function Nodes({gateway, network, initialStatus, open, create, allNetwork
         <span className="floating-bar-status"><Circle aria-hidden className="dot blue"/>已选 <strong>{pickedNodes.length}</strong> 台节点</span>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <Button variant="ghost" onClick={()=>setSelectedIds([])}>取消选择</Button>
-          <Button disabled={!policy.isSuccess} onClick={()=>{
-            if (policy.isSuccess) setBatch({nodes:pickedNodes,policy:policy.data})
+          <Button disabled={!!policyScope.unavailable || !policy.isSuccess} onClick={()=>{
+            if (!policyScope.unavailable && policy.isSuccess) setBatch({nodes:pickedNodes,policy:policy.data})
           }}><Settings2/>批量修改覆盖配置</Button>
         </div>
       </div>}
     </>}
-    {batch && <BatchConfig nodes={batch.nodes} scope={{
-      network, policy:batch.policy, onSuccess, enroll:create,
-      unavailable:policy.isError ? '无法读取节点配置。' : policy.isPending ? '正在读取节点配置…' : undefined,
-      retryPolicy:policy.isError && !policy.isFetching ? ()=>void policy.refetch() : undefined,
-    }} onClose={()=>setBatch(undefined)} onPublished={()=>setSelectedIds([])}/>}
+    {batch && <BatchConfig nodes={batch.nodes} scope={{...policyScope,policy:batch.policy}} onClose={()=>setBatch(undefined)} onPublished={()=>setSelectedIds([])}/>}
   </section>
   {inspecting && <>
     <div className="node-inspector-scrim" aria-hidden="true" onClick={()=>showDetail()}/>
-    <NodeDetail gateway={gateway} network={network} node={selected} info={selected ? details?.get(selected.id) : undefined}
-      policy={policy.isSuccess ? policy.data : undefined} policyScope={detailBase} readings={readings} open={open} openResource={openResource}
+    {/* Keep the list's selection and filters. Actions and errors belong to one node. */}
+    <NodeDetail key={detail} gateway={gateway} network={network} node={selected} info={selected ? details?.get(selected.id) : undefined}
+      policy={policy.isSuccess ? policy.data : undefined} policyScope={policyScope} readings={readings} open={open} openResource={openResource}
       rotate={rotate} onSuccess={onSuccess} prevNode={prevNode} nextNode={nextNode}
       direct={detail ? direct.get(detail) : undefined} showDetail={showDetail} feedback={feedback}
       vpnFocus={vpnFocus} openVpnNetwork={openVpnNetwork}

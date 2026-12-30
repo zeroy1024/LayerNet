@@ -82,6 +82,7 @@ review-ui: test-dist test-debug image-browser
 
 test-browser: test-dist test-debug image-browser
 	@$(BROWSER) node web/tests/publication.mjs
+	@$(BROWSER) node web/tests/editor-lifetime.mjs
 	@$(BROWSER) node web/tests/boundaries.mjs
 	@$(BROWSER) node web/tests/routes.mjs
 	@$(BROWSER) sh -ec 'for mode in BROWSER_ET RESOURCES SERVICE_BINDS OPS; do env LAYERNET_$$mode=1 node web/tests/smoke.mjs; done'

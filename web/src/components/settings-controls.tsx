@@ -95,9 +95,10 @@ export function SettingsSaveBar({summary, action, saving, reload, disabled, rese
   </SettingsBar>
 }
 
-export function SettingsChanges({formId, changes, error, canReview, reset}:{
+export function SettingsChanges({formId, changes, error, canReview, reset, dirty=!!changes.length}:{
   formId:string
   changes:string[]
+  dirty?:boolean
   error?:ReactNode
   canReview:boolean
   reset:()=>void
@@ -106,7 +107,7 @@ export function SettingsChanges({formId, changes, error, canReview, reset}:{
   return <SettingsBar invalid={!!error} message={error || <span className="settings-change-summary">
     <strong>{changes.length}</strong> 项未发布<span>修改：{changes.slice(0,2).join('；')}{changes.length>2?' 等':''}</span>
   </span>}>
-    {!!changes.length && <DraftGuard reset={reset}/>}
+    {dirty && <DraftGuard reset={reset}/>}
     <Button type="button" variant="ghost" onClick={reset}><RotateCcw/>放弃更改</Button>
     <Button type="submit" form={formId} disabled={!canReview}>{changes.length?'预览变更（'+changes.length+'）':'预览变更'}</Button>
   </SettingsBar>

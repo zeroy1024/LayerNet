@@ -155,6 +155,7 @@ function DerpEditor({scope,edit,close,published}:{scope:Scope;edit:Edit;close:()
         <li key={item.url} className="ln-wrap py-2">{item.region && <span>{item.region} · </span>}<span className="mono">{item.url}</span></li>
       )}</ul>
     </section>}
+    inputDirty={edit.kind==='import' ? !!map.source.trim() : manual && !!urlError && entry.url!==(original?.url??'')}
     draft={derpDraft(base,{enabled,endpoints:next})} onClose={close} onPublished={published}
     danger={edit.kind==='remove'} stop={stopping || (edit.kind==='toggle' && original?.enabled)}
     direct={manual && !current.enabled && !enabled} disabled={invalid || next.length>derpLimit || (enabled && !count)}>

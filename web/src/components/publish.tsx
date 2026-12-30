@@ -1,5 +1,5 @@
 import {TableAction} from '@/components/table-action'
-import {useEffect, useId, useState, type ReactNode} from 'react'
+import {useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode} from 'react'
 import {useQuery} from '@tanstack/react-query'
 import {CircleAlert, ArrowUpRight} from 'lucide-react'
 import {message, type Network} from '../api'
@@ -78,6 +78,8 @@ export interface Change {
 
 interface PublishProps extends Change {
   scope: Scope
+  // Raw inputs that do not yet have a policy representation, e.g. a DERP map.
+  inputDirty?: boolean
   resetMtu?: string[]
   reviewDetails?: ReactNode
   children?: ReactNode
@@ -94,7 +96,7 @@ function publishedMessage(title: string, preview: Preview) {
 
 // Opening captures the version. Polling can invalidate an editor but must not
 // change the revision we send or silently apply a draft over newer rules.
-export function Publish({scope, title, subject, facts, description, draft, resetMtu, reviewDetails, children, onClose, onPublished, danger, disabled, direct, batch, stop, confirmLabel}: PublishProps) {
+export function Publish({scope, title, subject, facts, description, draft, resetMtu, reviewDetails, children, onClose, onPublished, danger, disabled, direct, batch, stop, confirmLabel, inputDirty}: PublishProps) {
   const {network, onSuccess, unavailable, retryPolicy} = scope
   const [base] = useState(network)
   const compact = !children && !batch
@@ -104,11 +106,16 @@ export function Publish({scope, title, subject, facts, description, draft, reset
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   const errorId = useId()
-  const [initialDraft] = useState(()=>children ? JSON.stringify({draft,resetMtu}) : '')
-  const overlay = useDraftOverlay(onClose, pending, !!children && initialDraft!==JSON.stringify({draft,resetMtu}))
+  const proposal = children ? JSON.stringify({draft,resetMtu}) : ''
+  const [initialDraft] = useState(proposal)
+  const overlay = useDraftOverlay(onClose, pending, !!children && (!!inputDirty || initialDraft!==proposal))
   const {rootProps, close} = overlay
   const stale = network.id !== base.id || network.revision !== base.revision
   const unavailableDraft = !rootProps.open || disabled || stale || !!unavailable
+  // A direct save spans two requests. A changed proposal, stale base,
+  // loss of availability or unmount invalidates the pending preview.
+  const previewEpoch = useRef(0)
+  useLayoutEffect(()=>()=>{previewEpoch.current++},[unavailableDraft, proposal])
   const blocked = unavailableDraft || pending
   const saveDirectly = !!direct && !danger && !stop && !batch
   const preview = useQuery({
@@ -140,7 +147,12 @@ export function Publish({scope, title, subject, facts, description, draft, reset
     }
     setPending(true)
     try {
+      const epoch = previewEpoch.current
       const res = await policyApi.preview(base, draft, undefined, resetMtu)
+      if (epoch !== previewEpoch.current) {
+        setPending(false)
+        return
+      }
       const hasRebuild = Object.values(res.impacts ?? {}).includes('rebuild')
       if (hasRebuild || (res.affected.length > 0 && res.warnings.length > 0)) {
         setPrefetched(res)

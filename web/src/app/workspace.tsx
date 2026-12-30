@@ -1,4 +1,4 @@
-import {expireSession} from '@/api/client'
+import {expireSession, sessionGeneration} from '@/api/client'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTheme } from '@/lib/theme'
@@ -111,10 +111,11 @@ export function Workspace({search,router}:WorkspaceProps) {
   const refresh = () => cache.invalidateQueries({predicate: q=>q.queryKey[0]!=='preview'})
   async function logout() {
     if (loggingOut) return
+    const generation=sessionGeneration()
     setLoggingOut(true)
     try {
       await request('/logout','POST')
-      expireSession()
+      expireSession(generation)
     } catch (error) {
       setLoggingOut(false)
       add({type:'error',title:'退出登录失败',description:message(error)})
@@ -258,7 +259,7 @@ export function Workspace({search,router}:WorkspaceProps) {
               create={() => setModal({kind: 'create'})} configure={n => go('network',n.id,'general')} />}
             {network && view==='nodes' && <Nodes key={network.id+(search.section??'')+(search.focus??'')} focus={search.focus} network={network} allNetworks={()=>go('networks')}
               detail={search.detail} showDetail={showDetail} gateway={gateway}
-              openVpnNetwork={openVpnNetwork} vpnFocus={search.section==='vpn'} overviewError={overviewError}
+              openVpnNetwork={openVpnNetwork} vpnFocus={search.section==='vpn'} overviewError={overviewError} retryOverview={retryOverview}
               initialStatus={search.section==='pending'?'waiting':undefined}
               onSuccess={changed}
               openResource={(target,id,member,panel)=>target==='vpn'?go('vpn',id,'gateways',member):go(target,id,panel,member)}

@@ -469,6 +469,7 @@ function NetworkMesh({scope, gateway, configure, openSection}: {
 
     <DerpPage scope={scope} openSecurity={openSection ? ()=>openSection('security') : undefined}/>
     <SettingsChanges formId={formId} changes={changes} canReview={canReview} reset={resetDraft}
+      dirty={dirty || !!(edit?.peers && plan.error)}
       error={edit && (plan?.error || listenError) ? '请先修正监听与对端中的错误项' : undefined}/>
 
     {reviewing && <NetworkReviewSheet network={network} draft={draft} changes={changes}

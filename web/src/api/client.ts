@@ -1,5 +1,13 @@
 export const sessionExpired = 'layernet-login'
-export const expireSession = () => window.dispatchEvent(new Event(sessionExpired))
+// Ignore delayed auth failures from a previous login. A request may still
+// reject for its caller, but it must not clear a newer session's query cache.
+let generation = 0
+export const sessionGeneration = () => generation
+export function expireSession(owner = generation) {
+  if (owner !== generation) return
+  generation++
+  window.dispatchEvent(new Event(sessionExpired))
+}
 
 let clockOffsetMs = 0
 
@@ -18,6 +26,7 @@ export function syncServerClock(response: Response) {
 }
 
 export async function request<T>(path: string, method = 'GET', body?: unknown, timeout = 15_000): Promise<T> {
+  const owner = generation
   const response = await fetch('/api/v1' + path, {
     method,
     cache: 'no-store',
@@ -27,11 +36,12 @@ export async function request<T>(path: string, method = 'GET', body?: unknown, t
     signal: AbortSignal.timeout(timeout),
   })
   syncServerClock(response)
-  if (response.status === 401 && path !== '/login') expireSession()
+  if (response.status === 401 && path !== '/login') expireSession(owner)
   if (response.status === 204) return undefined as T
   const json = await response.json().catch(() => null)
   if (!response.ok) throw new Error(json?.error || `控制面请求失败（HTTP ${response.status}）`)
   if (!json) throw new Error('控制面没有返回有效的 JSON 数据。')
+  if (path === '/login' && method === 'POST') generation++
   return json as T
 }
 

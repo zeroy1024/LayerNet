@@ -58,7 +58,7 @@ export function useViewChoice<T extends string>(key:string, choices:readonly T[]
 }
 
 export function invalidations(events:ReadonlySet<string>) {
-  if (events.has('refresh')) return ['networks','events','history','stats','status'].map(key=>[key])
+  if (events.has('refresh')) return ['networks','events','history','stats','status','gateway'].map(key=>[key])
   const keys = new Set<string>()
   for (const event of events) {
     const [kind,id] = event.split(':')

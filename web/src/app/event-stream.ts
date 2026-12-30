@@ -1,8 +1,9 @@
 import type {QueryClient} from '@tanstack/react-query'
 import {invalidations} from '../lib/runtime.ts'
-import {expireSession} from '../api/client.ts'
+import {expireSession, sessionGeneration} from '../api/client.ts'
 
 export function subscribeToUpdates(client:QueryClient) {
+  const owner=sessionGeneration()
   const controller = new AbortController()
   let timer: ReturnType<typeof setTimeout> | undefined
   // Coalesce the reports from one collection cycle. A slow fetch must
@@ -24,7 +25,8 @@ export function subscribeToUpdates(client:QueryClient) {
   const listen=async()=>{
     try{
       const res=await fetch('/api/v1/stream',{headers:{'X-LayerNet':'1'},signal:controller.signal})
-      if(res.status===401){expireSession();return}
+      if(controller.signal.aborted || owner!==sessionGeneration())return
+      if(res.status===401){expireSession(owner);return}
       if(!res.ok || !res.body) throw Error()
       if (reconnecting) queue('refresh')
       reconnecting=true

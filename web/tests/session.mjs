@@ -40,7 +40,7 @@ test('分片 SSE 合并同批事件，重连后刷新全局，退出时取消定
   await setImmediate()
   assert.equal(signals.length,2)
   t.mock.timers.tick(500)
-  assert.deepEqual(calls.map(([key])=>key),[['networks'],['events'],['history'],['stats'],['status']])
+  assert.deepEqual(calls.map(([key])=>key),[['networks'],['events'],['history'],['stats'],['status'],['gateway']])
   t.mock.timers.tick(4500)
   await setImmediate()
   calls.length=0
@@ -66,4 +66,18 @@ test('登录失败留在表单，其他请求和 SSE 遇到 401 时通知会话�
   await setImmediate()
   assert.equal(fetch.mock.callCount(),3)
   stop()
+})
+
+test('上一次登录周期中迟到的 401 不应结束新会话', async t=>{
+  const pending=Promise.withResolvers()
+  const win=browser(t, url=>url.endsWith('/login')?Response.json({authenticated:true}):pending.promise.then(()=>Response.json({error:'expired'},{status:401})))
+  let expired=0
+  win.addEventListener('layernet-login',()=>{expired++})
+  const previous=request('/networks')
+  await request('/login','POST',{})
+  pending.resolve()
+  await assert.rejects(previous,/expired/)
+  assert.equal(expired,0)
+  await assert.rejects(request('/networks'),/expired/)
+  assert.equal(expired,1)
 })

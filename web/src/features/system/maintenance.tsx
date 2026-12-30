@@ -1,4 +1,4 @@
-import {expireSession} from '@/api/client'
+import {expireSession, sessionGeneration} from '@/api/client'
 import {ReviewFields} from '@/components/review'
 import {TableAction} from '@/components/table-action'
 import {useState} from 'react'
@@ -159,10 +159,11 @@ function BackupSettings({schedule,refresh}:{schedule:Schedule;refresh:()=>Promis
 }
 
 async function downloadBackup(file:Snapshot){
+  const owner=sessionGeneration()
   const response=await fetch('/api/v1/backups/'+encodeURIComponent(file.id)+'/download',{
     cache:'no-store',redirect:'error',headers:{'X-LayerNet':'1'},
   })
-  if(response.status===401)expireSession()
+  if(response.status===401)expireSession(owner)
   if(!response.ok)throw Error((await response.json().catch(()=>null))?.error||'备份下载失败')
   const url=URL.createObjectURL(await response.blob())
   const link=document.createElement('a')

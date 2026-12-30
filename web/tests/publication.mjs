@@ -83,5 +83,29 @@ await withBrowser(async browser=>{
     await dialog.waitFor({state:'hidden'})
     assert.deepEqual(writes,[preview,{method:'PUT',key:path+'/policy',data}])
   })
+  for (const kind of ['save','rebuild','warning']) {
+    await run(async({go,dialog,button,writes,path,handlers,network,expect})=>{
+      const first=network.nodes[0].id
+      handlers.set('POST '+path+'/preview',reply=>reply({
+        affected:kind==='save'?[]:[first], warnings:kind==='warning'?['需确认影响']:[],
+        impacts:{[first]:kind==='rebuild'?'rebuild':'patch'},
+      }))
+      await go('network&section=general')
+      await button('编辑地址池').click()
+      await dialog.getByRole('checkbox',{name:'自动分配新节点地址'}).click()
+      await button('保存修改',dialog).click()
+      if(kind!=='save') {
+        const approve=button('确认发布',dialog)
+        await expect(approve).toBeEnabled()
+        assert.equal(writes.length,1)
+        await approve.click()
+      }
+      await dialog.waitFor({state:'hidden'})
+      assert.deepEqual(writes.map(w=>[w.method,w.key]),[['POST',path+'/preview'],['PUT',path+'/policy']])
+      assert.deepEqual(writes[0].data,writes[1].data)
+      assert.equal(writes[0].data.policy.ipv4_pool.automatic,false)
+    })
+  }
+  console.log('✓ 直接保存、重建升级确认、受影响节点伴随警告时升级确认均只提交一次')
   console.log('✓ 网络改名、MTU 联合预览、节点双版本、冲突保留草稿、防火墙本地草稿与提交请求等价')
 })
