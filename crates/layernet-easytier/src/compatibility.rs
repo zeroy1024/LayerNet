@@ -14,6 +14,7 @@ pub(crate) fn supports_management(secure: bool, request: &HeartbeatRequest) -> b
 #[derive(Default)]
 pub(crate) struct TelemetrySemantics {
     pub direct_connection_ids: bool,
+    pub udp_fec: bool,
     pub derp_ring: bool,
     pub zero_latency_is_unmeasured: bool,
 }
@@ -22,6 +23,7 @@ pub(crate) fn telemetry(version: &str) -> TelemetrySemantics {
     let known = version.split('-').next() == Some("2.7.2");
     TelemetrySemantics {
         direct_connection_ids: known,
+        udp_fec: known,
         derp_ring: known,
         zero_latency_is_unmeasured: known,
     }

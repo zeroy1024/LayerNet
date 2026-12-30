@@ -139,7 +139,7 @@ impl Database {
             .await?)
     }
     pub async fn events(&self, net: &str) -> DbResult<Vec<Event>> {
-        Ok(sqlx::query_as("SELECT id,at,node_id,kind,message FROM activity WHERE network_id=$1 ORDER BY id DESC LIMIT 300")
+        Ok(sqlx::query_as("SELECT id,at,node_id,kind,message FROM activity WHERE network_id=$1 ORDER BY at DESC,id DESC LIMIT 300")
             .bind(net).fetch_all(&self.writer).await?)
     }
     pub async fn node_event(

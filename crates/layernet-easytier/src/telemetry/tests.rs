@@ -118,6 +118,66 @@ fn assert_unmeasured(peer: &Value) {
 }
 
 #[test]
+fn quality_roles_and_fec_are_scoped_to_live_connections() {
+    use easytier_proto::api::instance::PeerConnFecStats;
+    let (a, b) = (Uuid::new_v4(), Uuid::new_v4());
+    let mut udp = channel(a, 0, 0);
+    udp.tunnel = Some(TunnelInfo {
+        tunnel_type: "udp".into(),
+        ..Default::default()
+    });
+    udp.fec = Some(PeerConnFecStats {
+        active: true,
+        tx_sources: 8,
+        recovered: 2,
+        ..Default::default()
+    });
+    udp.network_name = "not-for-api".into();
+    udp.features = vec!["udp-fec-v1".into(), "private-feature".into()];
+    let mut info = network(vec![udp, channel(b, 0, 0)]);
+    info.my_node_info.as_mut().unwrap().version = "2.7.2".into();
+    info.peers[0].default_conn_id = Some(a.into());
+    let mut history = ChannelSamples::default();
+    let start = Instant::now();
+    let mut sample = |info: &NetworkInstanceRunningInfo, seconds| {
+        topology(
+            info,
+            false,
+            a,
+            start + Duration::from_secs(seconds),
+            &mut history,
+            None,
+            true,
+        )["peers"]
+            .clone()
+    };
+    let first = sample(&info, 0);
+    assert_eq!(first[0]["is_default"], true);
+    assert_eq!(first[1]["is_default"], false);
+    assert!(first[0]["loss_rate"].is_null());
+    assert!(first[0]["fec"]["delta"].is_null());
+    assert!(first[1]["fec"].is_null());
+    for needle in [&a.to_string(), "not-for-api", "private-feature"] {
+        assert!(!first.to_string().contains(needle));
+    }
+    info.peers[0].conns.reverse();
+    info.peers[0].default_conn_id = Some(Uuid::nil().into());
+    info.peers[0].conns[1].fec.as_mut().unwrap().recovered += 3;
+    let second = sample(&info, 5);
+    assert_eq!(first[0]["channel"], second[1]["channel"]);
+    assert!(second[1]["is_default"].is_null());
+    assert_eq!(second[1]["observed_seconds"], 5);
+    assert_eq!(second[1]["fec"]["delta"]["recovered"], 3);
+    info.peers[0].conns[1].fec.as_mut().unwrap().tx_sources = 0;
+    assert!(sample(&info, 10)[1]["fec"]["delta"].is_null());
+    let reset = sample(&info, 30);
+    assert!(reset[1]["fec"]["delta"].is_null());
+    assert_eq!(reset[1]["observed_seconds"], 0);
+    info.my_node_info.as_mut().unwrap().version = "unknown".into();
+    assert!(sample(&info, 35)[1]["fec"].is_null());
+}
+
+#[test]
 fn measures_each_channel_by_identity_and_elapsed_time_before_rounding() {
     let instance = Uuid::new_v4();
     let a = Uuid::new_v4();

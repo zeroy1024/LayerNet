@@ -92,6 +92,7 @@ export async function workspace({browser,expect,origin}, options={}) {
     '/networks':{networks:[network,other],management_addr:null},
     [path+'/policy']:policy,
     [path+'/telemetry']:state.telemetry,
+    [path+'/link-history']:{at:now,span:5,points:[]},
     [path+'/samples']:{points:[],peaks:{},nodes:[],samples:[]},
     [path+'/events']:{events:[{id:1,node_id:network.nodes[0].id,at:now-90,message:'节点已连接',kind:'online'}]},
     [path+'/history']:{versions:[{revision:10,summary:'更新设置',at:now-120},{revision:9,summary:'创建网络',at:now-600}]},

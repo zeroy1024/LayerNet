@@ -46,7 +46,10 @@
 }
 .map-legend span::before { content: ""; width: var(--s4); border-top: 2px solid var(--relay); }
 .map-legend span:nth-child(2)::before { border-top: 2px dashed var(--muted); }
-.map-legend span:nth-child(3)::before { border-color: var(--orange); }
+.map-legend .ln-key-partial::before { border-color: var(--link-partial); }
+.map-legend .ln-key-degraded::before { border-color: var(--orange); }
+.map-legend .ln-key-critical::before { border-color: var(--red); }
+.map-legend .ln-key-unknown::before { border-color: var(--muted); }
 @media (max-width:960px) {
   .network-overview { grid-template-columns: minmax(0,1fr); grid-template-areas: "flow" "map" "events" "usage"; }
   .overview-map, .overview-events, .overview-usage {

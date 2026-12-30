@@ -68,7 +68,7 @@ impl Handler for Control {
         stats: Value,
         profiles: HashMap<String, String>,
     ) {
-        self.record_telemetry(session, revision, stats, profiles)
+        self.record_telemetry(session, revision, stats, profiles, crate::now())
             .await;
     }
     async fn can_patch_connectors(&self, session: Uuid, revision: i64) -> bool {

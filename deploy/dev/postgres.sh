@@ -38,6 +38,13 @@ if [ -n "${3:-}" ]; then
         'cat > /work/.local/server.crt; exec "$1" --ignored --nocapture --exact storage_bench::storage_benchmark' sh "$3"
     exit
 fi
+if [ -n "${LINK_TEST:-}" ]; then
+    psql_test -c 'CREATE DATABASE link_test OWNER layernet'
+    docker exec "$pg" cat /tmp/server.crt | docker run -i --rm --init --network "container:$pg" \
+        --cap-drop ALL --security-opt no-new-privileges -v "$target:/work/target:ro" \
+        --tmpfs /work/.local "$DEV_TOOLS" sh -ec \
+        'cat > /work/.local/server.crt; exec "$1" --ignored --exact runtime::quality::tests::postgres_quality' sh "$LINK_TEST"
+fi
 run_case() {
     docker exec "$pg" cat /tmp/server.crt | docker run -i --rm --init --network "container:$pg" --cap-drop ALL --security-opt no-new-privileges \
         -v "$target:/work/target:ro" -v "$PWD/scripts:/work/scripts:ro" --tmpfs /work/.local \

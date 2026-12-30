@@ -128,7 +128,7 @@ impl Control {
                     disconnect: disconnect(),
                     net: desired.network_id.clone(),
                     stats: None,
-                    incidents: Default::default(),
+                    quality: Default::default(),
                     stats_revision: None,
                     retry_revision: None,
                     updated_at: 0,

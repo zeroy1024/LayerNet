@@ -13,7 +13,7 @@ await withBrowser(async browser=>{
     const route=(i,next,via_derp=false)=>({peer_id:i,next_hop:next,ip:network.nodes[i-1].ip,cost:1,latency_ms:8,cidrs:[],via_derp})
     Object.assign(observation.stats,{
       routes:[route(1,2),route(2,2),route(3,3),route(4,4,true),route(5,5)],
-      peers:[peer(1,1,0),peer(1,30,.08,'udp'),peer(2,0,.02),peer(4,24,.1,'derp'),peer(5,20,null)],
+      peers:[peer(1,1,0),{...peer(1,30,.08,'udp'),loss_band:'high'},peer(2,0,.02),peer(4,24,.1,'derp'),peer(5,20,null)],
     })
     const fit=()=>page.evaluate(()=>['#page-viewport','main','.ln-target-tools'].every(sel=>{
       const el=document.querySelector(sel)

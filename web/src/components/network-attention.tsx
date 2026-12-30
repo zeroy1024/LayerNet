@@ -4,6 +4,7 @@ import type {Network,NetworkEvent} from '@/api'
 import type {WorkspaceLinks} from '@/lib/navigation'
 import {networkHealth,affectedPaths} from '@/lib/network-health'
 import {stamp} from '@/lib/time'
+import {qualityLabel,reasonName} from '@/lib/link-quality'
 import {percent} from '@/lib/link-format'
 import {useTelemetry} from '@/queries/telemetry'
 import {useOverlay} from '@/hooks/use-overlay'
@@ -71,14 +72,14 @@ function AttentionDetails({network,events,health,stale,showDetail,openPath,dismi
           })}
         </section>}
         {degraded>0 && <section>
-          <h3>链路丢包超限 · {degraded} 条</h3>
+          <h3>通信质量异常 · {degraded} 对</h3>
           {telemetry.error && <p className="notice">链路刷新失败，等待新的上报。</p>}
           {telemetry.isPending?<p className="hint">正在读取链路…</p>:paths.length!==degraded &&
-            <p className="hint">当前快照中可定位 {paths.length} 条丢包超过 2% 的链路。</p>}
+            <p className="hint">当前快照中可定位 {paths.length} 对异常链路。</p>}
           {paths.map(path=><div className="setting-line wrap" key={path.from+':'+path.to}>
             <div className="min-w-0 wrap-anywhere">
-              <strong>{path.source} → {path.target}</strong> <span className="notice">{percent(path.loss)}</span>
-              <small className="micro">最高通道丢包 · {stamp(path.at)}</small>
+              <strong>{path.source} → {path.target}</strong> <span className={path.quality.state==='critical'?'red':'notice'}>{qualityLabel(path.quality)} · {percent(path.loss)}</span>
+              <small className="micro">{reasonName[path.quality.reason]} · 峰值 {percent(path.quality.peak_loss)} · {stamp(path.at)}</small>
             </div>
             <Button variant="link" size="sm" aria-label={'查看路径 '+path.source+' 至 '+path.target}
               onClick={()=>openPath(path.from,path.to)}>查看路径</Button>

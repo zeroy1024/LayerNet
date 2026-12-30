@@ -55,7 +55,7 @@ export function Activity({network,refresh,section,focus,clearFocus,eventFilter,o
   const count=versions?revisions.length:rows.length
   const title=versions?'配置版本':alerts?'异常与恢复记录':tab==='audit'?'操作记录':'事件与日志'
   const help=versions?'保留最近 200 个版本，可比较变更后恢复。':
-    alerts?'最近 300 条事件中的掉线、失败、丢包超限与恢复记录，节点状态按当前数据展示':
+    alerts?'最近 300 条事件中的掉线、失败、通信质量异常、恢复与观测结束记录，节点状态按当前数据展示':
     tab==='audit'?'最近 300 条事件中的配置变更和管理操作':'最近 300 条网络事件与管理日志，按发生时间倒序排列'
   return <>
     {!focus && !versions && tab!=='audit' && <NetworkAttention network={network} events={events.data?.events}

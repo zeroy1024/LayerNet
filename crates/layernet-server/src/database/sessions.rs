@@ -195,33 +195,3 @@ impl Transaction {
         Ok(())
     }
 }
-
-impl Database {
-    pub async fn link_event(
-        &self,
-        source: (&str, i64),
-        peer: (&str, i64),
-        kind: &str,
-        message: &str,
-        at: i64,
-    ) -> DbResult<bool> {
-        // Both identities must still be members at the revisions observed.
-        let result = sqlx::query(
-            "INSERT INTO activity(network_id,node_id,kind,message,at)
-                     SELECT a.network_id,a.id,$1,a.name || ' → ' || b.name || ' · ' || $2,$3
-                     FROM nodes a JOIN nodes b ON a.network_id=b.network_id
-                     WHERE a.id=$4 AND a.revision=$5 AND b.id=$6 AND b.revision=$7
-                     AND a.revoked=0 AND b.revoked=0",
-        )
-        .bind(kind)
-        .bind(message)
-        .bind(at)
-        .bind(source.0)
-        .bind(source.1)
-        .bind(peer.0)
-        .bind(peer.1)
-        .execute(&self.writer)
-        .await?;
-        Ok(result.rows_affected() == 1)
-    }
-}

@@ -35,6 +35,7 @@ pub struct Control {
     pub auth: Auth,
     pub(crate) notifications: Arc<Notifications>,
     windows: Arc<Mutex<runtime::Windows>>,
+    pub(crate) links: Arc<Mutex<runtime::quality::history::History>>,
 }
 impl Control {
     pub fn new(storage: Database, management_addr: SocketAddr, auth: Auth) -> Self {
@@ -48,6 +49,7 @@ impl Control {
             auth,
             notifications: Default::default(),
             windows: Default::default(),
+            links: Default::default(),
         }
     }
 
@@ -56,6 +58,12 @@ impl Control {
         let active = self.sessions.lock().await.remove(&session);
         if let Some(active) = active {
             self.monitor.leave(&active.node);
+            if let Some(revision) = active.stats_revision {
+                let mut worker = active.worker.lock().await;
+                let update = worker.links.reset(now(), "来源节点离线");
+                self.record_links(&active.net, &active.node, revision, update, &mut worker)
+                    .await;
+            }
             self.note(&active.net, &active.node, "offline", "管理连接断开")
                 .await;
         }
@@ -76,11 +84,18 @@ impl Control {
         let _ = self.notifications.updates.send(format!("node:{net}"));
     }
     pub async fn housekeeping(&self) {
+        tokio::join!(self.retention(), self.maintain_links());
+    }
+    async fn retention(&self) {
         let mut timer = tokio::time::interval(std::time::Duration::from_secs(3600));
         loop {
             timer.tick().await;
             let mut clean = true;
             let at = now();
+            if self.db.prune_link_history(at).await.is_err() {
+                clean = false;
+                tracing::warn!("无法轮换链路质量历史");
+            }
             if self
                 .db
                 .prune_monitor(at - 7 * 86400, at - 90 * 86400)

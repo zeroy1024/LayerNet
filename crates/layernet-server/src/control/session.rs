@@ -174,6 +174,7 @@ pub(super) struct CachedDesired {
 
 #[derive(Default)]
 pub(super) struct Worker {
+    pub(super) links: runtime::quality::Monitor,
     pub(super) sample: Option<StoredSample>,
     pub(super) observed: Option<(i64, Observed)>,
 }
@@ -188,7 +189,7 @@ pub(crate) struct Session {
     pub(super) verified: Option<i64>,
     pub(super) error: Option<(i64, String)>,
     pub(super) stats: Option<Arc<Value>>,
-    pub(super) incidents: runtime::Incidents,
+    pub(super) quality: Arc<runtime::quality::Reports>,
     pub(super) stats_revision: Option<i64>,
     pub(super) retry_revision: Option<i64>,
     pub(super) updated_at: i64,

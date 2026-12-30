@@ -19,6 +19,7 @@ export const keys = {
   diff: (net:Network,rev:number,base:number)=>['diff',net.id,rev,base] as const,
   events: (id:string)=>['events',id] as const,
   stats: (id:string)=>['stats',id] as const,
+  linkHistory:(net:Network,source:string,target:string,range:string)=>['link-history',net.id,net.revision,source,target,range] as const,
   samples: (id:string,node:string)=>['samples',id,node] as const,
   overviewSamples: (net:Network)=>['samples',net.id,'overview',net.nodes.map(n=>n.id)] as const,
   policyPreview: (net:Network, proposal:{draft:Policy; resetMtu?:string[]}|null)=>

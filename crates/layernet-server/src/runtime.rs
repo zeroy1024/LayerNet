@@ -2,10 +2,10 @@
 use crate::control::Network;
 pub(crate) mod aggregation;
 mod incidents;
+pub(crate) mod quality;
 mod resources;
 pub(crate) mod traffic_history;
 mod windows;
-pub(crate) use incidents::Incidents;
 pub(crate) use resources::resources;
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -14,14 +14,20 @@ use std::sync::Arc;
 pub(crate) use windows::Windows;
 use windows::{Rate, SLOT_SECONDS};
 
+fn is_direct_channel(p: &Value) -> bool {
+    let protocol = p["protocol"].as_str().unwrap_or_default();
+    !protocol.eq_ignore_ascii_case("ring") && !protocol.eq_ignore_ascii_case("derp")
+}
 fn direct_channels(stats: &Value) -> impl Iterator<Item = &Value> {
-    stats["peers"].as_array().into_iter().flatten().filter(|p| {
-        let protocol = p["protocol"].as_str().unwrap_or_default();
-        !protocol.eq_ignore_ascii_case("ring") && !protocol.eq_ignore_ascii_case("derp")
-    })
+    stats["peers"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|p| is_direct_channel(p))
 }
 
 pub(crate) struct Reading {
+    quality: Arc<quality::Reports>,
     at: i64,
     stats: Option<Arc<Value>>,
     recent: Vec<(i64, Rate)>,
@@ -31,11 +37,13 @@ impl Reading {
     pub fn capture(
         network: &str,
         sample: Option<(i64, Arc<Value>)>,
+        quality: Arc<quality::Reports>,
         node: &crate::control::Node,
         windows: &Windows,
         now: i64,
     ) -> Self {
         Self {
+            quality,
             at: sample.as_ref().map_or(0, |(at, _)| *at),
             stats: sample.map(|(_, stats)| stats),
             recent: windows.series(network, &node.id, now).collect(),
@@ -55,6 +63,7 @@ pub(crate) fn snapshot(network: Network, rows: Vec<Reading>, now: i64) -> Value 
             ips.insert(node.ip.as_str(), i);
         }
     }
+    let directions = quality::validated(&network, &rows);
     let mut pairs = HashSet::new();
     let mut direct = vec![0; rows.len()];
     #[derive(Default, Serialize)]
@@ -106,7 +115,7 @@ pub(crate) fn snapshot(network: Network, rows: Vec<Reading>, now: i64) -> Value 
         }
         nodes.push(
             json!({"id":node.id,"revision":node.revision,"online":node.online,
-            "updated_at":row.at,"stats":row.stats.as_deref(),"trend":trend}),
+            "updated_at":row.at,"stats":row.stats.as_deref(),"trend":trend,"quality":directions[i]}),
         );
     }
     let direct_count = pairs.len();
@@ -136,6 +145,29 @@ pub(crate) fn snapshot(network: Network, rows: Vec<Reading>, now: i64) -> Value 
             nodes[i]["rank"] = json!(rank);
         }
     }
+    #[derive(Default, Serialize)]
+    struct Counts {
+        healthy: usize,
+        unknown: usize,
+        partial: usize,
+        degraded: usize,
+        critical: usize,
+    }
+    let mut counts = Counts::default();
+    for &(i, j) in &pairs {
+        let state = directions[i]
+            .get(network.nodes[j].id.as_str())
+            .or_else(|| directions[j].get(network.nodes[i].id.as_str()))
+            .map(|q| q.pair_state)
+            .unwrap_or_default();
+        match state {
+            quality::State::Healthy => counts.healthy += 1,
+            quality::State::Unknown => counts.unknown += 1,
+            quality::State::Partial => counts.partial += 1,
+            quality::State::Degraded => counts.degraded += 1,
+            quality::State::Critical => counts.critical += 1,
+        }
+    }
     let mut peak = current;
     let points = series
         .into_iter()
@@ -146,7 +178,8 @@ pub(crate) fn snapshot(network: Network, rows: Vec<Reading>, now: i64) -> Value 
         .collect::<Vec<_>>();
     json!({"at":now,"nodes":nodes,"summary":{
         "current":current,"peak":peak,"points":points,"firewall":firewall,
-        "direct":direct_count,"relay":pairs.len()-direct_count
+        "direct":direct_count,"relay":pairs.len()-direct_count,
+        "quality":counts
     }})
 }
 
@@ -181,7 +214,7 @@ mod tests {
                 json!({
                     "peer_id":id, "rx_bytes":10, "tx_bytes":20, "counter_epoch":sid,
                     "rx_bytes_per_sec":rate,"tx_bytes_per_sec":0,
-                    "peers":[{"peer_id":3-id,"loss_rate":loss,"protocol":"tcp"},
+                    "peers":[{"peer_id":3-id,"channel":1,"loss_rate":loss,"protocol":"tcp"},
                         {"peer_id":3-id,"loss_rate":0.99,"protocol":"ring"},
                         {"peer_id":99,"loss_rate":0.15,"protocol":"tcp"}]
                 }),
@@ -199,16 +232,25 @@ mod tests {
         .fetch_all(c.db.test_pool())
         .await
         .unwrap();
-        assert_eq!(events.len(), 2);
-        assert_eq!(events[0].0, "loss");
-        assert!(events[0].1.contains("Node → Other"));
-        assert_eq!(events[1].0, "recovered");
-        assert!(events[1].1.contains("持续"));
+        assert!(
+            events.is_empty(),
+            "short spikes and missing readings cannot open or recover incidents"
+        );
         for _ in 0..2 {
             let data = c.runtime_snapshot("a").await.unwrap();
             assert_eq!(data["summary"]["current"], json!({"rx":24.0,"tx":0.0}));
             assert_eq!(data["summary"]["direct"], 1);
             assert_eq!(data["nodes"][0]["direct"], 1);
+            assert_eq!(data["nodes"][0]["quality"].as_object().unwrap().len(), 1);
+            assert_eq!(
+                data["nodes"][0]["quality"]
+                    .as_object()
+                    .unwrap()
+                    .values()
+                    .next()
+                    .unwrap()["state"],
+                "unknown"
+            );
             assert_eq!(data["nodes"][1]["rank"], 0);
             assert_eq!(data["nodes"][0]["rank"], 1);
             assert_eq!(data["summary"]["peak"]["rx"], 24.0);

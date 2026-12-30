@@ -1,10 +1,20 @@
 import {useEffect, useMemo, useReducer} from 'react'
 import {useQuery} from '@tanstack/react-query'
 import {serverNowSec} from '../api/client.ts'
-import {telemetryApi} from '../api/telemetry.ts'
+import {telemetryApi,type LinkRange} from '../api/telemetry.ts'
 import type {Network} from '../api/networks.ts'
 import {freshSnapshot} from '../lib/runtime.ts'
 import {keys} from './keys.ts'
+
+export function useLinkHistory(network:Network,source:string,target:string,range:LinkRange){
+  return useQuery({
+    queryKey:keys.linkHistory(network,source,target,range),
+    queryFn:({signal})=>telemetryApi.linkHistory(network,source,target,range,signal),
+    enabled:!!source && !!target && source!==target,
+    staleTime:range==='15m'?4000:15_000,refetchInterval:range==='15m'?10_000:60_000,retry:false,
+    gcTime:60_000,
+  })
+}
 
 export function useTelemetry(network:Network, enabled:boolean) {
   const query = useQuery({

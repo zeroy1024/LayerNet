@@ -5,7 +5,8 @@ import {
 } from '@xyflow/react'
 import {ArrowDown, ArrowRightLeft, ArrowUp, Circle, Hexagon} from 'lucide-react'
 import {Badge, Button, Tooltip, TooltipContent, TooltipTrigger} from '@/components/ui'
-import {lossLimit, type Link} from '@/lib/connectivity'
+import {alerting,qualityName} from '@/lib/link-quality'
+import type {Link} from '@/lib/connectivity'
 import {linkCurve} from '@/lib/topology-layout'
 import {packetInterval, type LinkRates} from '@/lib/link-traffic'
 import type {Network, NetworkNode} from '@/api'
@@ -105,13 +106,13 @@ function LinkTooltip({line,side}:{line:Line;side:'top'|'bottom'}) {
   return <TooltipContent className="ln-link-tip" side={side}>
     <div className="ln-link-heading">
       <strong>{direction}</strong>
-      <Badge variant="secondary">{transport}</Badge>
+      <Badge variant="secondary">{transport} · {qualityName[line.link.state]}</Badge>
     </div>
     <div className="ln-link-metrics">
       <span><small>延迟</small>{delay}</span>
-      {line.link.direct && <span data-degraded={loss!=null && loss>lossLimit}><small>丢包率</small>{percent(loss)}</span>}
+      {line.link.direct && <span data-degraded={alerting(line.link.state)}><small>丢包率</small>{percent(loss)}</span>}
     </div>
-    {worstLoss!=null && <span data-degraded>最高通道丢包率 {percent(worstLoss)}</span>}
+    {worstLoss!=null && <span data-degraded>双向最高探测丢包 {percent(worstLoss)}</span>}
     {speed && <div className="ln-link-speed">
       <span className="blue"><ArrowUp aria-hidden/><span className="sr-only">发送</span>{speed.tx}</span>
       <span className="green"><ArrowDown aria-hidden/><span className="sr-only">接收</span>{speed.rx}</span>
@@ -147,7 +148,7 @@ export const qualityEdges={quality:QualityLine}
 function LinkDelay({line}:{line:Line}) {
   return <Tooltip>
     <TooltipTrigger render={<Button size="sm" variant="outline" className="link-delay nodrag nopan"/>}
-      data-degraded={line.link.loss!=null && line.link.loss>lossLimit}
+      data-degraded={alerting(line.link.state)}
       aria-label={'查看与 '+line.peer.name+' 的链路质量，'+line.delay}
       onClick={e=>{e.stopPropagation();line.open()}}>
       {line.delay}

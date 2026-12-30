@@ -9,6 +9,7 @@ import {
 } from '@/components/ui'
 import {useListState} from '@/hooks/use-list-history'
 import {targetRows,type TargetOrder} from '@/lib/connectivity'
+import {qualityLabel} from '@/lib/link-quality'
 import {millis,percent,routeLabel} from '@/lib/link-format'
 import type {Reading} from './readings'
 
@@ -67,16 +68,17 @@ export function TargetList({network,readings,inspect}:{
         {(query || lossOnly) && <Button variant="link" onClick={()=>update({query:'',lossOnly:false})}>清除筛选</Button>}
       </div>:<div className="table-wrap"><Table className="ln-targets" aria-label="单节点链路">
         <TableHeader><TableRow>
-          <TableHead>目标节点</TableHead><TableHead>选路</TableHead><TableHead>直连通道</TableHead>
+          <TableHead>目标节点</TableHead><TableHead>质量</TableHead><TableHead>选路</TableHead><TableHead>直连通道</TableHead>
           <TableHead>最低延迟</TableHead><TableHead>最高丢包率</TableHead>
         </TableRow></TableHeader>
-        <TableBody>{rows.slice(start,start+pageSize).map(({target,route,count,protocols,minLatency,maxLoss,degraded})=>
+        <TableBody>{rows.slice(start,start+pageSize).map(({target,route,count,protocols,minLatency,maxLoss,degraded,quality})=>
           <TableRow key={target.id}>
             <TableCell data-label="目标节点" data-kind="title">
               <div className="ln-target-name"><Button variant="link" className="row-label" aria-label={'查看 '+from.name+' 到 '+target.name+' 的路径'}
                 onClick={()=>inspect(source,target.id)}><strong>{target.name}</strong><ArrowUpRight/></Button>
               <small className="micro mono">{target.ip}</small></div>
             </TableCell>
+            <TableCell data-label="质量"><span data-quality={quality?.state}>{qualityLabel(quality)}</span></TableCell>
             <TableCell data-label="选路">{routeLabel(route,count)}</TableCell>
             <TableCell data-label="直连通道" className="ln-protocols">{count?count+' 条 · '+protocols.join(' / '):'未上报'}</TableCell>
             <TableCell data-label="最低延迟">{millis(minLatency)}</TableCell>

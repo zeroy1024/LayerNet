@@ -3,7 +3,7 @@
 
 import { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip"
 import { Info, type LucideIcon } from "lucide-react"
-import { useId, useState } from "react"
+import { useId, useState, type ReactNode } from "react"
 import { cn } from "@/lib/utils"
 
 function TooltipProvider({
@@ -82,7 +82,7 @@ function TooltipContent({
 // also opens the same popup, without turning a scroll gesture into a click.
 function HelpTip({ label, children, descriptionId, icon: Icon = Info, variant = "icon" }: {
   label: string
-  children: string
+  children: ReactNode
   descriptionId?: string
   icon?: LucideIcon
   variant?: "icon" | "tag"

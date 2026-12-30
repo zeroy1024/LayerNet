@@ -89,6 +89,10 @@ pub fn router(c: Control, loopback_only: bool) -> Router {
         .route("/api/v1/networks/{net}/events", get(history::events))
         .route("/api/v1/networks/{net}/samples", get(telemetry::samples))
         .route(
+            "/api/v1/networks/{net}/link-history",
+            get(telemetry::link_history),
+        )
+        .route(
             "/api/v1/networks/{net}/telemetry",
             get(telemetry::telemetry),
         )

@@ -5,7 +5,8 @@ import {
   ScrollPanel,
 } from '@/components/ui'
 import {useOverlay} from '@/hooks/use-overlay'
-import {linkReading, lossLimit, type Link} from '@/lib/connectivity'
+import {qualityLabel,elevated,role,fecLabel} from '@/lib/link-quality'
+import {linkReading, type Link} from '@/lib/connectivity'
 import type {LinkRates} from '@/lib/link-traffic'
 import type {NetworkNode} from '@/api'
 import {channelLabel, flowRate, millis, percent, routeLabel} from '@/lib/link-format'
@@ -28,7 +29,7 @@ export function LinkQuality({link,traffic,nodes,focus,onClose,openPath}:{
       <DialogHeader>
         <DialogTitle>链路质量</DialogTitle>
         <DialogDescription>{!link?'该链路已不在最新上报中。':
-          link.direct?'按上报方向列出直连通道。图上标注首个方向的最低通道延迟。':'中继路径延迟由节点上报，未提供端到端丢包率。'}</DialogDescription>
+          link.direct?'按上报方向列出直连通道。延迟优先显示默认通道，缺失时依次选取活跃通道或最快通道。':'中继路径延迟由节点上报，未提供端到端丢包率。'}</DialogDescription>
       </DialogHeader>
       {link && <ScrollPanel className="body-fields link-readings">
         {traffic && primary && <section className="link-rates">
@@ -38,12 +39,12 @@ export function LinkQuality({link,traffic,nodes,focus,onClose,openPath}:{
             <strong>{flowRate(link,traffic,from)}</strong>
           </div>)}
         </section>}
-        {reports?.map(({from,to,channels,route})=><section key={from}>
-          <h3><span>{name(from)}</span><ArrowRight aria-label="至"/><span>{name(to)}</span></h3>
+        {reports?.map(({from,to,channels,route,quality})=><section key={from}>
+          <h3><span>{name(from)}</span><ArrowRight aria-label="至"/><span>{name(to)}</span><small data-quality={quality?.state}>{qualityLabel(quality)}</small></h3>
           {channels.map((p,i)=><div key={i}>
-            <span>{channelLabel(p)}</span>
+            <span>{[channelLabel(p),role(p),p.fec && `FEC ${fecLabel(p)}`].filter(Boolean).join(" · ")}</span>
             <strong>{millis(p.latency_ms)}</strong>
-            <span data-degraded={p.loss_rate!=null && p.loss_rate>lossLimit}>丢包 {percent(p.loss_rate)}</span>
+            <span data-degraded={elevated(p)}>丢包 {percent(p.loss_rate)}</span>
           </div>)}
           {route ? <div><span>选路 · {routeLabel(route,channels.length)} · 路径延迟</span><strong>{millis(route.latency_ms)}</strong></div>
             : <p className="hint">未上报选路</p>}

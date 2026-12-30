@@ -78,7 +78,7 @@ impl Database {
         Ok(())
     }
     pub async fn prune_activity(&self, before: i64) -> DbResult<()> {
-        sqlx::query("DELETE FROM activity WHERE at<$1 AND kind NOT IN ('change','audit')")
+        sqlx::query("DELETE FROM activity WHERE at<$1 AND kind NOT IN ('change','audit') AND (link_episode IS NULL OR kind!='loss')")
             .bind(before)
             .execute(&self.writer)
             .await?;

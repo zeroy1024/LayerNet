@@ -6,7 +6,7 @@ type Peer = Stats['peers'][number]
 type Observation = Telemetry['nodes'][number]
 
 export type Reading = Map<string,Observation>
-export const metrics = ['延迟','丢包','协议'] as const
+export const metrics = ['质量','延迟','丢包','协议','FEC'] as const
 export type Metric = (typeof metrics)[number]
 export const missing = '—'
 

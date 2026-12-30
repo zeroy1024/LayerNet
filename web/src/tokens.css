@@ -164,6 +164,7 @@
   --green: var(--ln-green-11);
   --red: var(--ln-red-11);
   --orange: var(--ln-orange-11);
+  --link-partial: var(--ln-orange-9);
 
   --overlay: color-mix(in srgb,var(--ln-gray-12) 24%,transparent);
   --popover-shadow: color-mix(in srgb,var(--ln-gray-12) 9%,transparent);

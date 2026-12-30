@@ -90,6 +90,7 @@ async function exerciseWorkflows(browser,width,height,theme) {
   c.state='offline'
   network.degraded=1
   telemetry.nodes[0].stats.peers[0].loss_rate=.08
+  telemetry.nodes[0].quality={[b.id]:{state:'degraded',pair_state:'degraded',reason:'active',alert_loss:.08,peak_loss:.08}}
   const shot=scene=>snapshot(page,prefix+scene)
   try {
     if(width<=760 && selected(prefix+'card')) {

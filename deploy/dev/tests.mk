@@ -66,10 +66,11 @@ test-samples-scale: test-debug
 	@$(TOOLS) python3 -m scripts.tests.test_samples --scale
 
 test-postgres: test-debug image-browser
-	@sh deploy/dev/postgres.sh "$(PROJECT)-test_target" "$(SCALE)"
+	@bin=$$($(TOOLS) python3 -m scripts.tests.storage_bench) && \
+	  LINK_TEST="$$bin" sh deploy/dev/postgres.sh "$(PROJECT)-test_target" "$(SCALE)"
 
 test-client: test-debug image-browser
-	@$(BROWSER) sh -ec 'for case in smoke test_resources test_observe test_loopback; do python3 -m scripts.tests.$$case; done'
+	@$(BROWSER) sh -ec 'for case in smoke test_resources test_observe test_loopback test_link_quality; do python3 -m scripts.tests.$$case; done'
 
 .PHONY: capture-web compare-web bench-web
 # PNGs stay in the current worktree, outside Git and the application bundle.
@@ -86,6 +87,7 @@ review-ui: test-dist test-debug image-browser
 	@$(BROWSER) env LAYERNET_REDUCED_MOTION="$(LAYERNET_REDUCED_MOTION)" LAYERNET_INTERACTIONS="$(LAYERNET_INTERACTIONS)" python3 -B -m scripts.tests.lab --review
 
 test-browser: test-dist test-debug image-browser
+	@$(BROWSER) node web/tests/link-quality-ui.mjs
 	@$(BROWSER) node web/tests/operator-flows.mjs
 	@$(BROWSER) node web/tests/service-detail.mjs
 	@$(BROWSER) node web/tests/access-check.mjs

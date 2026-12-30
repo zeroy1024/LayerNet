@@ -1,5 +1,8 @@
 use super::{Control, now, session::Worker};
-use crate::database::StoredSample;
+use crate::{
+    database::{DbResult, StoredSample},
+    runtime::quality::{Identity, Update, history::PathKey},
+};
 use serde_json::Value;
 use std::{collections::HashMap, sync::Arc};
 use uuid::Uuid;
@@ -18,11 +21,16 @@ impl Control {
                 .notifications
                 .updates
                 .send(format!("stats:{}", active.net));
-            active.incidents = Default::default();
+            active.quality = Default::default();
             active.stats = None;
             active.stats_revision = None;
             active.updated_at = 0;
             active.profiles.clear();
+            let (net, node) = (active.net.clone(), active.node.clone());
+            drop(sessions);
+            let update = worker.links.reset(now(), "遥测中断");
+            self.record_links(&net, &node, revision, update, &mut worker)
+                .await;
         }
     }
 
@@ -30,15 +38,15 @@ impl Control {
         &self,
         session: Uuid,
         revision: i64,
-        stats: Value,
+        mut stats: Value,
         profiles: HashMap<String, String>,
+        stamp: i64,
     ) {
         let _stable = self.sessions.stable().await;
         let Some(mut worker) = self.sessions.worker(session).await else {
             return;
         };
-        let stamp = now();
-        let (node, net, previous, mut incidents, peers) = {
+        let (node, net, previous, peers) = {
             let sessions = self.sessions.lock().await;
             let active = &sessions[&session];
             let continuous = active.stats_revision == Some(revision)
@@ -48,34 +56,16 @@ impl Control {
                     .as_ref()
                     .is_some_and(|s| s["counter_epoch"] == stats["counter_epoch"]);
             let previous = if continuous { active.updated_at } else { 0 };
-            let incidents = if continuous {
-                active.incidents.clone()
-            } else {
-                Default::default()
-            };
-            let peers = if stats["peers"]
-                .as_array()
-                .is_some_and(|rows| !rows.is_empty())
-            {
-                sessions
-                    .iter()
-                    .filter(|(key, other)| **key != session && other.net == active.net)
-                    .filter_map(|(_, other)| {
-                        let version = other.stats_revision?;
-                        let peer = other.fresh_stats(version, stamp)?["peer_id"].as_u64()?;
-                        Some((peer, (other.node.clone(), version)))
-                    })
-                    .collect()
-            } else {
-                HashMap::new()
-            };
-            (
-                active.node.clone(),
-                active.net.clone(),
-                previous,
-                incidents,
-                peers,
-            )
+            let peers = sessions
+                .iter()
+                .filter(|(key, other)| **key != session && other.net == active.net)
+                .filter_map(|(_, other)| {
+                    let version = other.stats_revision?;
+                    let identity = Identity::read(other.fresh_stats(version, stamp)?, version)?;
+                    Some((identity.peer, (other.node.clone(), identity)))
+                })
+                .collect();
+            (active.node.clone(), active.net.clone(), previous, peers)
         };
         if let (Some(rx), Some(tx), Some(epoch)) = (
             stats["rx_bytes"].as_i64(),
@@ -100,17 +90,15 @@ impl Control {
             }
         }
         self.monitor.sample();
-        if incidents
-            .observe(&self.db, (&node, revision), &peers, &stats, stamp)
-            .await
-        {
-            let _ = self.notifications.updates.send(format!("events:{net}"));
-        }
+        let mut update = worker.links.observe(revision, &peers, &mut stats, stamp);
+        let reports = Arc::new(std::mem::take(&mut update.reports));
+        self.record_links(&net, &node, revision, update, &mut worker)
+            .await;
         let mut sessions = self.sessions.lock().await;
         let active = sessions
             .get_mut(&session)
             .expect("session pinned by lifecycle");
-        active.incidents = incidents;
+        active.quality = reports;
         let mut windows = self.windows.lock().await;
         windows.record(&net, &active.node, stamp, previous, &stats);
         // One invalidation per active network per burst. A dense mesh must not
@@ -130,6 +118,90 @@ impl Control {
         active.stats = Some(Arc::new(stats));
         active.profiles = profiles;
     }
+    pub(super) async fn record_links(
+        &self,
+        net: &str,
+        source: &str,
+        revision: i64,
+        update: Update,
+        worker: &mut Worker,
+    ) {
+        let mut changed = false;
+        for event in update.events {
+            match self.db.save_link_event(source, revision, &event).await {
+                Ok(true) => changed = true,
+                Ok(false) => {}
+                Err(_) => {
+                    worker.links.write_failed(&event);
+                    self.monitor.count("storage_failures");
+                    tracing::warn!("链路事件未写入");
+                }
+            }
+        }
+        if changed {
+            let _ = self.notifications.updates.send(format!("events:{net}"));
+        }
+        if !update.points.is_empty() {
+            let mut links = self.links.lock().await;
+            for (target, point) in update.points {
+                if !links.record(
+                    PathKey {
+                        network: net.to_owned(),
+                        source: source.to_owned(),
+                        target,
+                    },
+                    point,
+                ) {
+                    self.monitor.count("sample_failures");
+                }
+            }
+        }
+    }
+    pub(crate) async fn finish_stale_links(&self, at: i64) -> DbResult<()> {
+        let rows = self.db.open_link_events(at - 30).await?;
+        if rows.is_empty() {
+            return Ok(());
+        }
+        let stale = {
+            let sessions = self.sessions.lock().await;
+            let index: HashMap<_, _> = sessions.values().map(|s| (&s.node, s)).collect();
+            rows.into_iter()
+                .filter_map(|(net, source, target, key)| {
+                    let reason = match (index.get(&source), index.get(&target)) {
+                        (Some(s), Some(t)) if s.net == net && t.net == net => {
+                            let current = s
+                                .quality
+                                .get(&target)
+                                .filter(|r| {
+                                    t.fresh_stats(r.identity.revision, at)
+                                        .and_then(|stats| {
+                                            Identity::read(stats, r.identity.revision)
+                                        })
+                                        .as_ref()
+                                        == Some(&r.identity)
+                                })
+                                .and_then(|r| r.episode);
+                            if (0..30).contains(&(at - s.updated_at))
+                                && current.is_some_and(|id| id.to_string() == key)
+                            {
+                                return None;
+                            }
+                            "遥测中断或实例变化"
+                        }
+                        _ => "节点离线或会话结束",
+                    };
+                    Some((net, key, reason))
+                })
+                .collect::<Vec<_>>()
+        };
+        for (net, key, reason) in stale {
+            if self.db.interrupt_link(&key, at, reason).await? {
+                let _ = self.notifications.updates.send(format!("events:{net}"));
+            }
+        }
+        Ok(())
+    }
+
     // A duplicate still updates live rates and incidents, but only for the
     // current authorized revision. Never memoize a failed or cancelled write.
     async fn persist_sample(

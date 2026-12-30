@@ -36,11 +36,13 @@ test('当前异常按节点去重，网关优先，待接入、撤权和历史�
 
 test('丢包链路按节点对聚合，定位最差方向，忽略未上报和内部通道',()=>{
   const nodes=['a','b'].map(id=>({id,name:id,online:true}))
-  const row=(i,loss_rate)=>({id:nodes[i].id,online:true,updated_at:88,stats:{
+  const signal={state:'degraded',pair_state:'degraded',alert_loss:.12,reason:'active'}
+  const row=(i,loss_rate)=>({id:nodes[i].id,online:true,updated_at:88,
+    quality:{[nodes[1-i].id]:loss_rate===.12?signal:{state:'partial',pair_state:'degraded',worst_loss:loss_rate}},stats:{
     peer_id:i+1,peers:[{peer_id:2-i,protocol:'udp',loss_rate},{peer_id:2-i,protocol:'ring',loss_rate:1}],routes:[],
   }})
-  assert.deepEqual(affectedPaths(nodes,{nodes:[row(0,.05),row(1,.12)]}),[
-    {from:'b',to:'a',source:'b',target:'a',loss:.12,at:88},
+  assert.deepEqual(affectedPaths(nodes,{nodes:[row(0,.55),row(1,.12)]}),[
+    {from:'b',to:'a',source:'b',target:'a',loss:.12,at:88,quality:signal},
   ])
   assert.deepEqual(affectedPaths(nodes,{nodes:[row(0,.02),row(1,null)]}),[])
   assert.deepEqual(affectedPaths(nodes),[])

@@ -166,13 +166,17 @@ async fn main() -> Result<()> {
         tracing::warn!("原生管理通道强制加密，客户端不验证预设服务端身份");
     }
     control.prepare().await?;
+    if control.resume_links().await.is_err() {
+        control.monitor.count("storage_failures");
+        tracing::warn!("无法读取当前链路采样区间，将从新观测开始汇总");
+    }
     control.auth.record("控制面启动").await;
     if control.db.is_sqlite() {
         tokio::spawn(maintenance::schedule(control.clone()));
     }
     tokio::spawn(observability::run(control.clone(), backup_limit));
     let worker = control.clone();
-    tokio::spawn(async move { worker.housekeeping().await });
+    let housekeeping = tokio::spawn(async move { worker.housekeeping().await });
     let app = api::router(control.clone(), http_addr.ip().is_loopback())
         .fallback(axum::routing::get(assets::serve));
     println!(
@@ -192,6 +196,14 @@ async fn main() -> Result<()> {
     };
     if let Some(service) = control.gateway.service() {
         service.shutdown().await;
+    }
+    housekeeping.abort();
+    let _ = housekeeping.await;
+    if tokio::time::timeout(std::time::Duration::from_secs(3), control.shutdown_links())
+        .await
+        .is_err()
+    {
+        tracing::warn!("链路历史收尾超时，部分区间未保存");
     }
     control.db.close().await;
     result

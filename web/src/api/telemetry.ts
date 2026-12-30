@@ -1,6 +1,30 @@
 import {read} from './client.ts'
 import {pathOf,type Network} from './networks.ts'
 
+export type LinkState='healthy'|'unknown'|'partial'|'degraded'|'critical'
+export type DirectionQuality={
+  state:LinkState; pair_state:LinkState
+  reason:'measured'|'unmeasured'|'pending'|'alternate'|'default'|'active'|'all'|'relayed'|'switching'
+  healthy_channels:number; recovering:boolean
+  worst_loss:number|null; alert_loss:number|null; detected_at:number|null; since:number|null; peak_loss:number|null
+  reconnects:number; default_switches:number; active_switches:number
+}
+export type FecCounters={
+  tx_sources:number; tx_repairs:number; tx_source_bytes:number; tx_repair_bytes:number
+  rx_sources:number; rx_repairs:number; recovered:number; duplicates:number; invalid_packets:number
+}
+export type ChannelFec=FecCounters & {active:boolean; supported:boolean; delta:FecCounters|null}
+export type LinkRange='15m'|'1h'|'24h'|'7d'
+export type LinkMeasure={
+  loss:number|null; rtt_ms:number|null; jitter_ms:number|null; bytes_per_sec:number|null
+  fec?:Pick<FecCounters,'recovered'|'rx_sources'|'tx_source_bytes'|'tx_repair_bytes'> & {sources:number; repairs:number}
+}
+export type LinkPoint={
+  at:number; gap:boolean; protocols:Record<string,LinkMeasure>
+  reconnects:number; changes:{at:number;text:string}[]; omitted:number
+}
+export type LinkHistory={at:number;span:number;points:LinkPoint[]}
+
 export type NatType = 'OpenInternet' | 'NoPAT' | 'FullCone' | 'Restricted' | 'PortRestricted'
   | 'Symmetric' | 'SymUdpFirewall' | 'SymmetricEasyInc' | 'SymmetricEasyDec'
 export type Stats = {
@@ -16,6 +40,9 @@ export type Stats = {
   rx_bytes: number
   tx_bytes: number
   peers: {
+    channel?:number|null; observed_seconds?:number|null; is_default?:boolean|null
+    active?:boolean|null; jitter_ms?:number|null; fec?:ChannelFec|null
+    loss_band?:'unknown'|'normal'|'mild'|'high'|'severe'|'extreme'; confirmed_level?:number
     peer_id:number; protocol:string; hole_punched:boolean|null; latency_ms:number|null; loss_rate:number|null
     rx_bytes:number; tx_bytes:number; rx_bytes_per_sec:number|null; tx_bytes_per_sec:number|null
   }[]
@@ -28,9 +55,11 @@ export type Telemetry = {
   at:number
   nodes: {
     id:string; revision:number; online:boolean; updated_at:number; stats:Stats|null
+    quality?:Record<string,DirectionQuality>
     direct?:number; rank?:number; trend:[number,number][]
   }[]
   summary?: {
+    quality?:Record<LinkState,number>
     current:Speed; peak:Speed; points:(Speed & {minute:number})[]
     direct:number; relay:number; firewall:Record<string,{packets:number; reporting:number}>
   }
@@ -52,6 +81,8 @@ export type TelemetryResponse = Telemetry & {
 }
 
 export const telemetryApi = {
+  linkHistory:(net:Network,source:string,target:string,range:LinkRange,signal?:AbortSignal)=>
+    read<LinkHistory>(pathOf(net)+'/link-history?'+new URLSearchParams({source,target,range}),signal),
   stats:(net:Network,signal?:AbortSignal)=>read<TelemetryResponse>(pathOf(net)+'/telemetry',signal),
   samples:(net:Network,node:string,signal?:AbortSignal)=>
     read<{samples:Sample[]}>(pathOf(net)+'/samples?node_id='+encodeURIComponent(node),signal),

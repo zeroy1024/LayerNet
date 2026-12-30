@@ -8,7 +8,8 @@ import {
   ToggleGroupItem, Tooltip, TooltipTrigger, TooltipContent, HelpTip, Select, SelectTrigger,
   SelectValue, SelectContent, SelectItem,
 } from '@/components/ui'
-import {channelSummary, indexTargets, lossLimit} from '@/lib/connectivity'
+import {alerting,channelLoss,qualityLabel,fecCount,role,fecLabel} from '@/lib/link-quality'
+import {channelSummary, indexTargets} from '@/lib/connectivity'
 import {channelLabel, millis, percent, routeLabel} from '@/lib/link-format'
 import {pair, peerName, metrics, missing, type Reading, type Metric} from './readings'
 
@@ -17,12 +18,13 @@ function MatrixDetails({network,readings,from,to}:{
 }) {
   if (!to) return null
   const {channels,next,route}=pair(from,to,readings)
+  const quality=readings.get(from.id)?.quality?.[to.id]
   return <div className="ln-channel-details">
     <div><strong>{from.name} → {to.name}</strong>
-      {!!channels.length && <span>{channels.length} 条通道</span>}
+      <span>{qualityLabel(quality)} · {channels.length} 条通道</span>
     </div>
     {channels.map((c,i)=><div key={i}>
-      <span>{channelLabel(c)}</span>
+      <span>{[channelLabel(c),role(c),c.fec && 'FEC '+fecLabel(c)].filter(Boolean).join(' · ')}</span>
       <strong>{millis(c.latency_ms)}</strong>
       <span>丢包 {percent(c.loss_rate)}</span>
     </div>)}
@@ -32,35 +34,42 @@ function MatrixDetails({network,readings,from,to}:{
   </div>
 }
 
-const metricLabels={延迟:'最低延迟',丢包:'最高丢包率',协议:'通道协议'}
+const metricLabels={质量:'上报方向的通信质量',延迟:'最低延迟',丢包:'探测丢包率',协议:'通道协议',FEC:'已激活 FEC 的 UDP 通道数 / UDP 通道总数'}
+const scopes=['最差','默认','活跃']
 const matrixPageSize=16
 
 export function Matrix({network,readings,inspect,metric,setMetric}:{
   network:Network; readings:Reading; inspect:(from:string,to:string)=>void
   metric:Metric; setMetric:(value:Metric)=>void
 }) {
+  const [scope,setScope]=useState('最差')
   const [list,showList]=useListState('showTargets',false)
   return <>
     <div className="ln-matrix-options">
       <div className="help-caption"><h2>直连通道 <small>{readings.size} / {network.nodes.length} 节点已上报</small></h2>
         <HelpTip label="直连通道">{list?
-          '各项指标取自所选来源到目标的直连通道。最高丢包率超过 2% 时标记超限。选路可能仍经中继。':
-          '行是来源，列是目标。每格显示'+metricLabels[metric]+'，角标为通道数。'}</HelpTip>
+          '各项指标取自所选来源到目标的直连通道。丢包超限用于排查单条通道。通信质量还考虑持续时间、通道角色和替代路径。':
+          '行是来源，列是目标。每格显示'+metricLabels[metric]+'，角标为通道数。'+(metric==='丢包'?'多条活跃通道取最高值。缺少默认或活跃通道时不补值。':'')}</HelpTip>
       </div>
       <Button size="sm" variant="outline" aria-label={list?'切换到矩阵':'切换到列表'} onClick={()=>showList(!list)}>
         {list?<><Grid3X3/>矩阵</>:<><List/>列表</>}
       </Button>
+      {!list && metric==='丢包' && <Select value={scope} items={scopes.map(value=>({value,label:value+'通道'}))}
+        onValueChange={v=>{if(v)setScope(v)}}>
+        <SelectTrigger aria-label="丢包统计范围"><SelectValue/></SelectTrigger>
+        <SelectContent>{scopes.map(v=><SelectItem key={v} value={v}>{v}通道</SelectItem>)}</SelectContent>
+      </Select>}
       {!list && <ToggleGroup className="select-group" aria-label="矩阵指标" value={[metric]} spacing={1}
         onValueChange={([next])=>setMetric(metrics.find(m=>m===next) ?? metric)}>
         {metrics.map(m=><ToggleGroupItem key={m} value={m}>{m}</ToggleGroupItem>)}
       </ToggleGroup>}
     </div>
     {list?<TargetList network={network} readings={readings} inspect={inspect}/>:
-      <Cells network={network} readings={readings} inspect={inspect} metric={metric}/>}
+      <Cells scope={scope} network={network} readings={readings} inspect={inspect} metric={metric}/>}
   </>
 }
 
-function Cells({network,readings,inspect,metric}:{
+function Cells({network,readings,inspect,metric,scope}:{scope:string;
   network:Network; readings:Reading; inspect:(from:string,to:string)=>void; metric:Metric
 }) {
   const [axis,setAxis]=useState<{from:string;to:string}>()
@@ -107,10 +116,12 @@ function Cells({network,readings,inspect,metric}:{
             if (to.id===from.id) return <TableCell key={to.id} className="ln-self">·</TableCell>
             const {channels,route,next} = lookup(to.ip,readings.get(to.id)?.stats?.peer_id)
             const {minLatency,maxLoss,protocols}=channelSummary(channels)
-            const degraded=maxLoss!=null && maxLoss>lossLimit
+            const quality=readings.get(from.id)?.quality?.[to.id]
+            const degraded=alerting(quality?.state)
             const selected=routeLabel(route,channels.length)
             const relay=next!=null || !!route?.via_derp
-            const value=metric==='延迟' ? millis(minLatency) : metric==='丢包' ? percent(maxLoss) :
+            const value=metric==='质量'?qualityLabel(quality):metric==='FEC'?fecCount(channels):
+              metric==='延迟' ? millis(minLatency) : metric==='丢包' ? percent(channelLoss(channels,scope)) :
               protocols.join(' / ')
             const fallback=route ? selected : missing
             const description=channels.length ? [
@@ -120,7 +131,7 @@ function Cells({network,readings,inspect,metric}:{
             const focus=()=>setAxis({from:from.id,to:to.id})
             return <TableCell key={to.id}>
               <TooltipTrigger payload={to.id} onPointerEnter={focus} onFocus={focus} delay={200}
-                render={<Button variant="ghost" data-degraded={degraded} className={channels.length&&!relay?'ln-connected':''} aria-label={from.name+' 至 '+to.name}
+                render={<Button variant="ghost" data-quality={quality?.state} data-degraded={degraded} className={channels.length&&!relay?'ln-connected':''} aria-label={from.name+' 至 '+to.name}
                   aria-description={description}
                   onClick={()=>inspect(from.id,to.id)}/>}>
                 {channels.length>1 && <Badge aria-hidden="true" variant="secondary">{channels.length}</Badge>}

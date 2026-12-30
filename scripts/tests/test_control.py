@@ -368,6 +368,17 @@ def run(work):
         check(len(offline) == 8 and all(not n["online"] and n["stats"] is None for n in offline),
               "离线节点出现不真实的遥测")
         check(not api(path + "/samples")["samples"], "临时库不应包含流量")
+        first, second = [row["id"] for row in offline[:2]]
+        link = path + "/link-history?source=" + first + "&target="
+        for period, span in [("15m", 5), ("1h", 60), ("24h", 60), ("7d", 300)]:
+            query = link + second + "&range=" + period
+            api(query, status=401, logged_in=False)
+            series = api(query)
+            check(series["points"] == [] and series["span"] == span, "链路历史时段或空状态错误")
+        api(link + first + "&range=15m", status=422)
+        api(link + second + "&range=all", status=422)
+        api(link + str(uuid.uuid4()) + "&range=1h", status=404)
+        api(link + second + "&range=1h&extra=1", status=422)
         check(api("/metrics").count("layernet_online{") == 8, "指标标签数量异常")
         original = current()
         info = api("/maintenance")

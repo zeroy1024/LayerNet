@@ -102,6 +102,7 @@ export function NetworkOverview({network,go,enroll,openPath,showDetail,stale}:Ov
   // Keep the last topology through a transient poll failure. The motion
   // clock stops emitting when the individual measurements expire.
   const readings=telemetry.data
+  const quality=readings?.summary?.quality
   const summary=useMemo(()=>linkSnapshot(nodes,readings,new Set(shown.map(n=>n.id))),[nodes,readings,shown])
   const applied=nodes.filter(n=>!n.observing && n.state==='applied' && n.applied_revision===n.revision).length
   const waiting=nodes.filter(n=>n.state==='waiting').length
@@ -136,7 +137,12 @@ export function NetworkOverview({network,go,enroll,openPath,showDetail,stale}:Ov
         {telemetry.isPending ? <p className="hint" role="status">正在读取网络拓扑…</p> :
         <OverviewMap nodes={shown} links={summary.edges} gatewayIds={gatewayIds} focus={focused?.id} select={select} openPath={openPath}/>}
         <div className="map-legend">
-          <span>直连</span><span>中继</span><span>质量下降</span><span className="ln-flow-key">流量</span>
+          <span>直连</span><span>中继</span>
+          {!!quality?.partial && <span className="ln-key-partial">部分异常 {quality.partial} 对</span>}
+          {!!quality?.degraded && <span className="ln-key-degraded">质量下降 {quality.degraded} 对</span>}
+          {!!quality?.critical && <span className="ln-key-critical">严重异常 {quality.critical} 对</span>}
+          {!!quality?.unknown && <span className="ln-key-unknown">未知 {quality.unknown} 对</span>}
+          <span className="ln-flow-key">流量</span>
           {waiting>0 && <Button variant="link" onClick={()=>go('nodes',id,'pending')}>{waiting} 个节点待接入<ChevronRight/></Button>}
           {nodes.length>previewLimit && <Button variant="link" onClick={()=>go('connections',id,'topology',focused?.id)}>全部 {nodes.length} 个节点</Button>}
         </div>

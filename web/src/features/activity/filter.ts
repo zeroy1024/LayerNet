@@ -3,12 +3,12 @@ import type {Revision} from '../../api/history.ts'
 import {stamp as time} from '../../lib/time.ts'
 
 export type EventFilter = 'events'|'alerts'|'audit'
-export const labels:Record<string,string>={online:'上线',offline:'断开',loss:'丢包超限',recovered:'链路恢复',change:'变更',applied:'同步',error:'失败',audit:'操作'}
+export const labels:Record<string,string>={online:'上线',offline:'断开',loss:'链路异常',link_ended:'观测结束',recovered:'链路恢复',change:'变更',applied:'同步',error:'失败',audit:'操作'}
 
 export function eventRows(network:Network,allEvents:NetworkEvent[],tab:EventFilter,needle:string){
   const alerts=tab==='alerts'
   const byId=new Map(network.nodes.map(n=>[n.id,n]))
-  const isAlert=(e:{kind:string})=>['error','offline','loss','recovered'].includes(e.kind)
+  const isAlert=(e:{kind:string})=>['error','offline','loss','recovered','link_ended'].includes(e.kind)
   const alertCount=allEvents.filter(isAlert).length
   const records=allEvents.filter(e=>tab==='audit'?['change','audit'].includes(e.kind):alerts?isAlert(e):true)
   const rows=needle?records.filter(e=>{

@@ -1,3 +1,5 @@
+import {alerting,role,fecLabel,fecCount,overhead,recoveryShare,qualityLabel,channelLoss,series} from '../src/lib/link-quality.ts'
+import {freshSnapshot} from '../src/lib/runtime.ts'
 import {directCounts} from '../src/lib/node-info.ts'
 import {channelLabel,flowRate,millis,percent,routeLabel} from '../src/lib/link-format.ts'
 import {rate} from '../src/lib/traffic.ts'
@@ -205,7 +207,7 @@ test('速率越高发射越密集，经过原 512 B/s 分界时亮度和间距�
   assert.ok(packetInterval(1e9)>=1000)
 })
 
-test('双向多通道按节点对汇总，显示聚焦端最快的同一通道，告警取所有通道最差丢包',()=>{
+test('双向多通道按节点对汇总，显示聚焦端同一通道读数，不用最高丢包自行推断告警',()=>{
   const a=reading(1,[peer(2,null),peer(2,12,'tcp',.05),peer(2,4,'udp',0)],[route(2,3,8)])
   const b=reading(2,[peer(1,0,'tcp',.01)],[route(1,1,3)])
   for (const result of [summary(a,b),summary(b,a)]) {
@@ -216,7 +218,8 @@ test('双向多通道按节点对汇总，显示聚焦端最快的同一通道�
     assert.equal(link.reports.length,2)
     assert.equal(link.reports.find(r=>r.from==='a').route.next_hop,3)
     assert.equal(link.loss,.05)
-    assert.deepEqual(result.degraded,[link])
+    assert.deepEqual(result.degraded,[])
+    assert.equal(link.state,'unknown')
     assert.deepEqual(linkReading(link),{from:'a',latency:4,protocol:'udp',loss:0})
     assert.deepEqual(linkReading(link,'b'),{from:'b',latency:0,protocol:'tcp',loss:.01})
   }
@@ -293,7 +296,7 @@ test('选路依据下一跳，直连证据与中继路径分开统计',()=>{
 test('单一来源链路按直连指标排序，保留零值和独立选路并排除自身与无效测量',()=>{
   const named=nodes.map(n=>({...n,name:'Node-'+n.id}))
   const readings=new Map([
-    ['a',reading(1,[peer(2,0,'tcp',.02),peer(3,15,'udp',.05),peer(3,1,'tcp',0),
+    ['a',reading(1,[peer(2,0,'tcp',.02),{...peer(3,15,'udp',.05),loss_band:'mild'},peer(3,1,'tcp',0),
       peer(4,-1,'udp',2),peer(4,4,'derp',.9)],[route(3,2,32),route(4,4,1)])],
     ['b',reading(2,[peer(1,10,'tcp',.8)])],
     ['c',reading(3)],
@@ -317,4 +320,56 @@ test('单一来源链路按直连指标排序，保留零值和独立选路并�
   readings.delete('a')
   assert.deepEqual(view('','nodes',true),[])
   assert.equal(view()[0].minLatency,null)
+})
+
+test('同一方向的默认、活跃、最差通道独立，只有服务端确认异常才告警',()=>{
+  const idle={...peer(2,8,'udp',.25),active:false,is_default:false,loss_band:'extreme'}
+  const active={...peer(2,65,'tcp',0),active:true,is_default:false}
+  const primary={...peer(2,42,'udp',.07),active:false,is_default:true}
+  const peers=[idle,active,primary]
+  const a=reading(1,peers), b=reading(2,[peer(1,1,'tcp',0)])
+  a.quality={b:{state:'partial',pair_state:'partial',reason:'alternate'}}
+  const current=summary(a,b)
+  assert.equal(current.partial.length,1)
+  assert.equal(current.degraded.length,0)
+  assert.deepEqual(linkReading(current.edges[0],'a'),{from:'a',protocol:'udp',latency:42,loss:.07})
+  assert.equal(channelLoss(peers,'默认'),.07)
+  assert.equal(channelLoss(peers,'活跃'),0)
+  assert.equal(channelLoss(peers,'最差'),.25)
+  assert.equal(channelLoss([idle],'默认'),null)
+  assert.equal(role(primary),'默认 · 低流量')
+  assert.equal(qualityLabel({...a.quality.b,recovering:true}),'恢复观察')
+  assert.equal(alerting('critical'),true)
+  assert.equal(alerting('partial'),false)
+  a.quality.b={state:'degraded',pair_state:'degraded',reason:'default'}
+  assert.equal(summary(a,b).degraded.length,1)
+  Object.assign(a,{updated_at:55,revision:1})
+  Object.assign(b,{updated_at:21,revision:1})
+  const data=freshSnapshot({nodes:nodes.slice(0,2).map(n=>({...n,revision:1}))},{nodes:[a,b]},60)
+  assert.deepEqual(data.snapshot.nodes[0].quality,{})
+  assert.equal(data.snapshot.nodes[1].stats,null)
+})
+
+test('FEC 区分未上报、未启用和已激活，冗余开销不截断至 100%',()=>{
+  const udp=peer(2,18)
+  assert.equal(fecLabel(udp),'未知')
+  assert.equal(fecCount([udp]),'—')
+  const off={...udp,fec:{active:false,supported:true}}
+  const on={...udp,fec:{active:true,supported:true}}
+  assert.equal(fecLabel(off),'未激活')
+  assert.equal(fecLabel(on),'已激活')
+  assert.equal(fecCount([off,on,peer(2,0,'tcp')]),'1 / 2')
+  assert.equal(fecCount([off,on,udp]),'1 / 3 · 1 未知')
+  assert.equal(overhead({tx_source_bytes:0,tx_repair_bytes:1}),'—')
+  assert.equal(overhead({tx_source_bytes:100,tx_repair_bytes:136}),'136%')
+  assert.equal(recoveryShare({recovered:0,rx_sources:0}),'—')
+  assert.equal(recoveryShare({recovered:2,rx_sources:8}),'20%')
+})
+
+test('按协议读取观测趋势，空窗、计数周期变化和 FEC 缺测不补零',()=>{
+  const points=[{at:5,protocols:{UDP:{loss:0,fec:{recovered:0}}}},
+    {at:35,protocols:{UDP:{loss:.09}}},{at:40,protocols:{TCP:{loss:.01}}},
+    {at:45,gap:true,protocols:{UDP:{loss:.02,fec:{recovered:3}}}}]
+  assert.deepEqual(series(points,5,'UDP','loss').map(x=>x.value),[0,null,.09,null,null,.02])
+  assert.deepEqual(series(points,5,'UDP','recovered').map(x=>x.value),[0,null,null,null,null,3])
 })

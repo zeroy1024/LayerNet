@@ -245,6 +245,7 @@ await withBrowser(async browser=>{
       routes:{enabled:1,total:1},services:{enabled:0,total:0},firewall:{enabled:1,total:1},vpn:{enabled:0,total:0}}
     network.degraded=1
     telemetry.nodes[1].stats.peers[0].loss_rate=.08
+    telemetry.nodes[1].quality={[a.id]:{state:'degraded',pair_state:'degraded',reason:'active',alert_loss:.08,peak_loss:.12}}
     responses[path+'/events'].events.unshift({id:8,kind:'recovered',node_id:a.id,at:telemetry.at,message:'早前链路恢复'})
     await go('overview')
     const summary=page.getByRole('region',{name:'网络异常摘要'})
@@ -266,6 +267,7 @@ await withBrowser(async browser=>{
     Object.assign(network.nodes[8],{state:'applied',error:null})
     network.degraded=0
     telemetry.nodes[1].stats.peers[0].loss_rate=0
+    telemetry.nodes[1].quality={}
     await emit('node')
     await expect(summary).toHaveCount(0)
   },{size:12})

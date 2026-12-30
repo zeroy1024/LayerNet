@@ -1431,6 +1431,85 @@
         ]
       }
     },
+    "/networks/{net}/link-history": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ClientHeader"
+        },
+        {
+          "$ref": "#/components/parameters/NetworkId"
+        }
+      ],
+      "get": {
+        "tags": [
+          "观测"
+        ],
+        "operationId": "getLinkHistory",
+        "summary": "读取一个上报方向按协议汇总的链路历史",
+        "description": "限同一网络的两个不同节点。短时趋势按采集时间保留，长时趋势取区间峰值与 FEC 增量合计。缺测不补零。",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "target",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "range",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "15m",
+                "1h",
+                "24h",
+                "7d"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "请求成功。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkHistory"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/Missing"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "500": {
+            "$ref": "#/components/responses/Database"
+          }
+        }
+      }
+    },
     "/networks/{net}/telemetry": {
       "parameters": [
         {
@@ -2428,7 +2507,7 @@
           "degraded": {
             "type": "integer",
             "minimum": 0,
-            "description": "当前丢包超限的节点对数。与 resources 一起随网络列表返回。"
+            "description": "确认通信质量下降或严重异常的节点对数。双向去重，部分通道异常不计入。"
           }
         },
         "required": [
@@ -4768,6 +4847,18 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "quality": {
+            "type": "object",
+            "description": "已观测节点对按双向质量去重计数。未知包含无法测量端到端丢包的中继路径。",
+            "properties": {
+              "healthy": { "type": "integer", "minimum": 0 },
+              "unknown": { "type": "integer", "minimum": 0 },
+              "partial": { "type": "integer", "minimum": 0 },
+              "degraded": { "type": "integer", "minimum": 0 },
+              "critical": { "type": "integer", "minimum": 0 }
+            },
+            "required": ["healthy","unknown","partial","degraded","critical"]
+          },
           "current": {
             "$ref": "#/components/schemas/RuntimeRate"
           },
@@ -4856,6 +4947,11 @@
               "type": "object",
               "additionalProperties": false,
               "properties": {
+                "quality": {
+                  "type": "object",
+                  "description": "按目标节点 ID 索引的直连质量和节点对状态。",
+                  "additionalProperties": { "$ref": "#/components/schemas/DirectionQuality" }
+                },
                 "id": {
                   "type": "string",
                   "format": "uuid",
@@ -5115,10 +5211,518 @@
           "tx_bytes_per_sec"
         ]
       },
+      "ChannelFec": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "supported": {
+            "type": "boolean"
+          },
+          "tx_sources": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "tx_repairs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "tx_source_bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "tx_repair_bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "rx_sources": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "rx_repairs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "recovered": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "duplicates": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "invalid_packets": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "delta": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "tx_sources": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "tx_repairs": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "tx_source_bytes": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "tx_repair_bytes": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "rx_sources": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "rx_repairs": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "recovered": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "duplicates": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "invalid_packets": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "tx_sources",
+                  "tx_repairs",
+                  "tx_source_bytes",
+                  "tx_repair_bytes",
+                  "rx_sources",
+                  "rx_repairs",
+                  "recovered",
+                  "duplicates",
+                  "invalid_packets"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "active",
+          "supported",
+          "tx_sources",
+          "tx_repairs",
+          "tx_source_bytes",
+          "tx_repair_bytes",
+          "rx_sources",
+          "rx_repairs",
+          "recovered",
+          "duplicates",
+          "invalid_packets",
+          "delta"
+        ]
+      },
+      "DirectionQuality": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "healthy",
+              "unknown",
+              "partial",
+              "degraded",
+              "critical"
+            ]
+          },
+          "pair_state": {
+            "type": "string",
+            "enum": [
+              "healthy",
+              "unknown",
+              "partial",
+              "degraded",
+              "critical"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "measured",
+              "unmeasured",
+              "pending",
+              "alternate",
+              "switching",
+              "default",
+              "active",
+              "all",
+              "relayed"
+            ]
+          },
+          "healthy_channels": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "recovering": {
+            "type": "boolean"
+          },
+          "worst_loss": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "alert_loss": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "detected_at": {
+            "description": "本次已确认告警首次连续超限的时间",
+            "type": ["integer", "null"],
+            "minimum": 0
+          },
+          "since": {
+            "description": "本次告警确认时间",
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "peak_loss": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reconnects": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "default_switches": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "active_switches": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "state",
+          "pair_state",
+          "reason",
+          "healthy_channels",
+          "recovering",
+          "worst_loss",
+          "alert_loss",
+          "detected_at",
+          "since",
+          "peak_loss",
+          "reconnects",
+          "default_switches",
+          "active_switches"
+        ]
+      },
+      "LinkMeasure": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "loss": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rtt_ms": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "jitter_ms": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "bytes_per_sec": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fec": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "sources": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "repairs": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "recovered": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "rx_sources": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "tx_source_bytes": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "tx_repair_bytes": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "sources",
+              "repairs",
+              "recovered",
+              "rx_sources",
+              "tx_source_bytes",
+              "tx_repair_bytes"
+            ]
+          }
+        },
+        "required": [
+          "loss",
+          "rtt_ms",
+          "jitter_ms",
+          "bytes_per_sec"
+        ]
+      },
+      "LinkHistory": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "span": {
+            "type": "integer",
+            "enum": [
+              5,
+              60,
+              300
+            ]
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "at": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "gap": {
+                  "type": "boolean"
+                },
+                "protocols": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "$ref": "#/components/schemas/LinkMeasure"
+                  }
+                },
+                "reconnects": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "changes": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "at": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "text": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "at",
+                      "text"
+                    ]
+                  }
+                },
+                "omitted": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "at",
+                "gap",
+                "protocols",
+                "reconnects",
+                "changes",
+                "omitted"
+              ]
+            }
+          }
+        },
+        "required": [
+          "at",
+          "span",
+          "points"
+        ]
+      },
       "PeerStats": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "channel": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "本次采样周期内的通道编号，不返回原连接 ID。"
+          },
+          "observed_seconds": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "is_default": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "上报时明确选中才为 true，缓存为空或归属不明时为 null。"
+          },
+          "active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "根据近期速率和数据帧推断的活跃程度，与默认通道独立。"
+          },
+          "jitter_ms": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "最近一分钟连续 RTT 读数的平均绝对差。"
+          },
+          "loss_band": {
+            "type": "string",
+            "enum": [
+              "unknown",
+              "normal",
+              "mild",
+              "high",
+              "severe",
+              "extreme"
+            ]
+          },
+          "confirmed_level": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4
+          },
+          "fec": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChannelFec"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "peer_id": {
             "type": "integer",
             "minimum": 0

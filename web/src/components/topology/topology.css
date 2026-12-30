@@ -58,6 +58,9 @@
   stroke: color-mix(in srgb,var(--blue) 30%,var(--edge)); stroke-width: 1.5; opacity: .95;
 }
 .ln-link.is-relay .react-flow__edge-path { stroke: var(--muted); opacity: .84; }
+.ln-link.is-unknown .react-flow__edge-path { stroke: var(--muted); }
+.ln-link.is-partial .react-flow__edge-path { stroke: var(--link-partial); stroke-width: 1.65; }
+.ln-link.is-critical .react-flow__edge-path { stroke: var(--red); stroke-width: 2.25; opacity: 1; }
 .ln-link.is-degraded .react-flow__edge-path { stroke: var(--orange); stroke-width: 1.9; opacity: 1; }
 .ln-link.is-dim .react-flow__edge-path { opacity: .12; }
 .ln-packet {
@@ -67,6 +70,12 @@
   visibility: hidden;
   animation: ln-transfer linear 1;
 }
+.is-critical .ln-packet { fill: var(--red); }
+span[data-quality=healthy], strong[data-quality=healthy], small[data-quality=healthy] { color: var(--green); }
+span[data-quality=critical], strong[data-quality=critical], small[data-quality=critical] { color: var(--red); }
+:is(span,strong,small):is([data-quality=partial],[data-quality=degraded]) { color: var(--orange); }
+:is(span,strong,small)[data-quality=unknown] { color: var(--muted); }
+.is-partial .ln-packet { fill: var(--link-partial); }
 .is-degraded .ln-packet { fill: var(--orange); }
 @keyframes ln-transfer {
   from { offset-distance: 0%; visibility: visible; }
@@ -83,7 +92,7 @@
 }
 @media (hover: hover) {
   .ln-link:hover .react-flow__edge-path { opacity: 1; stroke-width: 2.2; }
-  .ln-link:hover:not(.is-degraded) .react-flow__edge-path { stroke: color-mix(in srgb,var(--blue) 62%,var(--edge)); }
+  .ln-link:hover.is-healthy .react-flow__edge-path { stroke: color-mix(in srgb,var(--blue) 62%,var(--edge)); }
 }
 .link-position {
   position: absolute; transform: translate(-50%,-50%);

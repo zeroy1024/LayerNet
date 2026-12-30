@@ -136,7 +136,14 @@ impl Control {
                         s.fresh_stats(n.revision, at)?;
                         Some((s.updated_at, s.stats.clone()?))
                     });
-                    runtime::Reading::capture(id, sample, n, &windows, at)
+                    runtime::Reading::capture(
+                        id,
+                        sample,
+                        session.map(|s| s.quality.clone()).unwrap_or_default(),
+                        n,
+                        &windows,
+                        at,
+                    )
                 })
                 .collect()
         };
@@ -203,8 +210,22 @@ impl Control {
                     .collect();
                 let mut pairs = std::collections::HashSet::new();
                 for (&source, s) in &fresh {
-                    for target in s.incidents.active(at).filter(|id| fresh.contains_key(id)) {
-                        pairs.insert((source.min(target), source.max(target)));
+                    for (target, report) in s.quality.iter() {
+                        if report.state.alert()
+                            && let Some(t) = fresh.get(target.as_str())
+                            && t.fresh_stats(report.identity.revision, at)
+                                .and_then(|stats| {
+                                    runtime::quality::Identity::read(
+                                        stats,
+                                        report.identity.revision,
+                                    )
+                                })
+                                .as_ref()
+                                == Some(&report.identity)
+                        {
+                            pairs
+                                .insert((source.min(target.as_str()), source.max(target.as_str())));
+                        }
                     }
                 }
                 net.degraded = Some(pairs.len());

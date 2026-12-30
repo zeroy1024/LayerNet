@@ -3,7 +3,8 @@ import {useViewChoice} from '@/hooks/use-view-choice'
 import type {Edge} from '@xyflow/react'
 import {Pause, Play} from 'lucide-react'
 import {Button, Tooltip, TooltipContent, TooltipTrigger} from '@/components/ui'
-import {linkReading, lossLimit, type Link} from '@/lib/connectivity'
+import {alerting,qualityName} from '@/lib/link-quality'
+import {linkReading, type Link} from '@/lib/connectivity'
 import {labelPositions, type LabelBox} from '@/lib/topology-layout'
 import {linkIntensity, linkTraffic, type LinkRates} from '@/lib/link-traffic'
 import {serverNowMs, serverNowSec, type NetworkNode} from '@/api'
@@ -36,23 +37,23 @@ export function useTopology(nodes:NetworkNode[],links:Link[],openPath:OpenPath,
     const {latency,from,protocol,loss}=linkReading(link,focus)
     const to=from===source ? target : source
     const delay=millis(latency)
-    const degraded=link.loss!=null && link.loss>lossLimit
+    const degraded=alerting(link.state)
     const direction=byId.get(from)!.name+' → '+byId.get(to)!.name
     const transport=direct ? (protocol.toUpperCase()||'协议未知') :
       protocol==='derp'?'DERP 中继路径':'中继路径'
     const traffic=rates.get(link.id)
     const speed=traffic && {tx:flowRate(link,traffic,from),rx:flowRate(link,traffic,to)}
-    const worstLoss=degraded && link.loss!==loss ? link.loss : null
-    const description=direction+'\n延迟 '+delay+' · '+transport+(direct?' · 丢包率 '+percent(loss):'')+
+    const worstLoss=(degraded||link.state==='partial') && link.direct && link.loss!==loss ? link.loss : null
+    const description=direction+' · '+qualityName[link.state]+'\n延迟 '+delay+' · '+transport+(direct?' · 丢包率 '+percent(loss):'')+
       (speed?'\n发送 '+speed.tx+' · 接收 '+speed.rx:'')+
-      (worstLoss!=null?'\n最高通道丢包率 '+percent(worstLoss):'')
+      (worstLoss!=null?'\n双向最高探测丢包 '+percent(worstLoss):'')
     const line={link,peer,direction,transport,delay,loss,worstLoss,speed,open:()=>setInspected(link.id)}
     if (related) peers.set(peer.id,line)
     // Let in-flight packets finish even if this sample is zero or expires.
     const packets=direct && motion && !dim && !paused && (!focus || related) ? traffic??noTraffic : undefined
     return {
       id:link.id,source,target,type:'quality',data:{line,packets},ariaLabel:description,
-      className:'ln-link'+(related?' is-related':focus || dim?' is-dim':'')+(direct?'':' is-relay')+(degraded?' is-degraded':''),
+      className:'ln-link'+(related?' is-related':focus || dim?' is-dim':'')+(direct?'':' is-relay')+' is-'+link.state,
       style:{strokeDasharray:direct?undefined:'5 4','--link-load':linkIntensity(traffic)} as CSSProperties,
       interactionWidth:related?20:12,zIndex:related?1:0,selectable:false,focusable:false,
     }

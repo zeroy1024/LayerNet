@@ -1,11 +1,12 @@
+import type {DirectionQuality,LinkState} from '../api/telemetry.ts'
+import {alerting,elevated} from './link-quality.ts'
 import type {NetworkNode} from '../api'
 import type {Stats, Telemetry} from '../policy'
 
-type Report = {from:string; to:string; updatedAt:number; channels:Stats['peers']; route?:Stats['routes'][number]}
+type Report = {quality?:DirectionQuality;from:string; to:string; updatedAt:number; channels:Stats['peers']; route?:Stats['routes'][number]}
 export type Link = {
-  id:string; source:string; target:string; direct:boolean; loss:number|null; reports:Report[]
+  id:string; source:string; target:string; state:LinkState; direct:boolean; loss:number|null; reports:Report[]
 }
-export const lossLimit = .02
 
 // Internal overlay transports do not represent direct member connections.
 export function directChannel(peer:Stats['peers'][number]) {
@@ -70,23 +71,25 @@ export function targetRows(nodes:NetworkNode[],readings:Map<string,Telemetry['no
     if (target.id===source || (needle && !target.name.toLowerCase().includes(needle) && !target.ip.includes(needle))) return []
     const {channels,route}=lookup(target.ip,readings.get(target.id)?.stats?.peer_id)
     const summary=channelSummary(channels)
-    const degraded=summary.maxLoss!=null && summary.maxLoss>lossLimit
+    const quality=readings.get(source)?.quality?.[target.id]
+    const degraded=channels.some(elevated)
     if (lossOnly && !degraded) return []
-    return [{target,route,count:channels.length,degraded,...summary}]
+    return [{target,route,quality,count:channels.length,degraded,...summary}]
   })
   // Unknown measurements sort after all real samples, including zero.
   if(order!=='nodes')rows.sort((a,b)=>(b[order]??-1)-(a[order]??-1))
   return rows
 }
 
-// The label represents one observation, never a mixture of directions or
-// transports. The alert threshold separately considers the worst channel.
+// Prefer ET's reported default, then an active connection. The fastest
+// reading is only a visual fallback and is never labeled as the default.
 export function linkReading(link:Link, focus?:string) {
   const reports=link.direct ? link.reports.filter(r=>r.channels.length) : link.reports
   const report=reports.find(r=>r.from===(focus??link.source)) ?? reports[0]
   const from=report.from
   if (!link.direct) return {from,latency:latency(report.route?.latency_ms),protocol:report.route?.via_derp?'derp':'',loss:null}
-  const best=fastestChannel(report.channels)
+  const active=report.channels.filter(c=>c.active)
+  const best=report.channels.find(c=>c.is_default)??fastestChannel(active.length?active:report.channels)
   return {from,latency:latency(best.latency_ms),protocol:best.protocol,loss:best.loss_rate}
 }
 
@@ -102,6 +105,7 @@ export function linkSnapshot(nodes:NetworkNode[],telemetry?:Telemetry,visible?:R
   // Resolve identities across the whole network before limiting the overview
   // to its visible pairs. An off-screen peer ID must still win over an old IP.
   const shown=visible ? readings.filter(n=>visible.has(n.id)) : readings
+  const observations=new Map(readings.map(r=>[r.id,r]))
   const links = new Map<string,Link>()
   function record(from:string,to:string,updatedAt:number,sample:Stats['routes'][number]|Stats['peers'][number]) {
     if (visible && !visible.has(to)) return
@@ -112,12 +116,14 @@ export function linkSnapshot(nodes:NetworkNode[],telemetry?:Telemetry,visible?:R
     const isRoute='next_hop' in sample
     if (isRoute && sample.next_hop===sample.peer_id && !link?.direct) return
     if (!link) {
-      link={id,source,target,direct:false,loss:null,reports:[]}
+      link={id,source,target,direct:false,loss:null,reports:[],state:'unknown'}
       links.set(id,link)
     }
     let report=link.reports.find(r=>r.from===from)
     if (!report) {
-      report={from,to,updatedAt,channels:[]}
+      const quality=observations.has(to)?observations.get(from)?.quality?.[to]:undefined
+      if(quality)link.state=quality.pair_state
+      report={from,to,updatedAt,channels:[],quality}
       link.reports.push(report)
     }
     if (isRoute) report.route=sample
@@ -156,6 +162,7 @@ export function connectivity(nodes:NetworkNode[], telemetry?:Telemetry) {
   return {
     edges, total, direct, relay, online,
     offline:total-pairs(liveCount), unknown:pairs(liveCount)-direct-relay,
-    degraded:edges.filter(p=>p.loss!=null && p.loss>lossLimit),
+    degraded:edges.filter(p=>alerting(p.state)),
+    partial:edges.filter(p=>p.state==='partial'),
   }
 }

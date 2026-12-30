@@ -6,7 +6,10 @@ use layernet_easytier::Handler;
 use std::collections::HashMap;
 
 pub(crate) async fn fixture() -> (Control, String, String) {
-    let storage = Database::memory().await;
+    fixture_with(Database::memory().await).await
+}
+
+pub(crate) async fn fixture_with(storage: Database) -> (Control, String, String) {
     let db = storage.test_pool();
     let auth = Auth::test();
     let policy = layernet_core::policy::Policy::default();
@@ -26,6 +29,68 @@ pub(crate) async fn fixture() -> (Control, String, String) {
         token,
         id,
     )
+}
+
+#[tokio::test]
+async fn quality_both_directions_share_one_pair_and_expire_on_peer_change() {
+    let (c, token, source) = fixture().await;
+    let second = random_key();
+    let target = Uuid::new_v4().to_string();
+    sqlx::query("INSERT INTO nodes(id,network_id,name,ip,token_digest) VALUES($1,'a','Remote','10.42.0.2',$2)")
+        .bind(&target).bind(token_hash(&second)).execute(c.db.test_pool()).await.unwrap();
+    let a = Uuid::new_v4();
+    let b = Uuid::new_v4();
+    for (sid, key) in [(a, &token), (b, &second)] {
+        c.desired(key, Uuid::new_v4(), sid, "2.7.2", None)
+            .await
+            .unwrap();
+    }
+    let send =
+        |sid, peer: i64, epoch: Uuid, stamp: i64| {
+            c.record_telemetry(sid,1,serde_json::json!({
+            "peer_id":peer,"counter_epoch":epoch,"rx_bytes":12,"tx_bytes":15,
+            "peers":[{"channel":7,"peer_id":3-peer,"protocol":"udp","loss_rate":0.23,
+                "latency_ms":20,"is_default":true,"tx_bytes_per_sec":0,"rx_bytes_per_sec":0}]
+        }),HashMap::new(),stamp)
+        };
+    let at = now();
+    for elapsed in (0..=60).step_by(5) {
+        send(a, 1, a, at - 60 + elapsed).await;
+        send(b, 2, b, at - 60 + elapsed).await;
+    }
+    let snapshot = c.runtime_snapshot("a").await.unwrap();
+    assert_eq!(snapshot["summary"]["quality"]["critical"], 1);
+    assert_eq!(
+        snapshot["nodes"][0]["quality"][&target]["state"],
+        "critical"
+    );
+    assert_eq!(
+        snapshot["nodes"][1]["quality"][&source]["pair_state"],
+        "critical"
+    );
+    assert_eq!(c.networks().await.unwrap()[0].degraded, Some(1));
+    c.finish_stale_links(at).await.unwrap();
+    assert_eq!(c.db.open_link_events(at).await.unwrap().len(), 2);
+    // Only B has reported its new epoch. A's otherwise fresh report must
+    // stop affecting the inventory immediately, before A's next sample.
+    send(b, 2, Uuid::new_v4(), at).await;
+    let switched = c.runtime_snapshot("a").await.unwrap();
+    assert!(
+        switched["nodes"][0]["quality"]
+            .as_object()
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(switched["summary"]["quality"]["critical"], 0);
+    assert_eq!(c.networks().await.unwrap()[0].degraded, Some(0));
+    c.finish_stale_links(at).await.unwrap();
+    assert!(c.db.open_link_events(at).await.unwrap().is_empty());
+    let kinds: Vec<String> =
+        sqlx::query_scalar("SELECT kind FROM activity WHERE link_episode IS NOT NULL")
+            .fetch_all(c.db.test_pool())
+            .await
+            .unwrap();
+    assert_eq!(kinds, ["link_ended", "link_ended"]);
 }
 
 #[tokio::test]

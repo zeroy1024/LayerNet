@@ -170,7 +170,11 @@ export function Graph({network, telemetry, selected, select, compact, inspect, c
           {motionControl}
         </Panel>
       </ReactFlow>
-      {telemetry && <span className="ln-legend">{edges.length ? direct+' 对直连'+(relay?' · '+relay+' 对中继':'') : '尚无已上报的节点间链路'}</span>}
+      {telemetry && <span className="ln-legend">{edges.length ? direct+' 对直连'+(relay?' · '+relay+' 对中继':'') : '尚无已上报的节点间链路'}
+        {!!telemetry.summary?.quality?.partial && <span> · 部分异常 {telemetry.summary.quality.partial} 对</span>}
+        {!!telemetry.summary?.quality?.degraded && <span className="notice"> · 质量下降 {telemetry.summary.quality.degraded} 对</span>}
+        {!!telemetry.summary?.quality?.critical && <span className="red"> · 严重异常 {telemetry.summary.quality.critical} 对</span>}
+      </span>}
       {dialog}
     </div>
     <ScrollArea viewport={<aside className="ln-inspector" ref={inspector} aria-label="拓扑节点信息"/>}>

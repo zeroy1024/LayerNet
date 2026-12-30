@@ -1,5 +1,8 @@
 import {Fragment} from 'react'
-import {bytes} from '@/lib/traffic'
+import {bytes,rate} from '@/lib/traffic'
+import {duration} from '@/lib/time'
+import type {Stats} from '@/api/telemetry'
+import {QualityHistory} from './quality-history'
 import {ArrowRight, ArrowRightLeft} from 'lucide-react'
 import type {Network, NetworkNode} from '@/api'
 import {nodeChoices, nodeLabel} from '@/components/resource-fields'
@@ -8,9 +11,29 @@ import {
   ComboboxTrigger, ComboboxValue, ComboboxContent, ComboboxInput, ComboboxEmpty, ComboboxList,
   ComboboxItem, Tooltip, TooltipTrigger, TooltipContent, HelpTip,
 } from '@/components/ui'
-import {lossLimit,channelSummary,indexTargets} from '@/lib/connectivity'
+import {channelSummary,indexTargets} from '@/lib/connectivity'
+import {elevated,fecLabel,overhead,qualityLabel,reasonName,role} from '@/lib/link-quality'
 import {channelLabel, millis, percent, routeLabel} from '@/lib/link-format'
 import {pair, peerName, missing, type Reading} from './readings'
+
+function FecReading({channel}:{channel:Stats['peers'][number]}){
+  const f=channel.fec
+  if(!f?.active)return fecLabel(channel)
+  return <span className="ln-fec-reading">
+    <HelpTip label="已激活" variant="tag">
+      <div className="ln-fec-tip">
+      <strong>UDP 前向纠错 · 连接累计</strong>
+      <div>发送 <span>{f.tx_sources} 原始包 · {f.tx_repairs} 纠错包</span></div>
+      <div>接收 <span>{f.rx_sources} 原始包 · {f.rx_repairs} 纠错包</span></div>
+      <div>原始发送 <span>{bytes(f.tx_source_bytes)}</span></div>
+      <div>冗余发送 <span>{bytes(f.tx_repair_bytes)} · {overhead(f)}</span></div>
+      <div>恢复 / 重复 / 无效 <span>{f.recovered} / {f.duplicates} / {f.invalid_packets}</span></div>
+      <div>最近间隔冗余开销 <span>{overhead(f.delta)}</span></div>
+      </div>
+    </HelpTip>
+    <small className="micro">恢复 {f.recovered} 包</small>
+  </span>
+}
 
 export function PathView({network, readings, source, target, inspect}:{
   network: Network; readings:Reading; source:NetworkNode; target?:NetworkNode; inspect:(from:string,to:string)=>void
@@ -60,15 +83,18 @@ export function PathView({network, readings, source, target, inspect}:{
     {!target ? <p className="notice-row">需要至少两个节点来分析路径。</p> : <>
       <div className="ln-path-result">
         {directions.map(({a,b,route,next,channels})=>{
-          const {minLatency,maxLoss}=channelSummary(channels)
+          const {maxLoss}=channelSummary(channels)
+          const primary=channels.find(c=>c.is_default)
           const stamp=readings.get(a.id)?.updated_at
           const selected=routeLabel(route,channels.length)
+          const q=readings.get(a.id)?.quality?.[b.id]
           return <div key={a.id} className="path-direction">
             <div className="path-hops">
               <strong>{a.name}</strong><ArrowRight/>
               {next!=null && <><span>{route?.via_derp?'DERP':'下一跳 '+peerName(network,readings,next)}</span><ArrowRight/></>}
               <strong>{b.name}</strong>
               {route && <Badge variant="secondary" className="tag">{selected}</Badge>}
+              {q && <strong data-quality={q.state}>{qualityLabel(q)}</strong>}
             </div>
             <div className="subtle">
               {!a.online?'来源节点离线':!readings.has(a.id)?'等待来源节点上报':!route?selected:<>
@@ -78,10 +104,20 @@ export function PathView({network, readings, source, target, inspect}:{
             </div>
             {!!channels.length && <div className="subtle">
               <span>直连通道 {channels.length} 条</span>
-              <span>{channels.length>1?'最低延迟':'延迟'} <strong>{millis(minLatency)}</strong></span>
-              <span className={maxLoss!=null && maxLoss>lossLimit?'notice':''}>
+              {primary?<span>默认 {primary.protocol.toUpperCase()} · <strong>{millis(primary.latency_ms)}</strong> ·
+                <span className={elevated(primary)?'notice':''}> 丢包 {percent(primary.loss_rate)}</span></span>
+                :<span>默认通道未知</span>}
+              {(!primary||channels.length>1) && <span className={channels.some(elevated)?'notice':''}>
                 {channels.length>1?'最高丢包':'丢包'} {percent(maxLoss)}
-              </span>
+              </span>}
+            </div>}
+            {q && <div className="subtle">
+              {q.reason!=='measured' && q.reason!=='relayed' && q.reason!=='pending' && <span>{reasonName[q.reason]}</span>}
+              {!!channels.length && <span>健康 {q.healthy_channels} 条</span>}
+              {q.since!=null && stamp!=null && <span>持续 {duration(stamp-(q.detected_at??q.since))} · 告警通道当前 {percent(q.alert_loss)} · 峰值 {percent(q.peak_loss)}</span>}
+              {q.reconnects>0 && <span>重连 {q.reconnects} 次</span>}
+              {q.default_switches>0 && <span>默认切换 {q.default_switches} 次</span>}
+              {q.active_switches>0 && <span>活跃变化 {q.active_switches} 次</span>}
             </div>}
             {selected==='单跳' && <p className="hint mt-2">未上报直连通道</p>}
             {!!channels.length && (next!=null || !!route?.via_derp) && <p className="notice mt-2">有直连通道，当前选路经中继。</p>}
@@ -90,25 +126,32 @@ export function PathView({network, readings, source, target, inspect}:{
       </div>
       <div className="path-channels">
         <div className="help-caption"><h2>直连通道 <small>{directions.reduce((n,d)=>n+d.channels.length,0)} 条上报</small></h2>
-          <HelpTip label="直连通道">每个节点独立测量通道。路径延迟来自路由表，实际选路可能经过中继。</HelpTip>
+          <HelpTip label="直连通道">默认通道由客户端上报，活跃通道按近期流量估计。编号和时长从本次连续观测开始计算。波动取近一分钟相邻 RTT 的平均绝对差，探测丢包不反映 FEC 恢复后的业务丢包。</HelpTip>
         </div>
         {directions.some(d=>d.channels.length) ? <>
-          <Table aria-label="双向通道">
-            <TableHeader><TableRow>{['方向','连接方式','通道延迟','丢包率','累计发送','累计接收'].map(t=>
+          <Table className="ln-quality-table" aria-label="双向通道">
+            <TableHeader><TableRow>{['方向','连接方式','通道延迟','RTT 波动','探测丢包','发送','接收','FEC'].map(t=>
               <TableHead key={t}>{t}</TableHead>)}</TableRow></TableHeader>
             <TableBody>{directions.map(({a,b,channels})=>channels.map((c,i)=>
-              <TableRow key={a.id+'-'+i}>
-                <TableCell data-kind="title" data-label="方向"><span className="path-hops"><strong>{a.name}</strong><ArrowRight/>{b.name}</span></TableCell>
-                <TableCell data-label="连接方式">{channelLabel(c)}</TableCell>
+              <TableRow key={a.id+'-'+(c.channel??'row'+i)}>
+                <TableCell data-kind="title" data-label="方向"><span className="path-hops"><strong>{a.name}</strong><ArrowRight/>{b.name}</span>
+                  {c.channel!=null && <small className="micro">#{c.channel} · 已观测 {duration(c.observed_seconds??0)}</small>}
+                </TableCell>
+                <TableCell data-label="连接方式">{channelLabel(c)}
+                  {!!role(c) && <small className={'micro '+(c.active||c.is_default?'blue':'')}>{role(c)}</small>}
+                </TableCell>
                 <TableCell data-label="通道延迟">{millis(c.latency_ms)}</TableCell>
-                <TableCell data-label="丢包率" className={c.loss_rate!=null && c.loss_rate>lossLimit?'notice':''}>{percent(c.loss_rate)}</TableCell>
-                <TableCell data-label="累计发送">{bytes(c.tx_bytes)}</TableCell>
-                <TableCell data-label="累计接收">{bytes(c.rx_bytes)}</TableCell>
+                <TableCell data-label="RTT 波动">{millis(c.jitter_ms)}</TableCell>
+                <TableCell data-label="探测丢包" className={elevated(c)?'notice':''}>{percent(c.loss_rate)}</TableCell>
+                <TableCell data-label="发送">{rate(c.tx_bytes_per_sec==null?null:c.tx_bytes_per_sec*8)}<small className="micro">累计 {bytes(c.tx_bytes)}</small></TableCell>
+                <TableCell data-label="接收">{rate(c.rx_bytes_per_sec==null?null:c.rx_bytes_per_sec*8)}<small className="micro">累计 {bytes(c.rx_bytes)}</small></TableCell>
+                <TableCell data-label="FEC"><FecReading channel={c}/></TableCell>
               </TableRow>
             ))}</TableBody>
           </Table>
         </> : <p className="hint">双方暂无直连通道上报。</p>}
       </div>
+      <QualityHistory network={network} source={source} target={target}/>
     </>}
     <section className="ln-routes">
       <h2>{source.name} 的路由表 {from && <small>{from.routes.length} 条</small>}</h2>

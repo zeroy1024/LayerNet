@@ -1,7 +1,7 @@
 //! Normalize upstream channels and count deltas before excluding relay peers.
 use easytier_proto::{
     api::{
-        instance::{PeerConnInfo, PeerInfo},
+        instance::{PeerConnFecStats, PeerConnInfo, PeerInfo},
         manage::{MyNodeInfo, NetworkInstanceRunningInfo},
     },
     common::NatType,
@@ -20,10 +20,49 @@ use uuid::Uuid;
 #[derive(Default)]
 pub(crate) struct ChannelSamples {
     previous: Option<(Uuid, Option<u32>, Instant)>,
-    counters: HashMap<(u32, u32, Uuid), (u64, u64)>,
+    counters: HashMap<(u32, u32, Uuid), Counter>,
+    serial: u64,
     epoch: Uuid,
     rx: u64,
     tx: u64,
+}
+
+// The serial is local to the observer. Never expose an upstream connection
+// UUID, tunnel endpoint, peer key, or the raw list of feature strings.
+struct Counter {
+    serial: u64,
+    since: Instant,
+    traffic: Option<(u64, u64)>,
+    fec: Option<PeerConnFecStats>,
+}
+
+fn fec_reading(
+    conn: &PeerConnInfo,
+    f: &PeerConnFecStats,
+    previous: Option<&PeerConnFecStats>,
+) -> Value {
+    let delta = previous.filter(|p| p.active && f.active).and_then(|p| {
+        Some(json!({
+            "tx_source_bytes": f.tx_source_bytes.checked_sub(p.tx_source_bytes)?,
+            "tx_repair_bytes": f.tx_repair_bytes.checked_sub(p.tx_repair_bytes)?,
+            "rx_sources": f.rx_sources.checked_sub(p.rx_sources)?,
+            "recovered": f.recovered.checked_sub(p.recovered)?,
+            "tx_sources": f.tx_sources.checked_sub(p.tx_sources)?,
+            "tx_repairs": f.tx_repairs.checked_sub(p.tx_repairs)?,
+            "rx_repairs": f.rx_repairs.checked_sub(p.rx_repairs)?,
+            "duplicates": f.duplicates.checked_sub(p.duplicates)?,
+            "invalid_packets": f.invalid_packets.checked_sub(p.invalid_packets)?,
+        }))
+    });
+    json!({
+        "active": f.active,
+        "supported": f.active || conn.features.iter().any(|v| v == "udp-fec-v1"),
+        "tx_sources": f.tx_sources, "tx_repairs": f.tx_repairs,
+        "tx_source_bytes": f.tx_source_bytes, "tx_repair_bytes": f.tx_repair_bytes,
+        "rx_sources": f.rx_sources, "rx_repairs": f.rx_repairs,
+        "recovered": f.recovered, "duplicates": f.duplicates, "invalid_packets": f.invalid_packets,
+        "delta":delta,
+    })
 }
 
 pub(super) fn nat_name(value: i32) -> Option<&'static str> {
@@ -150,6 +189,14 @@ pub(super) fn topology(
     let mut derp_rings = HashSet::new();
     let mut peers = vec![];
     for peer in &info.peers {
+        let default_id = peer.default_conn_id.map(Uuid::from).filter(|id| {
+            semantics.direct_connection_ids
+                && !id.is_nil()
+                && peer
+                    .conns
+                    .iter()
+                    .any(|c| !c.is_closed && node.and_then(|n| channel_id(n, peer, c)) == Some(*id))
+        });
         for conn in peer.conns.iter().filter(|c| !c.is_closed) {
             let metrics = conn.stats.as_ref();
             let recv = metrics.map_or(0, |m| m.rx_bytes);
@@ -158,17 +205,35 @@ pub(super) fn topology(
             // Seed the first snapshot with ET's totals. Subsequently only
             // count observed growth on the same channel. Closing one link
             // must not erase traffic already observed on any other link.
-            let delta = id.zip(metrics).and_then(|(id, m)| {
-                let key = (conn.my_peer_id, conn.peer_id, id);
-                if channels
-                    .counters
-                    .insert(key, (m.rx_bytes, m.tx_bytes))
-                    .is_some()
-                {
-                    return None;
-                }
-                let &(rx, tx) = previous.get(&key)?;
-                Some((m.rx_bytes.checked_sub(rx), m.tx_bytes.checked_sub(tx)))
+            let key = id.map(|id| (conn.my_peer_id, conn.peer_id, id));
+            if key.is_some_and(|k| channels.counters.contains_key(&k)) {
+                continue;
+            }
+            let prior = key.and_then(|k| previous.get(&k));
+            let delta = prior
+                .and_then(|p| p.traffic)
+                .zip(metrics)
+                .map(|((rx, tx), m)| (m.rx_bytes.checked_sub(rx), m.tx_bytes.checked_sub(tx)));
+            let protocol = conn.tunnel.as_ref().map_or("", |t| t.tunnel_type.as_str());
+            let fec = conn
+                .fec
+                .as_ref()
+                .filter(|_| semantics.udp_fec && protocol == "udp");
+            let channel = key.map(|k| {
+                let serial = prior.map(|c| c.serial).unwrap_or_else(|| {
+                    channels.serial += 1;
+                    channels.serial
+                });
+                channels.counters.insert(
+                    k,
+                    Counter {
+                        serial,
+                        since: prior.map_or(sampled_at, |c| c.since),
+                        traffic: metrics.map(|m| (m.rx_bytes, m.tx_bytes)),
+                        fec: fec.cloned(),
+                    },
+                );
+                serial
             });
             if interval.is_none() {
                 channels.rx = channels.rx.saturating_add(recv);
@@ -192,7 +257,6 @@ pub(super) fn topology(
                 }
                 continue;
             }
-            let protocol = conn.tunnel.as_ref().map_or("", |t| t.tunnel_type.as_str());
             if (conn.tunnel.is_none() || protocol == "ring")
                 && let Some(n) = node
                 && semantics.derp_ring
@@ -220,12 +284,23 @@ pub(super) fn topology(
             let latency = metrics
                 .filter(|m| m.latency_us != 0 || !semantics.zero_latency_is_unmeasured)
                 .map(|m| m.latency_us as f64 / 1000.0);
+            let loss = metrics
+                .map(|_| conn.loss_rate)
+                .filter(|v| (0.0..=1.0).contains(v) && (*v > 0.0 || latency.is_some()))
+                // Normalize the f32 before comparing exact percentage boundaries.
+                .map(|v| (f64::from(v) * 1_000_000.).round() / 1_000_000.);
+            let fec =
+                fec.map(|f| fec_reading(conn, f, elapsed.and(prior).and_then(|c| c.fec.as_ref())));
             peers.push(json!({
                 "peer_id":peer.peer_id,
+                "channel": channel,
+                "observed_seconds": channel.map(|_|prior.map_or(0,|c|sampled_at.saturating_duration_since(c.since).as_secs())),
+                "is_default":id.zip(default_id).map(|(id,default)|id==default),
+                "fec":fec,
                 "protocol":protocol,
                 "hole_punched":punched,
                 "latency_ms":latency,
-                "loss_rate":metrics.map(|_|conn.loss_rate),
+                "loss_rate":loss,
                 "rx_bytes":recv,"tx_bytes":sent,
                 "rx_bytes_per_sec":rx_rate,"tx_bytes_per_sec":tx_rate
             }));

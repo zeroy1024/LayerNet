@@ -3,6 +3,7 @@
 //! Shared SQL uses numbered parameters ($1, $2, ...) and integer flags on both drivers.
 mod gateway;
 mod inventory;
+mod links;
 mod maintenance;
 mod monitoring;
 mod networks;
