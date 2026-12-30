@@ -46,7 +46,7 @@
 | `make unit-server CASE=测试名` | 匹配名称的 Rust 用例，检查实际命中数 |
 | `make check` | TypeScript 与 Cargo 静态检查 |
 | `make test-architecture` | 从 Cargo 元数据检查[引擎依赖边界](../../docs/architecture.md)，已包含在 Rust 工作区单测入口 |
-| `make test-web` / `make test-server` | Web 逻辑和组件约定，或 Rust 工作区单测 |
+| `make test-web` / `make test-server` | Web 逻辑、依赖边界、组件与 OpenAPI 契约，或 Rust 工作区单测 |
 | `make test-api` | 合约、控制面、配置、采样、迁移和导入自测 |
 | `make test-postgres` | 使用隔离的 PostgreSQL 18.7 临时库，验证 TLS、配置事务、真实 ET 回读、流量和独立恢复 |
 | `make bench-storage` | 在同一隔离环境依次测量 SQLite 和 PostgreSQL 的会话锁等待、实际写入次数与总览滚动，详见[性能对比](../../docs/storage.md#性能对比) |
@@ -67,7 +67,9 @@ PostgreSQL 专项使用 `postgres:18.7-trixie` 和独立的临时文件系统，
 
 ### 前端重构对照
 
-在改动前运行 `make capture-web`，基准保存在当前工作区的 `.local/web-baseline/`，重复采集不会覆盖原图。改动后使用 `make compare-web`，差异文件放在其 `differences/` 下，以当次命令输出的清单为准。两次操作使用同一浏览器、字体、主题和合成数据。可用 `WEB_CASE=firewall` 只匹配部分场景。对比脚本拦截 API，不使用真实会话或客户资料。浏览器命令共享构建产物，勿在运行期间重新构建。
+[前端架构检查](../../web/tests/architecture.mjs)使用项目锁定的 TypeScript 解析源文件，核对依赖方向、查询键和运行时循环。`make unit-web CASE=architecture` 可单独运行。改动引擎字段时同时执行 `make unit-web CASE=config-contract` 和 `make unit-web CASE=policy-drafts`。
+
+在改动前运行 `make capture-web`，基准保存在当前工作区的 `.local/web-baseline/`，重复采集不会覆盖原图。改动后使用 `make compare-web`，差异文件放在其 `differences/` 下，以当次命令输出的清单为准。两次操作使用同一浏览器、字体、主题和合成数据。可用 `WEB_CASE=firewall` 只匹配部分场景。对比脚本拦截 API，不使用真实会话或客户资料。概览会等待图表模块加载前后各一次，核对加载占位和绘制完成的画面。浏览器命令共享构建产物，勿在运行期间重新构建。
 
 `make test-browser` 还会核对预览与实际提交的请求内容、顺序及次数。普通和减少动态效果的界面审查、交互专项由 `make review-ui` 及其两个参数分别执行。性能测量宜在相同负载下重复运行，不能用截图通过替代真实的提交和回读测试。
 

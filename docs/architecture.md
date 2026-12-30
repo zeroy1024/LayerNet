@@ -100,7 +100,42 @@ VPN 配置与普通统计分开保存，只允许从已核对当前版本、遥�
 
 [实时窗口](../crates/layernet-server/src/runtime/windows.rs)按 5 秒记录 15 分钟。节点报告仅在当前版本且未满 30 秒时有效。计数周期变化、断连和缺测不能用零值补齐。[历史缓存](../crates/layernet-server/src/runtime/traffic_history.rs)只缓存已结束的分钟，在同一读快照中补入当前分钟。迟到写入和取消的写入都要考虑缓存失效。聚合口径见[存储说明](storage.md)。
 
-[事件订阅](../web/src/app/event-stream.ts)合并刷新范围，断线重连后请求刷新。登录失效时清理缓存、停止订阅。策略查询包含网络 ID 和版本，草稿固定打开时的基准版本。[发布组件](../web/src/components/publish.tsx)和[策略页面](../web/src/app/policy-page.tsx)共同阻止旧草稿覆盖新版本。
+## 前端边界
+
+```text
+main → Gate → App → Workspace
+                         |
+            +------------+-------------+
+            |            |             |
+          Layout       Content      Overlays
+                         |             |
+                         +-- features -+
+                                |
+                  +-------------+-------------+
+                  |             |             |
+              components      queries        lib
+                  |             |             |
+                 UI            api      engine / policy
+                                |
+                           /api/v1 + SSE
+```
+
+[工作区](../web/src/app/workspace.tsx)持有网络清单、全局操作目标和导入会话。[导航](../web/src/lib/navigation.ts)从地址栏还原当前网络和资源。打开节点详情时保留列表的筛选和选择，切换节点时重建详情。导入校验随页面结束，创建结果随工作区保留，直到用户完成凭据确认。
+
+| 修改内容 | 代码归属与约束 |
+|---|---|
+| 业务入口和跳转 | [页面组合](../web/src/app/workspace-content.tsx)和[全局弹层](../web/src/app/workspace-overlays.tsx)负责装配。[业务模块](../web/src/features/)通过回调跳转，模块之间不直接导入页面。 |
+| 组件和交互 | 业务页从 [UI 入口](../web/src/components/ui.tsx)取控件。[共享组件](../web/src/components/)组合控件，[hooks](../web/src/hooks/)维护交互生命周期。[纯计算](../web/src/lib/)不导入 React。 |
+| 读取、写入和刷新 | [API](../web/src/api/)实现 HTTP 契约。[查询键](../web/src/queries/keys.ts)区分网络、版本和预览内容，[刷新规则](../web/src/queries/invalidation.ts)决定缓存范围。普通读取可以取消，已提交的写入独立完成，超时后不得自动重发。 |
+| 会话和实时数据 | [事件订阅](../web/src/app/event-stream.ts)按 500ms 合并刷新，断线后间隔 5 秒重新连接。登录失效清空缓存，旧会话迟到的响应不能清除新会话。[节点报告](../web/src/lib/runtime.ts)和[链路速率](../web/src/lib/link-traffic.ts)分别使用 30 秒和 15 秒有效期，缺测和零值分别展示。 |
+| 模块加载 | 登录后加载工作区及常用清单。系统、导入、历史详情和配置面板按需加载。[加载组件](../web/src/components/deferred.tsx)只复用模块，操作目标与草稿留在组件实例中。当前页面失败时保留工作区导航。 |
+
+### 草稿与发布
+
+1. 打开时记录基准版本。后台刷新可以使草稿过期，不能替换其基准。节点配置还核对节点版本、标识及实例。[策略页](../web/src/app/policy-page.tsx)在刷新失败时保留现有编辑器，阻止提交。
+2. [通用发布](../web/src/components/use-publication.ts)和[配置预览](../web/src/hooks/use-config-preview.ts)共用[状态判断](../web/src/lib/policy/publication.ts)。直接保存也要核对预览，重建实例或同时存在受影响节点与警告时转入确认。仅改名称的专用配置表单保留直接提交路径。
+3. 网络和节点字段与策略合并为同一次 PATCH。整份策略使用 PUT，批量恢复时只向 `reset_mtu` 写入所选且设置了独立 MTU 的节点。预览不得写入，提交必须使用预览对应的草稿和版本。
+4. 历史恢复、导入、备份和 Gateway 沿用各自命令，复用[提交锁](../web/src/hooks/use-submission.ts)。导入创建失败需要重新校验，历史恢复冲突需要重新比较。[VPN 配置](../web/src/features/vpn/use-vpn-profile.ts)仅在当前弹层中读取，按版本和设备绑定判断有效性，关闭时清理下载资源。
 
 ## 未来接入 EasyTier Fork
 
@@ -109,7 +144,8 @@ VPN 配置与普通统计分开保存，只允许从已核对当前版本、遥�
 1. [工作区依赖](../Cargo.toml)固定核心库和协议库来源。服务端链接的库、[联调镜像中的客户端](../deploy/dev/Dockerfile)和用户实际安装的客户端是三个独立输入。更换 Cargo 依赖不会更新后两者。
 2. [兼容性判断](../crates/layernet-easytier/src/compatibility.rs)集中处理心跳能力与特定版本的观测语义。保留加密和配置来源要求。当前按客户端版本第一个 `-` 前的部分识别 `2.7.2`，包括带构建后缀的版本。仅对该版本推断打洞和 DERP 内部通道，并把零延迟理解为尚未采样。其他版本保留上报的延迟值，不推断打洞和 DERP。Fork 若沿用版本号但更改语义，接入前必须提供可区分的标识。修改对外版本标记时也要核对发行脚本和文档。
 3. 新增配置时检查模型、显式覆盖和继承、校验、候选节点、编译、补丁、客户端回读与 UI。涉及新增强制能力时，先定义缺少能力或离线时的行为，避免静默丢失规则。ET 特有类型及[稀疏回读的默认值](../crates/layernet-easytier/src/advanced.rs)留在适配层，业务快照只表达可持久化意图。工作区内使用 `layernet_easytier::policy` 的 `validate_advanced`、`validate_network_options` 和 `impact` 做引擎校验与比较。这三个函数接替原来的两个 `validate` 方法和 `impact_from` 方法。
-4. 独立验证官方客户端、Fork 客户端和混合组网。管理协议可用不能证明身份握手、数据面或中继兼容。确认上游和 Fork 的许可证与重新构建说明仍适用。
+4. 前端从[引擎类型](../web/src/api/engine.ts)和[字段归属](../web/src/lib/engine/fields.ts)开始。节点及网络默认编辑器共用高级参数定义，路由接收、出口与代理保留独立入口。同步更新[默认值、继承、校验与变更展示](../web/src/lib/engine/)、[导入规则](../web/src/features/import/import-schema.ts)和 [OpenAPI](openapi.json)。用 `make unit-web CASE=config-contract` 和 `make unit-web CASE=policy-drafts` 核对字段与显式覆盖。仅增加字段不需要改工作区、会话或发布流程。
+5. 独立验证官方客户端、Fork 客户端和混合组网。管理协议可用不能证明身份握手、数据面或中继兼容。确认上游和 Fork 的许可证与重新构建说明仍适用。
 
 ## 验证入口
 
@@ -122,6 +158,7 @@ VPN 配置与普通统计分开保存，只允许从已核对当前版本、遥�
 | 管理接口、导入和恢复 | `make test-api` |
 | 客户端协议和 Gateway | `make test-client`、`make test-gateway`、`make test-secure`、`make test-derp` |
 | 采样与存储 | `make test-postgres`、`make test-samples-scale`、`make bench-storage` |
+| 前端依赖与配置 | [模块依赖检查](../web/tests/architecture.mjs)、[配置契约](../web/tests/config-contract.mjs)、[请求契约](../web/tests/api-contract.mjs)均随 `make test-web` 执行 |
 | 页面、会话和刷新 | `make unit-web CASE=session`、`make test-web`、`make test-browser` |
 
 按[开发与分层验证](../deploy/dev/README.md)选择本次变更所需的用例。完整验收 `make test-all` 与 PostgreSQL、规模和存储基准分别执行。

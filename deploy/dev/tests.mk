@@ -22,7 +22,7 @@ unit-server: image-tools
 	@$(TOOLS) cargo test --workspace --locked -- "$(CASE)"
 
 test-web: test-deps
-	@$(TOOLS) node --test $(addprefix web/tests/,$(addsuffix .mjs,activity advanced-settings api-contract connectivity data-boundaries derp gateway firewall forwarding navigation network-fields node-list node-removal policy-drafts publication-rules session traffic vpn))
+	@$(TOOLS) node --test $(addprefix web/tests/,$(addsuffix .mjs,activity advanced-settings api-contract architecture config-contract connectivity data-boundaries derp gateway firewall forwarding navigation network-fields node-list node-removal policy-drafts publication-rules session traffic vpn))
 	@$(TOOLS) node web/tests/ui-contract.mjs
 
 test-architecture: image-tools

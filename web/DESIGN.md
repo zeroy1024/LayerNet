@@ -1,6 +1,6 @@
 # LayerNet 前端设计系统
 
-页面入口和事件订阅位于 [app](src/app/)，各业务页面位于 [features](src/features/)，公共请求与引擎相关字段位于 [api](src/api/)。接口与配置的分工见[架构说明](../docs/architecture.md)。
+页面入口和事件订阅位于 [app](src/app/)，各业务页面位于 [features](src/features/)，[api](src/api/)定义接口，[queries](src/queries/)维护缓存和刷新，[lib/engine](src/lib/engine/)负责引擎字段归属与继承。接口与配置的分工见[前端边界](../docs/architecture.md#前端边界)。
 
 业务页从 [`@/components/ui`](src/components/ui.tsx) 引入控件。组件源文件来自 shadcn/ui 的 `base-mira` 注册表，每个文件首行保留来源。分段选择、通知、加载状态和悬浮提示分别使用同一注册表的 ToggleGroup、Toast、Spinner 和 Tooltip。图标从 `lucide-react` 引入，站点图标沿用 Layers。
 
@@ -164,11 +164,11 @@ VPN 网络列表通过网络名进入接入设备页。状态列提供启停开�
 
 设置摘要与折叠标题使用更浅的 `--group-fill`，展开后只强调标题，内容区保持原底色。批量操作和待发布变更用 `--action-fill` 突出底部操作栏，保留数量、错误和可执行操作。
 
-外观默认跟随系统。顶栏切换浅色和深色，在「系统 → 界面外观」可恢复跟随系统。[theme.ts](src/hooks/use-theme.ts) 负责偏好持久化和跨标签页同步。颜色来自同一套语义变量，画布图表从计算样式读取颜色，主题变化时重绘。
+外观默认跟随系统。顶栏切换浅色和深色，在「系统 → 界面外观」可恢复跟随系统。[use-theme.ts](src/hooks/use-theme.ts) 负责偏好持久化和跨标签页同步。颜色来自同一套语义变量，画布图表从计算样式读取颜色，主题变化时重绘。
 
 ## 弹层、表单和动效
 
-删除和轮换凭据使用 [shadcn AlertDialog](https://ui.shadcn.com/docs/components/base/alert-dialog)，一般短表单使用 Dialog，长表单和变更预览使用 Sheet。常驻菜单由 SheetTrigger 触发。按需加载的编辑器使用 [useOverlay](src/hooks/use-overlay.ts) 控制打开和关闭，等 Base UI 的 `onOpenChangeComplete(false)` 到达后再释放草稿。关闭期间保留原目标，不能把过期请求的回调应用到新窗口。
+删除和轮换凭据使用 [shadcn AlertDialog](https://ui.shadcn.com/docs/components/base/alert-dialog)，一般短表单使用 Dialog，长表单和变更预览使用 Sheet。常驻菜单由 SheetTrigger 触发。按需加载的编辑器使用 [useOverlay](src/hooks/use-overlay.ts) 控制打开和关闭，等 Base UI 的 `onOpenChangeComplete(false)` 到达后再释放草稿。关闭期间保留原目标，不能把过期请求的回调应用到新窗口。打开后的 260ms 内忽略外部误触，提交期间禁止误关。
 
 [motion.css](src/components/ui/motion.css) 使用 [Base UI 的过渡状态](https://base-ui.com/react/handbook/animation) 驱动动画。弹层本体和遮罩各自过渡，不用计时器控制卸载。系统开启减少动态效果时关闭 CSS 动画和过渡。
 
@@ -200,7 +200,7 @@ VPN 网络列表通过网络名进入接入设备页。状态列提供启停开�
 
 状态以服务端返回值为准。提交期间锁定操作，失败保留现场并显示原因。只提示与本次变更相关的风险，预览错误不得转成确认，保存成功不能等同节点已同步。
 
-发布使用独立的确认按钮，[useReviewStep](src/hooks/use-review-step.ts) 将焦点移到预览标题，短暂防止连续点击跨步，并在局部拦截按键自动重复。读取中、读取失败、版本过期或正在提交时不得套用旧结果。一次性接入地址只在内存中保留，保存前禁止误关，并提示用户谨慎离开页面。
+发布使用独立的确认按钮，[useReviewStep](src/hooks/use-review-step.ts) 将焦点移到预览标题，进入确认步骤后等待 500ms 防止连续点击跨步，并在局部拦截按键自动重复。读取中、读取失败、版本过期或正在提交时不得套用旧结果。一次性接入地址只在内存中保留，保存前禁止误关，并提示用户谨慎离开页面。
 
 ## 窄屏
 
@@ -211,6 +211,8 @@ VPN 网络列表通过网络名进入接入设备页。状态列提供启停开�
 ## 验收
 
 按[项目约定](../AGENTS.md)选择验证范围。样式调整优先在 `make dev` 的 Vite 页面确认，真实拓扑预览用 `make preview`。单个逻辑文件可用 `make unit-web CASE=connectivity`。前端回归和浏览器专项分别使用 `make test-web`、`make test-browser`，仅在需要相应范围时执行。
+
+通过 [`make capture-web` 和 `make compare-web`](../deploy/dev/README.md#前端重构对照) 对照固定数据下的截图和可访问性树。概览分别捕获流量图加载中和已绘制两种状态。静态页面与一次性凭据使用不同的测试场景，凭据不进入截图基准。
 
 ### 可选的界面审查
 
