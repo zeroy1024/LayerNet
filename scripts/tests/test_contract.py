@@ -352,7 +352,7 @@ class ContractTest(unittest.TestCase):
         records = schemas["Zone"]["properties"]["records"]
         self.assertEqual(records["maxItems"], 1024)
         self.assertIs(self.resolve(records["items"]), schemas["Record"])
-        kinds = (ROOT / "web/src/lib/network-options.ts").read_text(encoding="utf-8")
+        kinds = (ROOT / "web/src/api/network-options.ts").read_text(encoding="utf-8")
         kinds = re.search(r"\bdnsKinds\s*=\s*\[([^\]]+)\]", kinds)
         self.assertIsNotNone(kinds)
         self.assertCountEqual(schemas["Record"]["properties"]["kind"]["enum"], re.findall(r"['\"](\w+)['\"]", kinds[1]))
