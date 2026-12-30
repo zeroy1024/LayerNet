@@ -32,6 +32,7 @@ help:
 	  'make ci                  GitHub 同款基础检查，不启动 ET 或组网环境' \
 	  'make package             构建并验证当前 Linux 架构的发布包，不上传' \
 	  'make unit-web CASE=traffic / make unit-server CASE=名称   单文件或单个用例' \
+	  'make bench-preview       隔离控制面大策略并发预览内存测量' \
 	  'make bench-storage       双后端会话锁、采样写入、滚动总览对比' \
 	  'make test-samples-scale  SQLite 512 节点流量查询测量' \
 	  'make test-postgres       隔离 PostgreSQL 后端、流量与客户端联调，SCALE=1 增加规模测试' \

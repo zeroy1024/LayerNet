@@ -95,6 +95,31 @@ def server(env, binary=SERVER):
             stop(p)
 
 
+def registered_routes(api):
+    """Exercise the assembled Axum router, including nested and merged routes."""
+    from .test_contract import METHODS, ROOT
+
+    schema = json.loads((ROOT / "docs/openapi.json").read_text())
+    operations = 0
+    for template, item in schema["paths"].items():
+        path = re.sub(r"\{[^}]+\}", "1", template)
+        expected = {method.upper() for method in item if method in METHODS}
+        operations += len(expected)
+        # A static GET fallback can also advertise GET and HEAD. Protected
+        # methods must reach the auth layer with no credentials attached.
+        for method in expected:
+            if item[method.lower()].get("security", schema["security"]):
+                with closing(api.connect(path, method, logged_in=False)) as conn, conn.getresponse() as res:
+                    check(res.status == 401, f"{method} {template} 未进入管理认证，返回 {res.status}")
+        if "GET" in expected:
+            expected.add("HEAD")
+        with closing(api.connect(path, "OPTIONS")) as conn, conn.getresponse() as res:
+            allowed = {m.strip() for m in res.getheader("Allow", "").split(",")}
+            check(res.status == 405 and allowed == expected,
+                  f"{template} 实际注册方法 {sorted(allowed)} 与契约 {sorted(expected)} 不一致")
+    print(f"✓ 运行中的 Axum 路由和认证约束与 OpenAPI 的 {operations} 个操作一致")
+
+
 def address_pool_checks(api):
     net = api("/networks", "POST", {"name": "AddressPool", "cidr": "10.81.40.0/24"}, 201)
     base = "/networks/" + net["id"]
@@ -228,6 +253,7 @@ def run(work):
         print("✓ 指标采集独立认证，拒绝复用管理凭据或访问配置")
         api("/login", "POST", {"token": "invalid-test-token"}, 401)
         api.login(secret)
+        registered_routes(api)
         settings = api("/gateway")["settings"]
         check(settings == dict(revision=0, address="", enabled=False, relay_data=False), "Gateway 应默认关闭")
         api("/gateway", "PUT", dict(settings, enabled=True), 422)

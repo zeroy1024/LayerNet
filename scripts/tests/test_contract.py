@@ -73,8 +73,35 @@ def axum_routes(sources):
                 key = (path, method)
                 if key in result:
                     raise ValueError(f"duplicate Axum route: {key}")
-                result[key] = handler
+                result[key] = (name, handler)
     return result
+
+
+def handler_arguments(sources, owner, handler):
+    """Resolve local functions, child modules, and crate imports in the declaring router."""
+    *parts, name = handler.split("::")
+    if not parts:
+        path = owner
+    else:
+        # api.rs declares submodules (e.g. nodes::remove) and imports
+        # crate-level modules (e.g. auth::login). Never guess by basename.
+        local = owner.parent if owner.name == "mod.rs" else owner.with_suffix("")
+        if parts[0] == "crate":
+            base = Path(*parts[1:])
+        elif re.search(r"\bmod\s+" + re.escape(parts[0]) + r"\s*;", sources[owner]):
+            base = local.joinpath(*parts)
+        else:
+            base = Path(*parts)
+        candidates = [p for p in (base.with_suffix(".rs"), base / "mod.rs") if p in sources]
+        if len(candidates) != 1:
+            raise ValueError(f"ambiguous or missing module {handler} in {owner}")
+        path = candidates[0]
+    pattern = (r"^(?:pub(?:\([^)]*\))? )?async fn " + re.escape(name)
+               + r"\s*\(([^{}]*?)\)\s*->")
+    matches = re.findall(pattern, sources[path], re.M | re.S)
+    if len(matches) != 1:
+        raise ValueError(f"expected one handler {handler} in {path}, found {len(matches)}")
+    return matches[0]
 
 
 def fields(source, name):
@@ -154,6 +181,19 @@ class ContractTest(unittest.TestCase):
         changed = source.replace("pub mtu:", "pub unexpected:")
         self.assertNotEqual(fields(changed, "Blueprint"), set(self.schemas["Blueprint"]["properties"]))
 
+    def test_handlers_with_equal_names_are_scoped_to_their_module(self):
+        owner = Path("api.rs")
+        sources = {
+            owner: "mod nodes; mod networks;",
+            Path("api/nodes.rs"): "pub(super) async fn save(b: Body<NodePatch>) -> Response {}",
+            Path("api/networks/mod.rs"): "pub(super) async fn save(b: Body<NetworkPatch>) -> Response {}",
+            Path("other.rs"): "async fn save() -> Response {}",
+        }
+        self.assertEqual(handler_arguments(sources, owner, "nodes::save"), "b: Body<NodePatch>")
+        self.assertEqual(handler_arguments(sources, owner, "networks::save"), "b: Body<NetworkPatch>")
+        with self.assertRaisesRegex(ValueError, "missing module"):
+            handler_arguments(sources, owner, "missing::save")
+
     def test_references_and_fields(self):
         self.assertTrue(self.doc["openapi"].startswith("3.1."))
         self.assertEqual(self.doc["servers"][0]["url"], "http://127.0.0.1:18080/api/v1")
@@ -197,16 +237,9 @@ class ContractTest(unittest.TestCase):
                     self.assertNotIn("content", operation["responses"]["204"])
 
     def test_request_types(self):
-        sources = "\n".join(self.server.values())
-        for key, handler in axum_routes(self.server).items():
-            name = handler.split("::")[-1]
-            # Ignore methods and non-HTTP functions with the same name.
-            pattern = (r"^(?:pub(?:\([^)]*\))? )?async fn " + name
-                       + r"\s*\((.*?)\)\s*->")
-            candidates = [args for args in re.findall(pattern, sources, re.M | re.S)
-                          if "State<" in args or not args.strip()]
-            self.assertEqual(len(candidates), 1, name)
-            body = re.search(r"(?:Body|Json)<(\w+)>", candidates[0])
+        for key, (owner, handler) in axum_routes(self.server).items():
+            args = handler_arguments(self.server, owner, handler)
+            body = re.search(r"(?:Body|Json)<(\w+)>", args)
             described = self.operations[key].get("requestBody")
             with self.subTest(handler=handler):
                 if body is None:

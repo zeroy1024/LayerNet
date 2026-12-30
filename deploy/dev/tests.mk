@@ -50,7 +50,10 @@ release-binary: image-tools
 test-api: test-debug
 	@$(TOOLS) sh -ec 'for case in contract control backup config samples migration; do python3 -m scripts.tests.test_$$case; done; python3 scripts/stage_et.py --self-test'
 
-.PHONY: test-postgres test-samples-scale bench-storage
+.PHONY: test-postgres test-samples-scale bench-preview bench-storage
+bench-preview: test-debug
+	@$(TOOLS) python3 -m scripts.tests.preview_bench
+
 bench-storage: image-tools
 	@bin=$$($(TOOLS) python3 -m scripts.tests.storage_bench) && \
 	  sh deploy/dev/postgres.sh "$(PROJECT)-test_target" 0 "$$bin"

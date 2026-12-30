@@ -461,79 +461,147 @@ fn vpn_policy() -> Policy {
     policy
 }
 
+// Expected decisions from 7286db0, independent of both candidate selection and
+// ET patch construction. Each edge is visited in both directions.
+const VPN: u8 = 1;
+const ROUTE: u8 = 2;
+const ACL: u8 = 4;
+const SERVICE: u8 = 8;
+const MANUAL: u8 = 16;
+const PUNCH: u8 = 32;
+
+fn mixed_policy(mask: u8) -> Policy {
+    let mut next = if mask & VPN != 0 {
+        let mut p = vpn_policy();
+        p.vpn_networks[0].clients[0].id = uuid::Uuid::from_u128(17).to_string();
+        p
+    } else {
+        Policy::default()
+    };
+    if mask & ROUTE != 0 {
+        next.routes.push(Route {
+            id: "lan".into(),
+            node_id: "local".into(),
+            cidr: "192.168.1.0/24".into(),
+            mapped_cidr: Some("10.88.1.0/24".into()),
+            enabled: true,
+            ..Default::default()
+        });
+    }
+    if mask & ACL != 0 {
+        next.firewall.rules.push(Rule {
+            id: "block".into(),
+            enabled: true,
+            sources: vec!["*".into()],
+            destinations: vec!["10.88.1.5".into()],
+            protocols: vec!["any".into()],
+            action: "deny".into(),
+            ..Default::default()
+        });
+    }
+    if mask & SERVICE != 0 {
+        next.services.push(crate::policy::Service {
+            node_id: "local".into(),
+            name: "web".into(),
+            protocol: "tcp".into(),
+            bind_ip: "127.0.0.1".into(),
+            bind_port: 8080,
+            target_ip: "10.42.0.3".into(),
+            target_port: 80,
+            enabled: true,
+            ..Default::default()
+        });
+    }
+    if mask & MANUAL != 0 {
+        next.defaults.advanced.enable_manual_routes = Some(true);
+        next.defaults.advanced.routes = Some(vec!["10.99.0.0/16".into()]);
+    }
+    next.defaults.tcp_punch = mask & PUNCH != 0;
+    next
+}
+
+fn expected_change(from: u8, change: u8, id: &str) -> Impact {
+    match change {
+        PUNCH => Impact::Rebuild,
+        VPN if id != "unrelated" => Impact::Rebuild,
+        // Only the first proxy on a gateway needs fresh runtime components.
+        ROUTE if id == "local" && from & ROUTE == 0 => Impact::Rebuild,
+        // VPN return routes include remote advertisements in automatic mode.
+        ROUTE if id != "local" && (from & VPN == 0 || from & MANUAL != 0) => Impact::Unchanged,
+        SERVICE if id != "local" => Impact::Unchanged,
+        VPN | ROUTE | ACL | SERVICE | MANUAL => Impact::Patch,
+        _ => unreachable!(),
+    }
+}
+
 #[test]
 fn mixed_policy_projections_agree_with_impact() {
-    let mut previous = Policy::default();
-    for mask in 0..64 {
-        let mut next = if mask & 1 != 0 {
-            let mut p = vpn_policy();
-            p.vpn_networks[0].clients[0].id = uuid::Uuid::from_u128(17).to_string();
-            p
-        } else {
-            Policy::default()
-        };
-        if mask & 2 != 0 {
-            next.routes.push(Route {
-                id: "lan".into(),
-                node_id: "local".into(),
-                cidr: "192.168.1.0/24".into(),
-                mapped_cidr: Some("10.88.1.0/24".into()),
-                enabled: true,
-                ..Default::default()
-            });
-        }
-        if mask & 4 != 0 {
-            next.firewall.rules.push(Rule {
-                id: "block".into(),
-                enabled: true,
-                sources: vec!["*".into()],
-                destinations: vec!["10.88.1.5".into()],
-                protocols: vec!["any".into()],
-                action: "deny".into(),
-                ..Default::default()
-            });
-        }
-        if mask & 8 != 0 {
-            next.services.push(crate::policy::Service {
-                node_id: "local".into(),
-                name: "web".into(),
-                protocol: "tcp".into(),
-                bind_ip: "127.0.0.1".into(),
-                bind_port: 8080,
-                target_ip: "10.42.0.3".into(),
-                target_port: 80,
-                enabled: true,
-                ..Default::default()
-            });
-        }
-        if mask & 16 != 0 {
-            next.defaults.advanced.enable_manual_routes = Some(true);
-            next.defaults.advanced.routes = Some(vec!["10.99.0.0/16".into()]);
-        }
-        next.defaults.tcp_punch = mask & 32 != 0;
-        for id in ["local", "other", "unrelated"] {
-            let old = InstancePlan {
+    let policies: Vec<_> = (0..64).map(mixed_policy).collect();
+    let mut comparisons = 0;
+    for id in ["local", "other", "unrelated"] {
+        let plans: Vec<_> = policies
+            .iter()
+            .map(|p| InstancePlan {
                 node_id: id,
-                ..plan(&previous)
-            };
-            let new = InstancePlan {
-                node_id: id,
-                ..plan(&next)
-            };
-            let before = compile_instance(&old).unwrap();
-            let after = compile_instance(&new).unwrap();
-            let delta = patch(&before, &after).unwrap();
-            let impact = impact(&new, &old).unwrap();
-            assert_eq!(impact == Impact::Rebuild, delta.is_none());
-            assert_eq!(impact == Impact::Unchanged, policy_matches(&before, &after));
-            if !affected(&previous, &next, id) {
-                assert_eq!(impact, Impact::Unchanged);
+                ..plan(p)
+            })
+            .collect();
+        let configs: Vec<_> = plans.iter().map(|p| compile_instance(p).unwrap()).collect();
+        for mask in 0u8..64 {
+            let i = usize::from(mask);
+            let before = &configs[i];
+            assert!(before.network_secret.is_none());
+            round_trip(before);
+            assert_eq!(impact(&plans[i], &plans[i]), Ok(Impact::Unchanged));
+            for change in [VPN, ROUTE, ACL, SERVICE, MANUAL, PUNCH] {
+                let j = usize::from(mask ^ change);
+                let after = &configs[j];
+                let expected = expected_change(mask, change, id);
+                let ctx = format!("{id} {i:06b} -> {j:06b}");
+                assert_eq!(impact(&plans[j], &plans[i]), Ok(expected), "{ctx}");
+                assert_eq!(
+                    policy_matches(before, after),
+                    expected == Impact::Unchanged,
+                    "{ctx}"
+                );
+                assert_eq!(
+                    affected(&policies[i], &policies[j], id),
+                    expected != Impact::Unchanged,
+                    "{ctx}"
+                );
+                let delta = patch(before, after).unwrap();
+                assert_eq!(delta.is_none(), expected == Impact::Rebuild, "{ctx}");
+                if expected == Impact::Patch {
+                    let patch = delta.unwrap();
+                    assert_ne!(patch, InstanceConfigPatch::default(), "{ctx}");
+                    match change {
+                        SERVICE => {
+                            let actions: Vec<_> =
+                                patch.port_forwards.iter().map(|p| p.action).collect();
+                            let want = if mask & SERVICE == 0 {
+                                vec![CLEAR, ADD]
+                            } else {
+                                vec![CLEAR]
+                            };
+                            assert_eq!(actions, want, "{ctx}");
+                        }
+                        ROUTE if id == "local" => {
+                            assert_eq!(patch.proxy_networks.len(), 1, "{ctx}");
+                            assert_eq!(patch.proxy_networks[0].action, CLEAR, "{ctx}");
+                        }
+                        ACL => assert!(patch.acl.is_some(), "{ctx}"),
+                        MANUAL | VPN | ROUTE => assert!(
+                            !patch.routes.is_empty() || patch.enable_manual_routes.is_some(),
+                            "{ctx}"
+                        ),
+                        _ => unreachable!(),
+                    }
+                }
+                comparisons += 1;
             }
-            assert!(after.network_secret.is_none());
-            round_trip(&after);
         }
-        previous = next;
     }
+    assert_eq!(comparisons, 1152);
 }
 
 #[test]
