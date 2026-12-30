@@ -1775,7 +1775,7 @@ dependencies = [
 
 [[package]]
 name = "layernet-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "uuid",
@@ -1783,7 +1783,7 @@ dependencies = [
 
 [[package]]
 name = "layernet-easytier"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1802,7 +1802,7 @@ dependencies = [
 
 [[package]]
 name = "layernet-server"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "async-trait",
