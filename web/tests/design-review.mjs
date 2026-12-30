@@ -87,6 +87,12 @@ async function activate(locator, touch, trial = false) {
 }
 
 async function layout(page, overlay=false) {
+  // The portal can be visible while Base UI still has its entry offset.
+  // Wait for that state to clear before sampling the active transitions.
+  if (overlay) await page.waitForFunction(()=>{
+    const panel=document.querySelector('[data-slot=dialog-content],[data-slot=sheet-content],[data-slot=alert-dialog-content]')
+    return panel && !panel.hasAttribute('data-starting-style') && !panel.hasAttribute('data-ending-style')
+  })
   const result = await page.evaluate(async overlay => {
     await document.fonts.ready
     if (overlay) {

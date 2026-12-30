@@ -1,8 +1,10 @@
-import {workspace,withBrowser} from './workspace-fixture.mjs'
+import {workspace,withBrowser,id} from './workspace-fixture.mjs'
 import {choose,choice,chooseNetwork} from './choices.mjs'
 import assert from 'node:assert/strict'
 await withBrowser(async browser=>{
-  const {page,go,button,expect,state:{network,other},writes,cleanup}=await workspace(browser,{size:64,stream:true,width:1024,height:720})
+  const {page,go,button,expect,state:{network,other,policy},writes,cleanup}=await workspace(browser,{size:64,stream:true,width:1024,height:720})
+  const [original]=policy.services
+  policy.services=Array.from({length:64},(_,i)=>({...original,id:id(300+i),bind_port:5000+i,name:'Service '+(i+1)}))
   const measure=el=>el.evaluate(e=>[e.scrollLeft,e.scrollTop])
   const settle=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))))
   const viewport=page.locator('#page-viewport')
@@ -57,6 +59,32 @@ await withBrowser(async browser=>{
     await expect(selected).not.toBeChecked()
     await expect(field).toHaveValue('Node-')
     console.log('✓ 取消后的节点勾选不会被旧的历史记录恢复')
+    const focused=policy.services[39]
+    await go('services&focus='+focused.id)
+    const serviceRow=page.locator('main [data-result=true]')
+    await expect(serviceRow).toContainText(focused.name)
+    await expect(serviceRow).toBeInViewport()
+    await viewport.evaluate(el=>el.scrollTop=488)
+    await settle()
+    await expect(serviceRow).not.toBeInViewport()
+    await button('活动',nav).click()
+    const events=page.getByLabel('搜索事件与日志')
+    await events.waitFor()
+    await page.goBack()
+    await expect(serviceRow).toContainText(focused.name)
+    await settle()
+    await expect.poll(()=>measure(viewport)).toEqual([0,488])
+    await button('活动',nav).click()
+    await events.fill('节点')
+    await page.getByRole('group',{name:'事件类型'}).getByText('异常告警').click()
+    const alerts=page.getByLabel('搜索异常与恢复记录')
+    await expect(alerts).toHaveValue('节点')
+    await alerts.fill('超限')
+    await page.goBack()
+    await expect(events).toHaveValue('节点')
+    await page.goForward()
+    await expect(alerts).toHaveValue('超限')
+    console.log('✓ 返回保留资源标记和最后阅读位置，同页切换事件分类能恢复各自搜索')
     await go('connections&section=matrix')
     await choose(page,'来源节点范围','17 – 32')
     await choose(page,'目标节点范围','33 – 48')

@@ -1,3 +1,4 @@
+import {useRestoringList} from '@/hooks/use-list-history'
 import {useEffect,useRef} from 'react'
 import {TableAction} from '@/components/table-action'
 import type {Network, NetworkNode, NetworkEvent} from '@/api'
@@ -10,9 +11,10 @@ import {labels} from './filter'
 export function VersionTable({network,revisions,compare,target}:{
   network:Network; revisions:Revision[]; compare:(revision:number)=>void; target?:number
 }){
+  const restoring=useRestoringList()
   const row=useRef<HTMLTableRowElement>(null)
   const visible=revisions.some(v=>v.revision===target)
-  useEffect(()=>{if(visible)row.current?.scrollIntoView({block:'center'})},[target,visible])
+  useEffect(()=>{if(visible && !restoring)row.current?.scrollIntoView({block:'center'})},[target,visible,restoring])
   return <div className="table-wrap"><Table aria-label="配置版本">
     <TableHeader><TableRow><TableHead>版本</TableHead><TableHead>提交时间</TableHead><TableHead>变更</TableHead><TableHead>操作</TableHead></TableRow></TableHeader>
     <TableBody>{revisions.map(v=><TableRow key={v.revision}

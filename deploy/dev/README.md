@@ -84,9 +84,9 @@ PostgreSQL 专项使用 `postgres:18.7-trixie` 和独立的临时文件系统，
 
 [前端架构检查](../../web/tests/architecture.mjs)使用项目锁定的 TypeScript 解析源文件，核对依赖方向、查询键和运行时循环。`make unit-web CASE=architecture` 可单独运行。改动引擎字段时同时执行 `make unit-web CASE=config-contract` 和 `make unit-web CASE=policy-drafts`。
 
-在改动前运行 `make capture-web`，基准保存在当前工作区的 `.local/web-baseline/`，重复采集不会覆盖原图。改动后使用 `make compare-web`，差异文件放在其 `differences/` 下，以当次命令输出的清单为准。两次操作使用同一浏览器、字体、主题和合成数据。可用 `WEB_CASE=firewall` 只匹配部分场景。对比脚本拦截 API，不使用真实会话或客户资料。概览会等待图表模块加载前后各一次，核对加载占位和绘制完成的画面。浏览器命令共享构建产物，勿在运行期间重新构建。
+在改动前运行 `make capture-web`，当前基准保存在工作区的 `.local/web-baseline/ux-v1/`，重复采集不会覆盖原图。旧版 400 组场景位于父目录，仍可独立对照。新版在保留这些场景的基础上增加 44 组运维交互截图与可访问性树，使用 `WEB_CASE=workflow` 单独核对。改动后使用 `make compare-web`，差异文件放在其 `differences/` 下，以当次命令输出的清单为准。两次操作使用同一浏览器、字体、主题和合成数据。可用 `WEB_CASE=firewall` 只匹配部分场景。对比脚本拦截 API，不使用真实会话或客户资料。概览会等待图表模块加载前后各一次，核对加载占位和绘制完成的画面。浏览器命令共享构建产物，勿在运行期间重新构建。
 
-`make test-browser` 还会核对预览与实际提交的请求内容、顺序及次数。普通和减少动态效果的界面审查、交互专项由 `make review-ui` 及其两个参数分别执行。性能测量宜在相同负载下重复运行，不能用截图通过替代真实的提交和回读测试。
+`make test-browser` 还会核对预览与实际提交的请求内容、顺序及次数，覆盖版本冲突、下发进度、关联资源定位、历史导航、窄屏卡片和 512 节点目标列表。普通和减少动态效果的界面审查、交互专项由 `make review-ui` 及其两个参数分别执行。性能测量宜在相同负载下重复运行，不能用截图通过替代真实的提交和回读测试。
 
 `make bench-web` 应在同一容器镜像、没有并发构建和浏览器任务时比较多轮中位数。`editor_ms` 包括打开节点详情、点击配置和自动化工具的等待时间，`editor_paint_ms` 从点击节点配置开始计算，记录字段出现后的两帧。`refresh_ms` 包含 SSE 的 500ms 合并等待。离页后检查图表和拓扑已卸载，监听器和堆占用用于观察趋势。
 

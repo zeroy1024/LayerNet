@@ -44,16 +44,16 @@ export function MemberMenu({node,rotate,revoke,remove}:MenuProps) {
 
 // Selection and per-node counters change independently on large networks.
 export const MemberRow=memo(function MemberRow({network, node, info, direct, open, openResource, rotate, revoke, remove, waitingView, focus, selected, showDetail,
-  checked, onToggleSelect, compact, expanded, expandNode}: {
-  compact:boolean; expanded:boolean; expandNode:(id:string)=>void
+  checked, onToggleSelect, restoring, compact, expanded, expandNode}: {
+  restoring:boolean; compact:boolean; expanded:boolean; expandNode:(id:string)=>void
   node:NetworkNode; info?:Pick<NodeInfo,'role'|'custom'> & Partial<NodeInfo>; direct?:number; waitingView:boolean; selected:boolean
   checked:boolean; onToggleSelect:(id:string,checked:boolean)=>void
 } & Pick<NodesProps,'network'|'open'|'openResource'|'rotate'|'revoke'|'remove'|'focus'|'showDetail'>) {
   const row = useRef<HTMLTableRowElement>(null)
   const highlighted = focus===node.id
   useEffect(()=>{
-    if (highlighted || selected) row.current?.scrollIntoView({block:'nearest'})
-  },[highlighted,selected])
+    if (!restoring && (highlighted || selected)) row.current?.scrollIntoView({block:'nearest'})
+  },[highlighted,selected,restoring])
   function onRowClick(e: MouseEvent<HTMLTableRowElement>) {
     if (!(e.target instanceof Element) || !e.currentTarget.contains(e.target) ||
       e.target.closest('button,a,input,label,[role=checkbox],[data-kind=resource],[data-kind=actions],.node-origin')) return

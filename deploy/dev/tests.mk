@@ -74,8 +74,8 @@ test-client: test-debug image-browser
 .PHONY: capture-web compare-web bench-web
 # PNGs stay in the current worktree, outside Git and the application bundle.
 capture-web compare-web: test-dist image-browser
-	@mkdir -p .local/web-baseline
-	@$(TEST) -v "$(CURDIR)/.local/web-baseline:/work/visual" browser node web/tests/equivalence.mjs $@ "$(WEB_CASE)"
+	@mkdir -p .local/web-baseline/ux-v1
+	@$(TEST) -v "$(CURDIR)/.local/web-baseline/ux-v1:/work/visual" browser node web/tests/equivalence.mjs $@ "$(WEB_CASE)"
 
 bench-web: test-dist image-browser
 	@$(BROWSER) node web/tests/bench-web.mjs

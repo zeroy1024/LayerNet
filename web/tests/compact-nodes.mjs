@@ -26,6 +26,11 @@ await withBrowser(async browser=>{
         return bounds('.node-presence').left-bounds('.node-identity').right
       })
       assert.ok(gap>=4,'长名称与状态重叠')
+      const inset=await row.evaluate(el=>{
+        const css=getComputedStyle(el)
+        return [css.paddingTop,css.paddingRight,css.paddingBottom,css.paddingLeft].map(parseFloat)
+      })
+      assert.ok(inset.every(px=>px===inset[0] && px%4===0),'卡片内距未按设计规范等距对齐')
       const collapsed=(await row.boundingBox()).height
       assert.ok(collapsed<180,'普通节点卡片过高 '+collapsed)
       assert.ok((await toggle.boundingBox()).height>=44,'展开按钮热区过小')

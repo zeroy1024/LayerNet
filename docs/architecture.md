@@ -130,12 +130,18 @@ main → Gate → App → Workspace
 | 会话和实时数据 | [事件订阅](../web/src/app/event-stream.ts)按 500ms 合并刷新，断线后间隔 5 秒重新连接。登录失效清空缓存，旧会话迟到的响应不能清除新会话。[节点报告](../web/src/lib/runtime.ts)和[链路速率](../web/src/lib/link-traffic.ts)分别使用 30 秒和 15 秒有效期，缺测和零值分别展示。 |
 | 模块加载 | 登录后加载工作区及常用清单。系统、导入、历史详情和配置面板按需加载。[加载组件](../web/src/components/deferred.tsx)只复用模块，操作目标与草稿留在组件实例中。当前页面失败时保留工作区导航。 |
 
+[列表状态](../web/src/hooks/use-list-history.tsx)在当前工作区内按浏览器记录恢复列表控件与滚动位置，最多保留 64 条。勾选节点单独按网络隔离。搜索、勾选和滚动数据不写入 URL 或持久存储，编辑器、待发布策略和凭据不进入列表缓存。
+
+[链路指标](../web/src/lib/connectivity.ts)按来源构建对端索引。矩阵、目标列表和路径分析共用通道分类与统计，选路取自同一方向的路由报告。[路由通告](../web/src/lib/route-plan.ts)核对网关身份、配置版本和接收节点的有效上报。服务详情和访问检查共用[虚拟网入口判断](../web/src/lib/firewall.ts)，实际规则决策仍由服务端执行。
+
 ### 草稿与发布
 
 1. 打开时记录基准版本。后台刷新可以使草稿过期，不能替换其基准。节点配置还核对节点版本、标识及实例。[策略页](../web/src/app/policy-page.tsx)在刷新失败时保留现有编辑器，阻止提交。
 2. [通用发布](../web/src/components/use-publication.ts)和[配置预览](../web/src/hooks/use-config-preview.ts)共用[状态判断](../web/src/lib/policy/publication.ts)。直接保存也要核对预览，重建实例或同时存在受影响节点与警告时转入确认。仅改名称的专用配置表单保留直接提交路径。
 3. 网络和节点字段与策略合并为同一次 PATCH。整份策略使用 PUT，批量恢复时只向 `reset_mtu` 写入所选且设置了独立 MTU 的节点。预览不得写入，提交必须使用预览对应的草稿和版本。
 4. 历史恢复、导入、备份和 Gateway 沿用各自命令，复用[提交锁](../web/src/hooks/use-submission.ts)。导入创建失败需要重新校验，历史恢复冲突需要重新比较。[VPN 配置](../web/src/features/vpn/use-vpn-profile.ts)仅在当前弹层中读取，按版本和设备绑定判断有效性，关闭时清理下载资源。
+
+版本变化后，旧草稿不能重新提交。[配置冲突对照](../web/src/features/nodes/config-conflict.tsx)只读最新策略，明确放弃旧稿后重建编辑器。通用策略发布、节点配置、接管、重试和历史恢复成功后，[发布进度](../web/src/lib/policy/deployment.ts)按现有服务端版本递增规则核对涉及的节点。每个网络最多保留五次记录，只存节点标识、实例标识和版本号。重载工作区后清除。进度复用网络清单的回读结果，不新增发布、探测或重试请求。
 
 ## 未来接入 EasyTier Fork
 

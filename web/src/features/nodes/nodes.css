@@ -251,7 +251,6 @@
 @media (max-width: 760px) {
   [data-slot=table].node-list:not([data-layout=matrix]) tbody tr.node-row {
     grid-template-columns: minmax(0,1fr) auto;
-    padding-block: var(--s3) var(--s2);
     row-gap: var(--s1);
   }
   [data-slot=table].node-list:not([data-layout=matrix]) tbody tr.node-row > [data-kind=title] {

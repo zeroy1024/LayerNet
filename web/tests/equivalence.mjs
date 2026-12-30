@@ -77,6 +77,84 @@ async function exerciseBatch(browser,width,height,theme) {
   } finally {await cleanup()}
 }
 
+// Use a fresh workspace so new data and operator actions cannot alter any
+// of the 400 reference scenes from before the workflow changes.
+async function exerciseWorkflows(browser,width,height,theme) {
+  const prefix=width+'-'+theme+'-workflow-'
+  const scenes=['alerts','service','targets','draft','deployment']
+  if(width<=760)scenes.push('card')
+  if(!scenes.some(scene=>selected(prefix+scene)))return
+  const {page,go,dialog,button,state,handlers,path,writes,expect,cleanup}=await workspace(browser,{width,height,theme,stream:true})
+  const {network,policy,telemetry}=state
+  const [a,b,c]=network.nodes
+  c.state='offline'
+  network.degraded=1
+  telemetry.nodes[0].stats.peers[0].loss_rate=.08
+  const shot=scene=>snapshot(page,prefix+scene)
+  try {
+    if(width<=760 && selected(prefix+'card')) {
+      await go('nodes')
+      await button('关联资源 '+a.name).click()
+      await expect(button(a.name+' 服务 1')).toBeVisible()
+      await shot('card')
+    }
+    if(selected(prefix+'alerts')) {
+      await go('activity&section=alerts')
+      await button('查看异常').click()
+      await expect(button('查看路径 '+a.name+' 至 '+b.name,dialog)).toBeVisible()
+      await shot('alerts')
+      await button('关闭详情',dialog).click()
+      await dialog.waitFor({state:'hidden'})
+    }
+    if(selected(prefix+'service')) {
+      await go('services')
+      await button(policy.services[0].name).click()
+      await expect(button('查看监听节点事件',dialog)).toBeVisible()
+      await shot('service')
+      await button('关闭详情',dialog).click()
+      await dialog.waitFor({state:'hidden'})
+    }
+    if(selected(prefix+'targets')) {
+      await go('connections&section=matrix')
+      await button('切换到列表').click()
+      await page.getByRole('checkbox',{name:'仅看丢包超限'}).check()
+      await expect(page.getByRole('table',{name:'单节点链路'})).toContainText('8%')
+      await shot('targets')
+    }
+    assert.deepEqual(writes,[])
+    if(selected(prefix+'draft') || selected(prefix+'deployment')) {
+      await go('firewall')
+      await page.getByRole('switch',{name:policy.firewall.rules[0].name}).click()
+      await expect(page.getByText('将停用',{exact:true})).toBeVisible()
+      await shot('draft')
+      assert.deepEqual(writes,[])
+      if(selected(prefix+'deployment')) {
+        const affected=[a,b,c]
+        handlers.set('POST '+path+'/preview',reply=>reply({
+          affected:affected.map(n=>n.id),impacts:Object.fromEntries(affected.map(n=>[n.id,'patch'])),warnings:[],
+        }))
+        handlers.set('PUT '+path+'/policy',reply=>{
+          network.revision++
+          for(const n of affected)n.revision++
+          policy.firewall.rules[0].enabled=false
+          a.applied_revision=a.revision
+          Object.assign(b,{state:'error',error:'模拟节点拒绝配置'})
+          return reply(policy)
+        })
+        await button('预览并发布').click()
+        await button('确认发布',dialog).click()
+        await dialog.waitFor({state:'hidden'})
+        await expect(page.getByRole('region',{name:'最近发布'})).toContainText('已同步 1 / 3 台')
+        await button('查看进度').click()
+        await expect(dialog).toContainText('模拟节点拒绝配置')
+        await page.getByRole('status').filter({hasText:'已保存'}).first().waitFor({state:'hidden'})
+        await shot('deployment')
+        assert.deepEqual(writes.map(w=>[w.method,w.key]),[['POST',path+'/preview'],['PUT',path+'/policy']])
+      }
+    }
+  } finally {await cleanup()}
+}
+
 async function exercise(browser,width,height,theme) {
   const prefix=width+'-'+theme+'-'
   const full=sizes.slice(0,4).some(([w])=>width===w)
@@ -195,13 +273,16 @@ async function exercise(browser,width,height,theme) {
     }
     assert.equal(writes.filter(w=>w.key!==path+'/preview').length,states?1:0)
   } finally {await cleanup()}
-  if(full)await exerciseBatch(browser,width,height,theme)
+  if(full) {
+    await exerciseBatch(browser,width,height,theme)
+    await exerciseWorkflows(browser,width,height,theme)
+  }
   console.log('FE '+prefix+'completed '+count+' snapshots, differences '+mismatches.length)
 }
 await withBrowser(async browser=>{
   for (const [width,height] of sizes) for (const theme of ['light','dark']) await exercise(browser,width,height,theme)
 })
 assert.ok(count>0,'未匹配页面')
-if(!filter)assert.equal(count,(29+12+3)*8+6*8)
-assert.deepEqual(mismatches,[],'请核对 .local/web-baseline/differences '+mismatches.join(', '))
+if(!filter)assert.equal(count,(29+12+3)*8+6*8+5*8+4)
+assert.deepEqual(mismatches,[],'请核对 .local/web-baseline/ux-v1/differences '+mismatches.join(', '))
 console.log('✓ '+count+' 张固定视口截图与可访问性树核对完成，仅使用模拟数据')

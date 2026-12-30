@@ -1,5 +1,5 @@
 import {useCompactLayout} from '@/hooks/use-compact-layout'
-import {useListState,useSelectedNodes} from '@/hooks/use-list-history'
+import {useListState,useSelectedNodes,useRestoringList} from '@/hooks/use-list-history'
 import {TableAction,revealTableControl} from '@/components/table-action'
 import {useCallback, useMemo, useState} from 'react'
 import {useQuery} from '@tanstack/react-query'
@@ -26,6 +26,7 @@ import {nodeResults, nodeSelection, changeSelection, neighbors, needsAttention, 
 export function Nodes({gateway, network, initialStatus, open, create, allNetworks, remove, rotate, revoke, onSuccess, openResource, focus, detail, showDetail,
   openVpnNetwork,vpnFocus,overviewError,retryOverview}:NodesProps) {
   const compact=useCompactLayout()
+  const restoring=useRestoringList()
   const [expanded,setExpanded]=useListState('expandedNodes',[])
   const expandedNodes=useMemo(()=>new Set(expanded),[expanded])
   const expandNode=useCallback((id:string)=>{
@@ -172,7 +173,7 @@ export function Nodes({gateway, network, initialStatus, open, create, allNetwork
               direct={direct.get(node.id)} waitingView={waitingView} focus={focus} selected={detail===node.id}
               open={open} openResource={openResource}
               rotate={rotate} revoke={revoke} remove={remove} showDetail={showDetail}
-              compact={compact} expanded={expandedNodes.has(node.id)} expandNode={expandNode}
+              restoring={restoring} compact={compact} expanded={expandedNodes.has(node.id)} expandNode={expandNode}
               checked={pickedSet.has(node.id)} onToggleSelect={toggleNode}/>)}
             {!nodes.length && <TableRow><TableCell colSpan={waitingView || compact?5:9}><p className="py-6 text-center muted">
               <span role="status">{status==='custom' && !details ? '等待读取节点配置' :

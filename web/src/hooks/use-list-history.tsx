@@ -16,13 +16,29 @@ type Controls={
   targetPage:number
 }
 type Selection={ids:string[]}
-type Entry={controls:Partial<Controls>;selection:Selection;top?:number;matrix?:{top:number;left:number}}
+type Entry={restoring:boolean;controls:Partial<Controls>;selection:Selection;top?:number;matrix?:{top:number;left:number}}
 const ListEntry=createContext<Entry|null>(null)
+
+// A focused link scrolls to its result only the first time. On browser
+// navigation the operator's last reading position takes precedence.
+export function useRestoringList() {
+  return useContext(ListEntry)?.restoring??false
+}
 
 export function useListState<K extends keyof Controls>(key:K,initial:Controls[K]) {
   const entry=useContext(ListEntry)
   const [value,set]=useState<Controls[K]>(()=>entry?.controls[key]??initial)
-  useLayoutEffect(()=>{if(entry)entry.controls[key]=value},[entry,key,value])
+  const previous=useRef(entry)
+  useLayoutEffect(()=>{
+    // Event tabs and node details share a mounted list. Carry the current
+    // filter into a new entry, but never overwrite a saved one on Back.
+    const changed=previous.current!==entry
+    previous.current=entry
+    if(!entry)return
+    const saved=entry.controls[key]
+    if(changed && saved!==undefined)set(saved)
+    else entry.controls[key]=value
+  },[entry,key,value])
   return [value,set] as const
 }
 
@@ -93,8 +109,10 @@ export function ListHistory({search,network,children}:{
   // A hand-entered hash may have no browser history state. The router
   // synthesizes a fresh key on each visit in that case, including Back.
   const id=JSON.stringify([page,window.history.state?.__TSR_key?key:undefined,search.detail,search.peer])
-  const entry=useMemo<Entry>(()=>history.get(id)??{
-    controls:{},selection:(network && selections.get(network))||{ids:[]},
+  const entry=useMemo<Entry>(()=>{
+    const saved=history.get(id)
+    if(saved)return {...saved,restoring:true}
+    return {controls:{},selection:(network && selections.get(network))||{ids:[]},restoring:false}
   },[history,id,network,selections])
   const previous=useRef<string>(undefined)
   useLayoutEffect(()=>{

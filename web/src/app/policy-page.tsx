@@ -1,3 +1,4 @@
+import {useRestoringList} from '@/hooks/use-list-history'
 import type {ChangeNotice} from '@/lib/policy/deployment'
 import type {WorkspaceLinks} from '@/lib/navigation'
 import {deferred} from '@/components/deferred'
@@ -19,12 +20,13 @@ function policyView<Props extends {scope:Scope}>(load:()=>Promise<ComponentType<
     const Page=await load()
     return function LoadedPolicy(props:Props) {
       const {focus,unavailable}=props.scope
+      const restoring=useRestoringList()
       useEffect(()=>{
-        if (!focus || unavailable) return
+        if (!focus || unavailable || restoring) return
         const row = document.querySelector('main [data-result=true], main [data-associated=true]')
         if (row) row.scrollIntoView({block:'center'})
         else document.getElementById('page-viewport')?.scrollTo(0,0)
-      },[focus,unavailable])
+      },[focus,unavailable,restoring])
       return <Page {...props}/>
     }
   })
