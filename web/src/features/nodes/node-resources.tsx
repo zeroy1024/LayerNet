@@ -8,7 +8,7 @@ import { forwardingSource, forwardingValues } from '@/lib/forwarding'
 import type { NodeInfo } from '@/lib/node-info'
 import { vpnNetworkLabel } from '@/lib/vpn'
 import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui'
-import type { NodesProps } from './lists'
+import type { NodesProps } from './node-types'
 
 type Props = Pick<NodesProps,'network'|'openResource'|'openVpnNetwork'|'vpnFocus'> & {
   node:NetworkNode

@@ -23,7 +23,7 @@ import {NodeIdentityEditor} from './identity'
 import {formatGrantDate} from '@/lib/network-options'
 import {nodeActions} from '@/lib/engine/admission'
 import type {Scope} from '@/components/policy-scope'
-import type { NodesProps } from './lists'
+import type { NodesProps } from './node-types'
 
 const roleIcons = {
   '普通节点': Hexagon,
