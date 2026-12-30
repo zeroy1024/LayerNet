@@ -15,6 +15,13 @@
 .node-context { min-width: 0; }
 .node-heading[data-slot=breadcrumb] { margin: 0; }
 .node-heading [data-slot=breadcrumb-link] { min-height: var(--s6); color: var(--sub); }
+/* Keep the same baseline while extending the link into the row padding. */
+@media (min-width: 761px) and (pointer: coarse) {
+  .node-heading [data-slot=breadcrumb-link] {
+    min-height: var(--s8);
+    margin-block: calc(-1 * var(--s1));
+  }
+}
 .node-heading [data-slot=breadcrumb-link]:hover { color: var(--blue); }
 .node-heading [data-slot=breadcrumb-page] { font-weight: inherit; }
 .node-heading [data-slot=breadcrumb-separator] svg { width: var(--s3); }

@@ -121,6 +121,28 @@ button[data-variant=destructive]:focus-visible { outline-color: var(--red); }
 }
 .select-group button:focus-visible { outline: 2px solid var(--ring); outline-offset: 0; box-shadow: none; }
 .select-group button[aria-pressed=true] { background: var(--surface); color: var(--blue); }
+/* On tablets the 32px touch target shares the group's existing inset.
+   Keep the selected background at its original 28px height. */
+@media (min-width: 761px) and (pointer: coarse) {
+  .select-group button {
+    --target-inset: calc(var(--s1) / 2);
+    min-height: var(--s8);
+    margin-block: calc(-1 * var(--target-inset));
+    position: relative;
+  }
+  .select-group button[aria-pressed=true] {
+    background: transparent;
+    isolation: isolate;
+  }
+  .select-group button[aria-pressed=true]::before {
+    content: "";
+    position: absolute;
+    inset: var(--target-inset) 0;
+    z-index: -1;
+    background: var(--surface);
+    border-radius: inherit;
+  }
+}
 [data-slot=dialog-content], [data-slot=sheet-content] {
   display: flex; flex-direction: column; min-width: 0; max-height: 100dvh;
   font-size: var(--type-body); background: var(--surface); color: var(--ink);
