@@ -1,29 +1,20 @@
-import {useId, useState} from 'react'
-import {Box, ChevronRight, Plus, X} from 'lucide-react'
-import {
-  entryError, objectReferences, parseAddresses, quickFillChoices, resolveObjects, wouldCycle,
-} from '@/lib/firewall'
+import {useState} from 'react'
+import {Box, ChevronRight, Plus} from 'lucide-react'
+import {objectReferences, resolveObjects} from '@/lib/firewall'
 import {useOverlay} from '@/hooks/use-overlay'
 import type {AddressObject} from '@/policy'
 import type {Scope} from '@/components/policy-scope'
-import {upsert} from '@/lib/policy/resources'
 import {Header} from '@/components/feature-header'
 import {Actions} from '@/components/table-action'
 import {Publish, type Change} from '@/components/publish'
 import {
-  AlertDialog, AlertDialogAction, ScrollPanel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader,
-  AlertDialogTitle, Badge, Button, Collapsible, CollapsibleContent, CollapsibleTrigger,
-  Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList, ComboboxTrigger,
-  Empty, EmptyHeader, EmptyMedia, EmptyTitle, Field, FieldDescription, FieldError, FieldLabel, HelpLabel,
-  Input, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, Textarea,
+  AlertDialog, AlertDialogAction, ScrollPanel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, Badge, Button, Collapsible,
+  CollapsibleContent, CollapsibleTrigger, Empty, EmptyHeader, EmptyMedia, EmptyTitle, Table,
+  TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui'
-
-type ObjectEditor = {
-  id: string
-  name: string
-  entriesText: string
-  children: string[]
-}
+import {saveObjects, type ObjectInput} from './object-draft'
+import {ObjectEditor} from './object-editor'
 
 function BlockedDelete({name, objects, rules, onOpenRules, onClose}: {
   name: string
@@ -60,23 +51,10 @@ export function FirewallObjects({scope, openSection}: {scope: Scope; openSection
   const objects = policy.firewall.objects ?? []
   const byId = new Map(objects.map(o => [o.id, o]))
   const resolved = resolveObjects(objects).map
-  const quickChoices = quickFillChoices(scope.network, policy)
-  const [editor, setEditor] = useState<ObjectEditor>()
+  const [editor, setEditor] = useState<ObjectInput>()
   const [action, setAction] = useState<Change>()
   const [blocked, setBlocked] = useState<{name: string; objects: AddressObject[]; rules: {id: string; name: string}[]}>()
-  const entriesId = useId()
-  const childrenId = useId()
   const locked = !!scope.unavailable
-
-  function saveObjects(next: AddressObject[]) {
-    return {
-      ...policy,
-      firewall: {
-        ...policy.firewall,
-        ...(next.length ? {objects: next} : {objects: undefined}),
-      },
-    }
-  }
 
   function startNew() {
     if (locked) return
@@ -104,43 +82,8 @@ export function FirewallObjects({scope, openSection}: {scope: Scope; openSection
       title: '删除地址对象',
       subject:obj.name, description:'当前未被引用。删除后将从本网络配置中移除。',
       danger: true,
-      draft: saveObjects(objects.filter(x => x.id !== obj.id)),
+      draft: saveObjects(policy,objects.filter(x => x.id !== obj.id)),
     })
-  }
-
-  const parsedEntries = editor ? parseAddresses(editor.entriesText) : []
-  const candidate: AddressObject | undefined = editor && {
-    id: editor.id,
-    name: editor.name.trim(),
-    ...(parsedEntries.length ? {entries: parsedEntries} : {}),
-    ...(editor.children.length ? {children: editor.children} : {}),
-  }
-  const nextObjects = candidate ? upsert(objects, candidate) : objects
-  const validation = candidate ? resolveObjects(nextObjects) : {map: resolved, error: ''}
-  const firstEntryErr = parsedEntries.map(entryError).find(Boolean) ?? ''
-  const nameDuplicate = !!candidate?.name && objects.some(o => o.id !== candidate.id && o.name.toLowerCase() === candidate.name.toLowerCase())
-  const draftError = !candidate ? '' :
-    !candidate.name ? '' :
-    nameDuplicate ? '已有同名的地址对象。' :
-    firstEntryErr || validation.error
-  const refs = candidate && objectReferences(candidate.id,policy.firewall)
-  const referenced = !!(refs?.objects.length || refs?.rules.length)
-  const candidateResolved = candidate && !draftError ? validation.map.get(candidate.id) : undefined
-  const invalid = !candidate || !candidate.name || !!draftError
-
-  const eligibleChildren = editor
-    ? objects.filter(o => o.id !== editor.id && !editor.children.includes(o.id) && !wouldCycle(nextObjects, editor.id, o.id))
-    : []
-  const skippedCycleCount = editor
-    ? objects.filter(o => o.id !== editor.id && !editor.children.includes(o.id) && wouldCycle(nextObjects, editor.id, o.id)).length
-    : 0
-
-  function appendEntry(value: string) {
-    if (!editor) return
-    const current = parseAddresses(editor.entriesText)
-    if (current.includes(value)) return
-    const nextText = editor.entriesText.trim() ? editor.entriesText.trimEnd() + '\n' + value : value
-    setEditor({...editor, entriesText: nextText})
   }
 
   return <>
@@ -217,94 +160,6 @@ export function FirewallObjects({scope, openSection}: {scope: Scope; openSection
 
     {blocked && <BlockedDelete {...blocked} onOpenRules={() => openSection('')} onClose={() => setBlocked(undefined)}/>}
     {action && <Publish scope={scope} {...action} disabled={locked} onClose={() => setAction(undefined)}/>}
-    {editor && candidate && <Publish scope={scope} direct={!referenced}
-      reviewDetails={referenced && refs && <p className="notice">直接引用此对象的规则有 {refs.rules.length} 条，其他地址对象有 {refs.objects.length} 个。请核对访问范围。</p>}
-      title={objects.some(o => o.id === editor.id) ? '编辑地址对象' : '新建地址对象'}
-      subject={candidate.name} description=""
-      facts={[
-        ['展开网段',candidateResolved?.cidrs.join('、')],
-        ['引用规则',refs?.rules.map(rule=>rule.name).join('、') || undefined],
-        ['引用对象',refs?.objects.map(obj=>obj.name).join('、') || undefined],
-      ]}
-      disabled={locked || invalid}
-      onClose={() => setEditor(undefined)}
-      draft={saveObjects(nextObjects)}>
-      <Field data-invalid={nameDuplicate}>
-        <FieldLabel><span>对象名称</span>
-          <Input value={editor.name} required pattern=".*\S.*" maxLength={48}
-            placeholder="例如 办公室内网"
-            aria-invalid={nameDuplicate}
-            onChange={e => setEditor({...editor, name: e.target.value})}/>
-        </FieldLabel>
-        {nameDuplicate && <FieldError>已有同名的地址对象。</FieldError>}
-      </Field>
-
-      <Field data-invalid={!!firstEntryErr}>
-        <HelpLabel htmlFor={entriesId} label="地址条目" descriptionId={entriesId + '-help'}
-          help="支持单 IP（10.1.1.102）、IP 范围（192.168.2.10-192.168.2.20）和 CIDR（10.1.1.0/24），用换行或逗号分隔，不可填写 *。"/>
-        <Textarea id={entriesId} autoCapitalize="none" spellCheck={false}
-          placeholder={'10.1.1.0/24\n192.168.2.10-192.168.2.20'}
-          value={editor.entriesText} aria-invalid={!!firstEntryErr}
-          aria-describedby={entriesId + '-help' + (firstEntryErr ? ' ' + entriesId + '-err' : '')}
-          onChange={e => setEditor({...editor, entriesText: e.target.value})}/>
-        {firstEntryErr && <FieldError id={entriesId + '-err'}>{firstEntryErr}</FieldError>}
-        {quickChoices.length > 0 && <div className="acl-quick-row">
-          <Combobox<typeof quickChoices[number]> items={quickChoices} value={null} autoHighlight
-            itemToStringValue={item => item.key} itemToStringLabel={item => item.label}
-            onValueChange={item => { if (item) appendEntry(item.value) }}>
-            <ComboboxTrigger render={<Button variant="outline" size="sm"/>}><Plus/>从现有节点/子网复制地址</ComboboxTrigger>
-            <ComboboxContent>
-              <ComboboxInput showTrigger={false} aria-label="查找已有地址" placeholder="搜索节点、子网或 VPN 地址"/>
-              <ComboboxEmpty>没有匹配的地址</ComboboxEmpty>
-              <ComboboxList>{(item: typeof quickChoices[number]) => <ComboboxItem key={item.key} value={item}>
-                <span className="min-w-0 wrap-anywhere">{item.label}<small className="block">{item.group} · 仅静态复制地址</small></span>
-              </ComboboxItem>}</ComboboxList>
-            </ComboboxContent>
-          </Combobox>
-        </div>}
-      </Field>
-
-      {objects.some(o => o.id !== editor.id) && <Field>
-        <HelpLabel htmlFor={childrenId} label="嵌套子对象" descriptionId={childrenId + '-help'}
-          help="可组合其他地址对象，最多嵌套 5 层。会导致循环嵌套的对象已自动排除。"/>
-        {editor.children.length > 0 && <div className="acl-chips">
-          {editor.children.map(id => <Badge key={id} variant="secondary" className="acl-chip">
-            <span>{byId.get(id)?.name ?? '未知对象'}</span>
-            <Button type="button" variant="destructive" size="icon-xs" aria-label={'移除子对象 ' + (byId.get(id)?.name ?? id)}
-              onClick={() => setEditor({...editor, children: editor.children.filter(c => c !== id)})}>
-              <X/>
-            </Button>
-          </Badge>)}
-        </div>}
-        {eligibleChildren.length > 0 ? <Combobox<AddressObject> items={eligibleChildren} value={null} autoHighlight
-          itemToStringValue={o => o.id} itemToStringLabel={o => o.name}
-          onValueChange={item => { if (item) setEditor({...editor, children: [...editor.children, item.id]}) }}>
-          <ComboboxTrigger id={childrenId} render={<Button variant="outline"/>}><Plus/>添加嵌套子对象</ComboboxTrigger>
-          <ComboboxContent>
-            <ComboboxInput showTrigger={false} aria-label="查找可嵌套的对象" placeholder="搜索对象名称"/>
-            <ComboboxEmpty>没有可嵌套的对象</ComboboxEmpty>
-            <ComboboxList>{(item: AddressObject) => <ComboboxItem key={item.id} value={item}>
-              <span className="min-w-0 wrap-anywhere">{item.name}
-                <small className="block">{resolved.get(item.id)?.cidrs.length ?? 0} 个 CIDR</small>
-              </span>
-            </ComboboxItem>}</ComboboxList>
-          </ComboboxContent>
-        </Combobox> : <FieldDescription id={childrenId + '-empty'}>
-          {skippedCycleCount > 0 ? '其余对象因会形成循环嵌套已自动排除。' : '已添加全部可用子对象。'}
-        </FieldDescription>}
-      </Field>}
-
-      {draftError && !firstEntryErr && !nameDuplicate && <FieldError>{draftError}</FieldError>}
-      {candidateResolved && <div className="notice-row">
-        <Collapsible className="policy-details">
-          <CollapsibleTrigger render={<Button variant="link"/>}>
-            合并展开为 {candidateResolved.cidrs.length} 个 CIDR（嵌套深度 {candidateResolved.depth}）<ChevronRight/>
-          </CollapsibleTrigger>
-          <CollapsibleContent>
-            <div className="acl-cidr-preview mono">{candidateResolved.cidrs.join(', ')}</div>
-          </CollapsibleContent>
-        </Collapsible>
-      </div>}
-    </Publish>}
+    {editor && <ObjectEditor key={editor.id} scope={scope} initial={editor} onClose={()=>setEditor(undefined)}/>}
   </>
 }

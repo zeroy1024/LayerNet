@@ -1,3 +1,5 @@
+import {editRule,ruleDraft,saveRules} from '../src/features/firewall/rule-draft.ts'
+import {objectDraft,saveObjects} from '../src/features/firewall/object-draft.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
@@ -150,4 +152,43 @@ test('多协议校验、端口开关、覆盖检测和展示文本保持一致',
   ]
   assert.equal(hiddenBy(rules, 1, objs)?.id, '1')
   assert.equal(hiddenBy(rules, 2, objs), undefined)
+})
+
+test('规则草稿保留排序语义，插入位置消失时不能落到末尾',()=>{
+  const first={id:'a',name:'A',enabled:true,action:'allow',sources:['*'],destinations:['*'],protocols:['any'],ports:''}
+  const last={...first,id:'b',name:'B',protocols:['tcp'],ports:'443',source_ports:'3000'}
+  const original=[first,last]
+  const policy={firewall:{rules:original,default_action:'deny'},services:[]}
+  const next={...editRule(last),name:'Next'}
+  const build=(edit,before)=>ruleDraft({nodes:[]},policy,original,[],edit,before)
+  const renamed=build(next,null)
+  assert.equal(renamed.renameOnly,true)
+  assert.equal(renamed.shadow,first)
+  assert.equal(build(next,'a').renameOnly,false)
+  assert.equal(build(next,'gone').proposedIndex,-1)
+  const icmp=build({...next,protocols:['icmp']},null)
+  assert.equal(icmp.showPorts,false)
+  assert.equal(icmp.candidate.source_ports,undefined)
+  assert.equal(icmp.candidate.ports,'')
+  const changed=build({...next,ports:' 80，443 ',sourceText:'10.3.4.5, 10.3.4.5'},'a')
+  assert.deepEqual(changed.candidate.sources,['10.3.4.5'])
+  assert.equal(changed.candidate.ports,'80,443')
+  assert.deepEqual(saveRules(policy,changed.proposed).firewall.rules.map(r=>r.id),['b','a'])
+  assert.deepEqual(original.map(r=>r.id),['a','b'])
+})
+test('对象编辑保留禁用规则引用，阻止重名和循环子对象，删除最后一项清空配置',()=>{
+  const a={id:'a',name:'Office',entries:['10.0.0.2']}
+  const b={id:'b',name:'Mobile',children:['a']}
+  const rule={id:'r',enabled:false,name:'First',sources:[objectRef('a')],destinations:['*']}
+  const policy={firewall:{rules:[rule],objects:[a,b]}}
+  const input={id:'a',name:'Office',entriesText:'10.0.0.3',children:[]}
+  const result=objectDraft(policy,input)
+  assert.deepEqual(result.refs.rules.map(r=>r.id),['r'])
+  assert.equal(result.referenced,true)
+  assert.deepEqual(result.eligibleChildren,[])
+  assert.equal(result.skippedCycleCount,1)
+  assert.equal(objectDraft(policy,{...input,name:'mobile'}).nameDuplicate,true)
+  assert.equal(objectDraft(policy,{...input,children:['b']}).invalid,true)
+  assert.equal(saveObjects(policy,[]).firewall.objects,undefined)
+  assert.deepEqual(policy.firewall.objects[0].entries,['10.0.0.2'])
 })

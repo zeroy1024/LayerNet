@@ -375,6 +375,8 @@ export function uncoveredEntrances(rule: Rule, services: Service[], network: Net
 }
 
 // Hints describe the current network only. The policy keeps the exact addresses.
+export type AddressLookup=ReturnType<typeof addressLookup>
+
 export function addressLookup(network: Network, policy: Policy) {
   const names = new Map(network.nodes.map(n => [n.id, n.name]))
   const hosts = new Map<number, string>()

@@ -1,0 +1,129 @@
+import {useId, useState, type FormEvent} from 'react'
+import {addressNumber} from '@/lib/network-fields'
+import {transport, type AddressLookup as Lookup} from '@/lib/firewall'
+import {preventRepeat} from '@/hooks/use-review-step'
+import {CircleAlert, ListChecks} from 'lucide-react'
+import {message} from '@/api'
+import {policyApi, type Action, type AddressObject, type Decision, type TestFlow} from '@/policy'
+import type {Scope} from '@/components/policy-scope'
+import {Header} from '@/components/feature-header'
+import {PortField} from '@/components/resource-fields'
+import {
+  Alert, AlertDescription, Button, Field, FieldLabel, FieldDescription, FieldError, FieldSet, Input,
+  Select, SelectTrigger, SelectValue, SelectContent, SelectItem,
+} from '@/components/ui'
+import {describe, formatRefList} from './rule-presentation'
+
+const flowProtocols = {tcp: 'TCP', udp: 'UDP', icmp: 'ICMP'}
+function HostAddressField({label, example, text, change, lookup}: {
+  label: string; example: string; text: string; change: (value: string) => void; lookup: Lookup
+}) {
+  const id = useId()
+  const value = text.trim()
+  const error = !text ? '' : (addressNumber(value) === undefined ? '检查需要一个具体的 IPv4 地址。' : '')
+  const hint = error || !text ? '' : lookup(value)
+  return <Field data-invalid={!!error}>
+    <FieldLabel htmlFor={id}>{label}</FieldLabel>
+    <Input id={id} required autoCapitalize="none" spellCheck={false}
+      placeholder={'例如 '+example}
+      value={text} onChange={e => change(e.target.value)} aria-invalid={!!error}
+      aria-describedby={(error || hint) ? id + '-note' : undefined}/>
+    {error ? <FieldError id={id + '-note'}>{error}</FieldError> :
+      hint && <FieldDescription id={id + '-note'} className="wrap-anywhere">{hint}</FieldDescription>}
+  </Field>
+}
+
+const emptyFlow: TestFlow = {source: '', destination: '', protocol: 'tcp', source_port: 0, port: 443}
+
+export function FlowTester({scope, lookup, objects, create}: {
+  scope: Scope; lookup: Lookup; objects: AddressObject[]; create: (flow: TestFlow, before: string | null, action?: Action) => void
+}) {
+  const [flow, setFlow] = useState<TestFlow>(emptyFlow)
+  const [result, setResult] = useState<Decision>()
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState('')
+  const invalid = [flow.source, flow.destination].some(value => !!value && addressNumber(value.trim()) === undefined)
+  const match = scope.policy.firewall.rules.find(r => r.id === result?.rule_id)
+  const current = result?.revision === scope.network.revision && !scope.unavailable && (!result.rule_id || !!match)
+  const update = (patch: Partial<TestFlow>) => {
+    setResult(undefined)
+    setError('')
+    setFlow({...flow, ...patch})
+  }
+  async function run(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (invalid || pending || scope.unavailable) return
+    setResult(undefined)
+    setError('')
+    setPending(true)
+    try {
+      const decision = await policyApi.check(scope.network, {...flow, source: flow.source.trim(), destination: flow.destination.trim()})
+      setResult(decision)
+    } catch (e) { setError(message(e)) } finally { setPending(false) }
+  }
+  return <section className="flow-test">
+    <Header title="访问检查" note={'模拟检查 · v' + scope.network.revision + ' · 默认' + describe(scope.policy.firewall.default_action)}
+      helpId="flow-help" help={'按已发布规则的顺序推演新连接，不向目标发包。' + (flow.protocol === 'icmp' ? '' : '源端口填写发起连接时使用的端口。')}/>
+    <form autoComplete="off" onSubmit={run} onKeyDown={preventRepeat} aria-busy={pending}
+      aria-describedby={error && !scope.unavailable ? 'flow-error' : undefined}>
+      <div className="flow-fields">
+        <FieldSet className="note-stack" disabled={pending || !!scope.unavailable} aria-describedby="flow-help">
+          <Field><FieldLabel htmlFor="flow-protocol">协议</FieldLabel>
+            <Select items={flowProtocols} value={flow.protocol} disabled={pending || !!scope.unavailable}
+              onValueChange={protocol => {
+                if (protocol) update({protocol, source_port: protocol === 'icmp' ? 0 : flow.source_port, port: protocol === 'icmp' ? 0 : flow.port || 443})
+              }}>
+              <SelectTrigger id="flow-protocol"><SelectValue/></SelectTrigger>
+              <SelectContent>{Object.entries(flowProtocols).map(([id, name]) =>
+                <SelectItem value={id} key={id}>{name}</SelectItem>)}</SelectContent>
+            </Select>
+          </Field>
+          <div className="acl-endpoint">
+            <HostAddressField label="源 IP" example="10.42.0.2" text={flow.source} change={source => update({source})} lookup={lookup}/>
+            {flow.protocol !== 'icmp' && <PortField label="源端口" value={flow.source_port}
+              change={source_port => update({source_port})}/>}
+          </div>
+          <div className="acl-endpoint">
+            <HostAddressField label="目标 IP" example="10.42.0.3" text={flow.destination} change={destination => update({destination})} lookup={lookup}/>
+            {flow.protocol !== 'icmp' && <PortField label="目标端口" value={flow.port} change={port => update({port})}/>}
+          </div>
+        </FieldSet>
+        <div className="split-line">
+          <Button type="submit" disabled={invalid || pending || !!scope.unavailable}><ListChecks/>{pending ? '正在检查…' : '检查匹配'}</Button>
+          <Button variant="ghost" type="button" disabled={pending} onClick={() => update(emptyFlow)}>重置</Button>
+        </div>
+        {scope.unavailable ? (scope.retryPolicy ? <Alert variant="destructive"><CircleAlert/><AlertDescription>{scope.unavailable}
+          <Button variant="link" disabled={pending} onClick={scope.retryPolicy}>重试</Button>
+        </AlertDescription></Alert> : <p className="muted" role="status">{scope.unavailable}</p>) :
+          error ? <Alert id="flow-error" variant="destructive"><CircleAlert/><AlertDescription>{error}</AlertDescription></Alert> :
+          result && !current && <p className="notice" role="status">网络配置已更新，请重新检查。</p>}
+        {result && current && !pending && <div role="status" className="notice-row">
+          <div className="split-line">
+            <strong className={result.action === 'allow' ? 'green' : 'red'}>{result.forwarding && '所填地址的 ET 规则 · '}{describe(result.action)}</strong>
+            <span>{match ? '命中第 ' + (scope.policy.firewall.rules.indexOf(match) + 1) + ' 条 · ' + match.name : result.reason}</span>
+          </div>
+          {match && <p className="hint wrap-anywhere">{formatRefList(match.sources, objects)} → {formatRefList(match.destinations, objects)} · {transport(match)}</p>}
+          {result.forwarding?.map(({service_id, matched, entry}) => {
+            const service = scope.policy.services.find(s => s.id === service_id)
+            if (!service) return null
+            const rule = scope.policy.firewall.rules.find(r => r.id === entry?.rule_id)
+            return <div key={service_id} className="notice-row wrap-anywhere">
+              <strong>{service.name} · {service.bind_ip}:{service.bind_port} → {service.target_ip}:{service.target_port}</strong>
+              {matched === 'target' && <p>目标规则不会自动限制转发入口。</p>}
+              {entry ? <>
+                <p>虚拟网入口 {entry.ip}:{service.bind_port} · <strong>{describe(entry.action)}</strong> · {rule?.name ?? '默认策略'}</p>
+                {entry.action === 'allow' && <Button variant="link" type="button"
+                  onClick={() => create({...flow, destination: entry.ip, port: service.bind_port, source_port: 0}, entry.rule_id, 'deny')}>
+                  为该源 IP 添加入口拒绝规则
+                </Button>}
+              </> : service.bind_ip === '0.0.0.0' && <p>无法确定固定虚拟网入口，未推演入口规则。</p>}
+              {(!entry || service.bind_ip === '0.0.0.0') && <p>宿主机接口不受 ET 入站规则保护，请在宿主机限制来源。</p>}
+              <p className="hint">转发节点到后端的连接需单独核对，宿主机直连流量不经过 ET 防火墙。</p>
+            </div>
+          })}
+          <Button variant="link" type="button" onClick={() => create(flow, result.rule_id)}>从检查结果添加规则</Button>
+        </div>}
+      </div>
+    </form>
+  </section>
+}
