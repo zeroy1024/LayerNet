@@ -63,11 +63,11 @@ Open **[the console](http://127.0.0.1:18080/)** on the Docker host and sign in w
 
 | [Network topology](docs/assets/topology.png) | [Path analysis](docs/assets/path.png) |
 | :---: | :---: |
-| [![Subnets and VPNs attached to gateways](docs/assets/topology.png)](docs/assets/topology.png) | [![Channel reports and next hops in both directions](docs/assets/path.png)](docs/assets/path.png) |
+| [![Subnets and VPNs attached to gateways](docs/assets/topology.png)](docs/assets/topology.png) | [![Bidirectional channel reports and TCP and UDP latency trends](docs/assets/path.png)](docs/assets/path.png) |
 | **[Node management](docs/assets/nodes.png)** | **[WireGuard VPN](docs/assets/vpn.png)** |
 | [![Roles, addresses and configuration sources](docs/assets/nodes.png)](docs/assets/nodes.png) | [![Device assignments and VPN gateways](docs/assets/vpn.png)](docs/assets/vpn.png) |
 
-*The screenshots use simulated links, traffic, and VPN devices in a six-node demo. Select an image for the full view.*
+*The screenshots show Orbit Demo, a fictional six-node network with simulated traffic. Select an image for the full view.*
 
 ## Documentation
 

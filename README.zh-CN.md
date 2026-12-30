@@ -63,11 +63,11 @@ docker compose -f deploy/compose.yaml up -d
 
 | [网络拓扑](docs/assets/topology.png) | [路径分析](docs/assets/path.png) |
 | :---: | :---: |
-| [![网关下的子网和 VPN 网络](docs/assets/topology.png)](docs/assets/topology.png) | [![双向通道和下一跳](docs/assets/path.png)](docs/assets/path.png) |
+| [![网关下的子网和 VPN 网络](docs/assets/topology.png)](docs/assets/topology.png) | [![双向通道报告与 TCP、UDP 延迟趋势](docs/assets/path.png)](docs/assets/path.png) |
 | **[节点管理](docs/assets/nodes.png)** | **[WireGuard VPN](docs/assets/vpn.png)** |
 | [![角色、地址与配置来源](docs/assets/nodes.png)](docs/assets/nodes.png) | [![设备分配和 VPN 接入网关](docs/assets/vpn.png)](docs/assets/vpn.png) |
 
-*截图来自六节点演示环境，链路、流量和 VPN 设备均使用模拟数据。点击图片可查看原图。*
+*截图展示的是虚构的六节点网络 Orbit Demo，流量为模拟数据。点击图片可查看原图。*
 
 ## 文档与开发
 
