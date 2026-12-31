@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 
 #[derive(sqlx::FromRow)]
 pub(crate) struct Target {
+    pub retired_grant_public: Option<String>,
     #[sqlx(try_from = "Flag")]
     pub observing: bool,
     pub instance_id: String,
@@ -56,7 +57,7 @@ impl Database {
     ) -> DbResult<bool> {
         // The expression bypasses the SQLite name column's NOCASE collation.
         let stored = sqlx::query(
-            "UPDATE nodes SET applied_revision=$1, observed_ip=$2, observed_mtu=$3, observed_name=$4
+            "UPDATE nodes SET applied_revision=$1, observed_ip=$2, observed_mtu=$3, observed_name=$4, retired_grant_public=NULL
              WHERE id=$5 AND revision=$1 AND revoked=0 AND ip=$2 AND (name || '')=$4
              AND coalesce(mtu_override,(SELECT mtu FROM networks WHERE id=nodes.network_id))=$3"
         )
@@ -75,7 +76,7 @@ impl Database {
 impl Transaction {
     pub async fn target(&mut self, digest: &[u8]) -> DbResult<Option<Target>> {
         let target = sqlx::query_as::<_, Target>(
-            "SELECT n.id,n.observing,coalesce(n.et_instance,n.id) AS instance_id,w.et_name,n.network_id, w.revision AS network_revision, w.network_secret, w.policy, n.name, n.ip, w.cidr,
+            "SELECT n.id,n.observing,n.retired_grant_public,coalesce(n.et_instance,n.id) AS instance_id,w.et_name,n.network_id, w.revision AS network_revision, w.network_secret, w.policy, n.name, n.ip, w.cidr,
              coalesce(n.mtu_override,w.mtu) AS effective_mtu, n.revision, n.machine_id, n.version
              FROM nodes n JOIN networks w ON w.id=n.network_id WHERE n.token_digest=$1 AND n.revoked=0",
         )

@@ -102,6 +102,47 @@ const receivers=[{id:'gw',ip:'10.1.1.1'},{id:'a',ip:'10.1.1.2'},{id:'b',ip:'10.1
 const branch={id:'r',node_id:'gw',cidr:'10.80.0.0/24',enabled:true}
 const base={routes:[branch],defaults:{},overrides:{}}
 
+test('默认接收与节点例外并存时，保留现有策略和只指定当前名单应分别处理新节点',()=>{
+  const [,a,b]=receivers
+  const next={id:'new'}
+  for(const defaults of [base,setAdvanced(base,undefined,receivePatch('selected',[branch.id],[]))]){
+    const policy=setAdvanced(defaults,b.id,receivePatch('none',[],[]))
+    const original=routeAssignment(policy,branch,receivers)
+    assert.equal(original.selection.mode,'mixed')
+    assert.deepEqual(original.selected,[a])
+    assert.equal(original.draft,policy)
+    assert.equal(receives(original.draft,next,branch),true)
+
+    const choice={mode:'selected',ids:[a.id]}
+    const {draft,error}=routeAssignment(policy,branch,receivers,choice)
+    assert.equal(error,'')
+    assert.deepEqual(recipients([...receivers,next],draft,branch),[a])
+    assert.equal(routeAssignment(draft,branch,receivers).selection.mode,'selected')
+    assert.equal(receives(policy,next,branch),true)
+  }
+  const none=setAdvanced(setAdvanced(base,a.id,receivePatch('none',[],[])),b.id,receivePatch('none',[],[]))
+  assert.match(routeAssignment(none,branch,receivers,{mode:'selected',ids:[]}).error,/请选择/)
+})
+
+test('出口混合继承改为指定相同名单时保留当前顺序，后续节点仅继承其他出口',()=>{
+  const [gateway,a,b]=receivers
+  const next={id:'new',ip:'10.1.1.4'}
+  const defaults=setAdvanced(base,undefined,{exit_nodes:[b.ip,gateway.ip]})
+  const policy=setAdvanced(defaults,b.id,{exit_nodes:[]})
+  const original=exitAssignment(policy,gateway,receivers,{})
+  assert.equal(original.selection.mode,'mixed')
+  assert.deepEqual(original.selected,[a])
+  assert.deepEqual(original.draft,policy)
+  assert.deepEqual(exitOrder(original.draft,next),[b.ip,gateway.ip])
+
+  const {draft,error}=exitAssignment(policy,gateway,receivers,{selection:{mode:'selected',ids:[a.id]}})
+  assert.equal(error,'')
+  assert.deepEqual(exitOrder(draft,a),[b.ip,gateway.ip])
+  assert.deepEqual(exitOrder(draft,b),[])
+  assert.deepEqual(exitOrder(draft,next),[b.ip])
+  assert.deepEqual(exitOrder(policy,next),[b.ip,gateway.ip])
+})
+
 test('按路由指定节点、停启与新增路由不冻结自动策略，删除或换网关会清理排除项',()=>{
   const [gateway,a,b]=receivers
   const result=routeAssignment(base,branch,receivers,{mode:'selected',ids:['a']})
@@ -275,4 +316,18 @@ test('通告汇总区分实际观测、未见与未知，过期、离线和旧�
     {...g,revision:4,applied_revision:4}]){
     assert.deepEqual(routeSummary(nodes,advertisement(reports,gateway,subnet)),{seen:0,missing:0,unknown:6})
   }
+})
+
+test('ET 单主机通告兼容裸 IPv4 和 /32，仍按映射后的完整前缀匹配',()=>{
+  const gateway={id:'gateway',online:true,state:'applied',revision:2,applied_revision:2}
+  const source={id:'receiver',online:true,revision:1}
+  const host={...subnet,cidr:'192.168.1.5/32',mapped_cidr:'10.90.1.5/32'}
+  const check=(cidr,route=host)=>advertisement(routeReports({nodes:[
+    {...source,updated_at:90,stats:{routes:[{peer_id:7,cidrs:[cidr]}]}},
+    {...gateway,updated_at:90,stats:{peer_id:7,routes:[]}},
+  ]},100),gateway,route)(source)
+  assert.equal(check('10.90.1.5'),'已通告')
+  assert.equal(check('10.90.1.5/32'),'已通告')
+  assert.equal(check('192.168.1.5'),'未见通告')
+  assert.equal(check('10.90.1.0',subnet),'未见通告')
 })

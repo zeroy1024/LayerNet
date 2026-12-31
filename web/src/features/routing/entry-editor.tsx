@@ -102,7 +102,7 @@ export function EntryEditor({scope,index,initial,onClose}:{
       </div>
       {conflict && <p className="notice" role="alert">{conflict}请调整配置或保持停用。</p>}
       {entry.target_ip && !error && <div className="notice-row" id="target-help">
-        <p aria-live="polite"><strong>{targetInfo(entry.target_ip)||'未匹配节点或已启用的路由，请核对目标地址。'}</strong></p>
+        <p aria-live="polite"><strong>{targetInfo(entry.target_ip)||'未匹配节点、已启用的子网路由或 VPN 设备，请核对目标地址。'}</strong></p>
       </div>}
     </>}
     {allocation && <AssignmentFields kind="route" {...allocation} change={setAssignment}/>}

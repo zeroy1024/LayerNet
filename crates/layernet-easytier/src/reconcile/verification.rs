@@ -7,13 +7,17 @@ use uuid::Uuid;
 /// Refuse to adopt arbitrary locally managed or network-connected instances.
 /// ET reads Standalone back as Manual with no peers, so check the actual list.
 pub(super) fn check_ownership(d: &Desired, source: i32, current: &NetworkConfig) -> Outcome<()> {
-    // An existing grant may be promoted back to a full member. Only accept
-    // the exact per-member key previously issued by this controller.
+    // A rotated grant may still be on disk. Its public identity establishes
+    // ownership only after management admission. Verification still requires
+    // a fresh readback of the newly issued configuration.
     let issued = current.network_secret.is_none()
         && current.secure_mode.as_ref().is_some_and(|mode| {
             mode.enabled
                 && mode.local_private_key.as_ref().is_some_and(|key| {
                     Some(key) == d.identity_keys.get(&format!("grant/{}", d.node_id))
+                        || d.retired_grant_public.as_ref().is_some_and(|previous| {
+                            crate::grant_public_key(key).as_ref() == Some(previous)
+                        })
                 })
         });
     if source != ConfigSource::Web as i32

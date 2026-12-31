@@ -1,4 +1,5 @@
 import {useListState} from '@/hooks/use-list-history'
+import {newResourceId} from '@/lib/policy/resources'
 import type {WorkspaceLinks} from '@/lib/navigation'
 import {ServiceDetail} from './service-detail'
 import {Actions, TableAction} from '@/components/table-action'
@@ -42,7 +43,7 @@ export function ForwardingList({scope,kind,links,settings}:ListProps & {settings
 
   function create() {
     const base = {
-      id: crypto.randomUUID(), name:'', enabled:true, node_id:network.nodes[0].id,
+      id: newResourceId(), name:'', enabled:true, node_id:network.nodes[0].id,
     }
     edit(routing ? {...base, cidr:''} : {
       ...base, protocol:'tcp', bind_ip:loopback, bind_port:0, target_ip:'', target_port:0,
@@ -120,7 +121,7 @@ export function ForwardingList({scope,kind,links,settings}:ListProps & {settings
                   <div className="forward-target"><ArrowRight aria-hidden/>
                     <div><span className="mono">{item.target_ip}:{item.target_port}</span>
                       <small className={'micro policy-object'+(target && !blocked?'':' policy-warning')}>
-                        {blocked || target || '未匹配节点或启用的路由'}
+                        {blocked || target || '未匹配节点、已启用的子网路由或 VPN 设备'}
                       </small>
                     </div>
                   </div>

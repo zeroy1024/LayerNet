@@ -4,6 +4,7 @@ import {useState} from 'react'
 import {ChevronRight, Circle, KeyRound, Plus, Search, X} from 'lucide-react'
 import type {Portal, VpnClient, VpnNetwork} from '@/policy'
 import {deviceRoutes, portalLimit, portalLoads, vpnBindings, vpnDeviceLimit, vpnStates, vpnUsage} from '@/lib/vpn'
+import {newResourceId} from '@/lib/policy/resources'
 import {DeviceActions, DeviceDialog, DeviceSwitch, type DeviceAction} from './vpn-device'
 import type {Scope} from '@/components/policy-scope'
 import {Header} from '@/components/feature-header'
@@ -32,7 +33,7 @@ export function VpnDevices({scope,entry}:{scope:Scope;entry:VpnNetwork}) {
   const openClientEditor=(client:VpnClient)=>setAction({kind:'edit',entry,client})
   function addClient() {
     if (!preferred || !usage.next) return
-    openClientEditor({id:crypto.randomUUID(),name:'',ip:usage.next,enabled:!full(preferred),portal_id:preferred.id})
+    openClientEditor({id:newResourceId(),name:'',ip:usage.next,enabled:!full(preferred),portal_id:preferred.id})
   }
   function switchPortal(c:VpnClient,id:string) {
     if (id===c.portal_id || !available.some(p=>p.id===id && (!c.enabled || !full(p)))) return

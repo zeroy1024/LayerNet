@@ -79,6 +79,7 @@ def verify_vpn_networks(api):
     policy["vpn_networks"] = [home, work]
     result = publish()
     check(result["impacts"] == {a: "patch", b: "patch", c: "patch"}, "独立地址池应向各节点下发回程路由")
+    check(not any("AllowedIPs" in w for w in result["warnings"]), "新设备没有旧配置需要更新")
     before = current()
     api(path + "/vpn/" + mobile["id"] + "/profile", "POST", {}, 409)
 
@@ -114,6 +115,10 @@ def verify_vpn_networks(api):
         w["clients"].extend(dict(laptop, name=f"Client-{i}", id=uid(), ip=f"10.71.0.{i+3}")
                             for i in range(count))
     reject(fill)
+    for resource in (home, policy["vpn"][0]):
+        resource["enabled"] = False
+        reject(fill)  # Enabled devices still count against a paused network or portal.
+        resource["enabled"] = True
     full = copy.deepcopy(policy)
     fill(full, *full["vpn_networks"], count=62)
     api(path + "/preview", "POST", dict(revision=before["revision"], policy=full))
@@ -135,6 +140,45 @@ def verify_vpn_networks(api):
         api(path + "/check", "POST", dict(flow, **invalid), 422)
     check(api(path + "/check", "POST", dict(flow, source_port=51011))["rule_id"] is None,
           "VPN 网段规则命中了范围外的源端口")
+
+    def routes_changed(expected):
+        warnings = [w for w in publish()["warnings"] if "AllowedIPs" in w]
+        check(len(warnings) == expected and all("1 台" in w and "重新下载并导入" in w for w in warnings),
+              "路由变化应只提示实际受影响的已有 VPN 设备")
+
+    del home["allowed_ips"]
+    routes_changed(1)
+    proxy = dict(id=uid(), name="LAN", node_id=b, enabled=True, cidr="172.30.1.0/24")
+    policy["routes"].append(proxy)
+    routes_changed(1)  # Only Home inherits advertised routes.
+    proxy["name"] = "Office"
+    routes_changed(0)
+    proxy["mapped_cidr"] = "172.30.2.0/24"
+    routes_changed(1)
+    mobile["allowed_ips"] = [proxy["mapped_cidr"], home["cidr"], net["cidr"]]
+    routes_changed(0)  # Same effective set, different order and source.
+    mobile["allowed_ips"] = [net["cidr"]]
+    routes_changed(1)
+    policy["routes"].clear()
+    routes_changed(0)  # Both the device and the other pool have custom routes.
+
+    policy["services"] = [dict(id=uid(), name="Mobile-Web", node_id=c, enabled=True, protocol="tcp",
+                               bind_ip="127.0.0.1", bind_port=8080, target_ip=mobile["ip"], target_port=443)]
+
+    def target_warning(preview):
+        return any("Mobile-Web" in warning and "未匹配" in warning for warning in preview["warnings"])
+
+    check(not target_warning(publish()), "启用的 VPN 设备应匹配转发目标")
+    for resource in (mobile, home, policy["vpn"][1]):
+        resource["enabled"] = False
+        check(target_warning(publish()), "停用设备、VPN 网络或当前入口应允许保存并提示转发目标未匹配")
+        duplicate = copy.deepcopy(policy)
+        duplicate["vpn_networks"][0]["clients"].append(dict(mobile, id=uid(), name="Other", enabled=True))
+        conflict = api(path + "/preview", "POST", dict(revision=current()["revision"], policy=duplicate), 422)
+        check("占用" in conflict["error"], "已停用的 VPN 绑定仍应保留地址")
+        resource["enabled"] = True
+        check(not target_warning(publish()), "恢复 VPN 设备绑定后应重新匹配转发目标")
+
     for revision in (before["revision"], old):
         history = path + "/history/" + str(revision)
         snapshot = api(history)["snapshot"]["policy"]

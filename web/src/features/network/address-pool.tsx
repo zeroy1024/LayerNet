@@ -8,11 +8,12 @@ import {
 } from '@/components/ui'
 import type {Scope} from '@/components/policy-scope'
 import {Publish} from '@/components/publish'
+import type {PolicySaved} from '@/components/use-publication'
 import {SettingsGroup, SettingsSearch} from '@/components/settings-controls'
 
 const ipNumber = (value:string) => addressNumber(value) ?? NaN
 
-export function AllocationSection({scope}:{scope:Scope}){
+export function AllocationSection({scope,published}:{scope:Scope;published:PolicySaved}){
   const limits=networkPool(scope.network)
   const pool=scope.policy.ipv4_pool??limits
   const [edit,setEdit]=useState<typeof pool>()
@@ -90,7 +91,7 @@ export function AllocationSection({scope}:{scope:Scope}){
     </SettingsGroup>
     {edit&&<Publish scope={scope} title="编辑地址池" direct
       description={(followRange?'跟随网络地址范围自动分配':edit.automatic?'自动分配':'仅手动分配，保留地址池')+' · '+edit.start+' 至 '+edit.end+'。现有节点地址不变。'}
-      draft={{...scope.policy,ipv4_pool:followRange?undefined:edit}} onClose={()=>setEdit(undefined)}
+      draft={{...scope.policy,ipv4_pool:followRange?undefined:edit}} onClose={()=>setEdit(undefined)} onPublished={published}
       disabled={!!startError||!!endError||!changed}>
       <div className="split-line">
         <div className="help-caption"><h3>节点地址分配</h3>

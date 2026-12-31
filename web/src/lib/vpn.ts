@@ -121,4 +121,9 @@ export function deviceRoutes(et:string,policy:Policy,network:VpnNetwork,client?:
   return [et,network.cidr,...advertised(policy)]
 }
 
+export function sameDeviceRoutes(before:string[],after:string[]) {
+  const previous=new Set(before)
+  return previous.size===new Set(after).size && after.every(route=>previous.has(route))
+}
+
 export const splitRoutes=(value:string)=>value.split(/[,，\s]+/).filter(Boolean)

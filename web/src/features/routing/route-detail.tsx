@@ -50,8 +50,8 @@ export function RoutePreview({scope,route,draft,remove=false}:{
     {!!cleared && <p className="notice">将同步移除 {cleared} 处对该路由的指定接收或排除设置，保留其他选择及独立填写的网段。</p>}
     {prev && prefixOf(prev)!==prefixOf(route) && !remove && <p className="hint">勾选此路由的节点会跟随变更，手填网段保持原值。</p>}
     {impacted && !!impacted.rules.length && <p className="notice">涉及 {impacted.rules.length} 条按地址匹配的防火墙规则，请核对原地址范围。</p>}
-    {impacted && !!(impacted.devices.length+impacted.networks.length) &&
-      <p className="notice">涉及 VPN 路由范围。请核对自定义 AllowedIPs，路由变化后需重新导入设备配置。</p>}
+    {impacted && (!!impacted.networks.length || impacted.devices.some(d=>d.custom)) &&
+      <p className="notice">有自定义 AllowedIPs 引用了此网段，请核对其范围。</p>}
   </section>
 }
 

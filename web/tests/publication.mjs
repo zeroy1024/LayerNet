@@ -36,6 +36,78 @@ await withBrowser(async browser=>{
     await dialog.waitFor({state:'hidden'})
     assert.deepEqual(writes,[preview,{method:'PATCH',key:path,data:{...data,...fields}}])
   })
+  for (const section of ['general','mesh']) {
+    await run(async({page,go,dialog,button,path,network,policy,handlers,responses,writes,expect})=>{
+      const general=section==='general'
+      if (general) policy.ipv4_pool={automatic:true,start:'10.42.0.1',end:'10.42.255.254'}
+      const initial=network.revision
+      handlers.set('PUT '+path+'/policy',(reply,req)=>{
+        const saved=req.postDataJSON().policy
+        network.revision++
+        // Readback can serialize object keys in a different order.
+        responses[path+'/policy']=Object.fromEntries(Object.entries(saved).reverse())
+        return reply(saved)
+      })
+      await go('network&section='+section)
+      const input=page.locator(general?'input[name=cidr]':'input[name=listen]')
+      const text=general?'10.42.0.0/24':'12012'
+      await input.fill(text)
+      const review=page.getByRole('button',{name:/预览变更/})
+      if (general) {
+        await review.click()
+        await page.getByText(/现有地址池超出新网段/).waitFor()
+        await button('编辑地址池').click()
+        await button('恢复全网段自动分配',dialog).click()
+      } else {
+        await button('添加中继地址').click()
+        await dialog.getByLabel('中继地址',{exact:true}).fill('derp://relay.example.com')
+      }
+      await button('保存修改',dialog).click()
+      await dialog.waitFor({state:'hidden'})
+      await expect(input).toBeEnabled()
+      await expect(input).toHaveValue(text)
+      assert.deepEqual(writes.map(w=>w.method),['POST','PUT'])
+      assert.equal(writes[0].data.revision,initial)
+      assert.deepEqual(writes[0].data,writes[1].data)
+      const saved=writes[1].data.policy
+      if (general) assert.equal(saved.ipv4_pool,undefined)
+      else {
+        assert.equal(saved.network_options.derp.endpoints[0].url,'derp://relay.example.com:443')
+        assert.equal(saved.listen_port,policy.listen_port)
+      }
+      await review.click()
+      await expect(button('确认发布',dialog)).toBeEnabled()
+      const fields={name:network.name,mtu:network.mtu,cidr:text}
+      const data={revision:initial+1,policy:general?saved:{...saved,listen_port:12012}}
+      assert.deepEqual(writes[2],{method:'POST',key:path+'/preview',data:general?{...data,network:fields}:data})
+      await button('确认发布',dialog).click()
+      await dialog.waitFor({state:'hidden'})
+      assert.deepEqual(writes.slice(3),[general?{method:'PATCH',key:path,data:{...data,...fields}}:
+        {method:'PUT',key:path+'/policy',data}])
+    })
+  }
+  for (const conflict of ['later-revision','other-policy','no-change']) {
+    await run(async({page,go,dialog,button,path,network,policy,handlers,responses,writes,expect})=>{
+      handlers.set('PUT '+path+'/policy',(reply,req)=>{
+        const saved=conflict==='no-change'?policy:req.postDataJSON().policy
+        network.revision+=conflict==='later-revision'?2:1
+        responses[path+'/policy']=conflict==='other-policy'?{...saved,listen_port:12012}:saved
+        return reply(saved)
+      })
+      await go('network&section=general')
+      const input=page.locator('input[name=mtu]')
+      await input.fill('1400')
+      await button('编辑地址池').click()
+      await dialog.getByRole('checkbox',{name:'自动分配新节点地址'}).click()
+      await button('保存修改',dialog).click()
+      await dialog.waitFor({state:'hidden'})
+      await button('重新加载最新配置').waitFor()
+      await expect(input).toHaveValue('1400')
+      await expect(page.getByRole('button',{name:/预览变更/})).toBeDisabled()
+      assert.deepEqual(writes.map(w=>w.method),['POST','PUT'])
+    })
+  }
+  console.log('✓ 地址池和 DERP 发布后保留同页草稿，新版本和策略必须与本次保存一致')
   await run(async({go,button,dialog,path,network,policy,writes,expect,handlers})=>{
     const node=network.nodes[0]
     await go('nodes&detail='+node.id)

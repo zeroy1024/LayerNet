@@ -119,7 +119,7 @@ export function NetworkEditor({scope,initial,close,openGateways}:{
       ['解除关联',labels(removed) || undefined],
       ['默认路由',value.allowed_ips.length?'指定':'自动'],
       ['AllowedIPs',deviceRoutes(network.cidr,draft,value).join('、')],
-    ]} reviewDetails={warning && <p className="notice">{warning}</p>} draft={draft} onClose={close}
+    ]} draft={draft} onClose={close}
     direct={!affected && (!value.enabled || (!!existing && unchangedRoutes))}
     disabled={!value.name || !value.cidr || !!conflict || !!error || inUse}>
     <Field><FieldLabel><span>VPN 网络名称</span>

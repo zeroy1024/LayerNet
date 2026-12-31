@@ -2,6 +2,7 @@ import {deployment} from '@/lib/policy/deployment'
 import {useLayoutEffect,useRef,useState} from 'react'
 import {useQuery} from '@tanstack/react-query'
 import {message} from '@/api/client'
+import type {Network} from '@/api/networks'
 import {policyApi,type Policy,type Preview} from '@/api/policy'
 import {policyPreviewOptions} from '@/queries/policy'
 import {staleTarget,draftStatus,directSave,canPublish,requiresConfirmation} from '@/lib/policy/publication'
@@ -18,13 +19,15 @@ export interface Proposal {
   batch?:boolean
 }
 
+export type PolicySaved = (base:Network, saved:Policy)=>void
+
 export interface PublicationOptions extends Proposal {
   scope:Scope
   // Raw inputs that do not yet have a policy representation, e.g. a DERP map.
   inputDirty?:boolean
   resetMtu?:string[]
   onClose:()=>void
-  onPublished?:()=>void
+  onPublished?:PolicySaved
   disabled?:boolean
   direct?:boolean
 }
@@ -64,8 +67,8 @@ export function usePublication({scope,title,draft,resetMtu,onClose,onPublished,d
     success:!!previewData,error:preview.error})
 
   async function commit(checked:Preview) {
-    await policyApi.save(base, draft, resetMtu)
-    onPublished?.()
+    const saved=await policyApi.save(base, draft, resetMtu)
+    onPublished?.(base,saved)
     onSuccess(publishedMessage(title, checked),deployment(base,checked.affected))
     close()
   }

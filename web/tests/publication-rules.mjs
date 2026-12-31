@@ -2,7 +2,22 @@ import {deployment,recordDeployment,deploymentProgress} from '../src/lib/policy/
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {staleTarget,draftStatus,directSave,canPublish,requiresConfirmation} from '../src/lib/policy/publication.ts'
-import {lookup,upsert} from '../src/lib/policy/resources.ts'
+import {lookup,newResourceId,upsert} from '../src/lib/policy/resources.ts'
+
+test('缺少 randomUUID 的 HTTP 页面也能生成独立的小写 UUID v4 资源 ID',t=>{
+  const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+  assert.match(newResourceId(),uuid)
+  const previous=Object.getOwnPropertyDescriptor(crypto,'randomUUID')
+  Object.defineProperty(crypto,'randomUUID',{value:undefined,configurable:true})
+  t.after(()=>{
+    if(previous)Object.defineProperty(crypto,'randomUUID',previous)
+    else delete crypto.randomUUID
+  })
+  const first=newResourceId(), second=newResourceId()
+  assert.match(first,uuid)
+  assert.match(second,uuid)
+  assert.notEqual(first,second)
+})
 
 test('网络与节点版本、实例及资源归属任一变化即过期',()=>{
   const net={id:'a',revision:1}

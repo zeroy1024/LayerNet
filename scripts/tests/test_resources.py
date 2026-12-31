@@ -192,6 +192,9 @@ def run(directory, server_log, et_log):
             device = dict(id=mobile, name="Lab-Phone", portal_id=portal, ip=user, enabled=True)
             policy["vpn_networks"] = [dict(id=make_id(), name="Mobile", cidr="10.229.95.0/24",
                                             enabled=True, portal_ids=[portal], clients=[device])]
+            host = "10.179.63.7/32"
+            policy["routes"].append(dict(id=make_id(), name="Lab-Host", cidr=host,
+                                         node_id=node_id, enabled=True))
             active += ["vpn", "mobile"]
             publish("启用容器 WireGuard 入口及客户端", active)
             profile = f"{base}/vpn/{mobile}/profile"
@@ -200,7 +203,9 @@ def run(directory, server_log, et_log):
             config = api(profile, "POST", {})["config"]
             check("PrivateKey" in config and f"{user}/32" in config and f"127.0.0.1:{wg}" in config,
                   "WireGuard 配置缺少地址、私钥或正确端点")
-            print("✓ 显式获取 WireGuard 配置 · 不打印密钥", flush=True)
+            entries = next(line for line in config.splitlines() if line.startswith("AllowedIPs = "))
+            check(host in entries.removeprefix("AllowedIPs = ").split(", "), "缺少单主机代理的 /32 路由")
+            print("✓ 显式获取 WireGuard 配置，保留单主机 /32 路由 · 不打印密钥", flush=True)
             device["allowed_ips"] = [target + "/32"]
             publish("限制单个客户端的 VPN 路由", active)
             scoped = api(profile, "POST", {})["config"]
@@ -221,7 +226,8 @@ def run(directory, server_log, et_log):
             publish("停用 VPN 入口并释放 UDP 端口", active[:-2], ["vpn", "mobile"])
             policy["firewall"] = copy.deepcopy(initial["firewall"])
             publish("清除防火墙策略", active[:3], active[3:])
-            policy["routes"][0]["enabled"] = False
+            for item in policy["routes"]:
+                item["enabled"] = False
             for item in policy["services"]:
                 item["enabled"] = False
             publish("停用全部路由和服务，端口释放", [], markers)

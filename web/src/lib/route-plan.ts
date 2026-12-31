@@ -58,7 +58,7 @@ export function references(policy:Policy,route:Route) {
     if (allowed?.length ? !allowed.some(touches) : !route.enabled) return []
     const source=client.allowed_ips?.length ? '设备指定' : network.allowed_ips?.length ? 'VPN 网络指定' :
       '默认路由范围'
-    return [{id:client.id,networkId:network.id,name:client.name,active:activeBinding(binding),source}]
+    return [{id:client.id,networkId:network.id,name:client.name,active:activeBinding(binding),source,custom:!!client.allowed_ips?.length}]
   })
   const networks=(policy.vpn_networks??[]).filter(n=>n.allowed_ips?.some(touches))
   return {services,rules,devices,networks}
@@ -74,7 +74,9 @@ export function routeReports(stats:Telemetry|undefined,now:number) {
     for(const route of row.stats.routes) {
       if(!route.cidrs.length)continue
       const entries=prefixes.get(route.peer_id)??new Set<string>()
-      for(const cidr of route.cidrs)entries.add(cidr)
+      // ET omits the prefix on single-host advertisements.
+      for(const cidr of route.cidrs)
+        entries.add(!cidr.includes('/') && addressNumber(cidr)!==undefined ? cidr+'/32' : cidr)
       prefixes.set(route.peer_id,entries)
     }
     reports.set(row.id,{peer:row.stats.peer_id,revision:row.revision,prefixes})

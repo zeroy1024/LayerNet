@@ -64,6 +64,8 @@ pub struct Desired {
     pub policy: Arc<Policy>,
     pub addresses: Arc<std::collections::BTreeMap<String, String>>,
     pub vpn_key: Option<String>,
+    /// For checking this member's saved instance only. Never issued to peers.
+    pub retired_grant_public: Option<String>,
     pub identity_keys: std::collections::BTreeMap<String, String>,
 }
 

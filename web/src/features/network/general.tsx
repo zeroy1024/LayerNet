@@ -15,21 +15,23 @@ import {preventRepeat} from '@/hooks/use-review-step'
 import {SettingsSaveBar, SettingsChanges, SettingsGroup} from '@/components/settings-controls'
 import {NetworkReviewSheet} from './network-review-sheet'
 import {AllocationSection} from './address-pool'
+import {useNetworkDraft} from './use-network-draft'
 
 export function NetworkGeneral({scope, configure}: {scope:Scope; configure:(id?:string)=>void}) {
   const {network, policy, unavailable, onSuccess} = scope
   const id = useId()
   const formId = id+'-form'
-  const [edit, setEdit] = useState<{baseRevision:number; name?:string; cidr?:string; mtu?:string;flags?:Flags} | null>(null)
+  const {edit,patch:update,reset,published,stale,locked:blocked}=useNetworkDraft<{
+    name?:string; cidr?:string; mtu?:string; flags?:Flags
+  }>(scope)
   const [checked, setChecked] = useState(false)
   const [reviewing, setReviewing] = useState(false)
 
-  const stale = !!edit && edit.baseRevision !== network.revision
   const {pending:saving,error:saveError,setError:setSaveError,begin,release}=useSubmission<'rename'>()
-  const locked = saving || stale || !!unavailable
-  const patch = (next:{name?:string; cidr?:string; mtu?:string;flags?:Flags}) => {
+  const locked = saving || blocked
+  const patch = (next:Parameters<typeof update>[0]) => {
     setSaveError('')
-    setEdit(prev => ({baseRevision: prev?.baseRevision ?? network.revision, ...prev, ...next}))
+    update(next)
   }
 
   const name = edit?.name ?? network.name
@@ -54,7 +56,7 @@ export function NetworkGeneral({scope, configure}: {scope:Scope; configure:(id?:
   const mtuOverrides = network.nodes.filter(n=>n.mtu_override!==null)
 
   const nameOnly = changes.length===1 && name.trim()!==network.name
-  const resetDraft = () => { setEdit(null); setChecked(false); setSaveError('') }
+  const resetDraft = () => { reset(); setChecked(false); setSaveError('') }
   async function rename() {
     if (!canReview || !nameOnly || invalidName) return
     if (!begin('rename')) return
@@ -130,7 +132,7 @@ export function NetworkGeneral({scope, configure}: {scope:Scope; configure:(id?:
       {nameOnly && <SettingsSaveBar summary="网络名称未保存" action="保存修改" saving={saving}
         disabled={!canReview} reset={resetDraft}/>}
     </form>
-    <AllocationSection scope={scope}/>
+    <AllocationSection scope={scope} published={published}/>
     {!nameOnly && <SettingsChanges formId={formId} changes={changes} canReview={canReview} reset={resetDraft}
       error={invalid ? '请先修正'+invalid.name : checked && (invalidName || invalidRange || invalidMtu) ? '请先修正错误项' : undefined}/>}
 

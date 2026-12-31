@@ -108,6 +108,15 @@ async fn lifecycle(
             msg
         }
     };
+    // Only the public identity survives rotation or revocation. A newly
+    // authenticated session can use it to identify a saved ET instance.
+    if grant
+        && !matches!(action, Lifecycle::Remove)
+        && let Some((_, key)) = tx.subject_keys(net, &[&format!("grant/{id}")]).await?.pop()
+    {
+        let public = layernet_easytier::grant_public_key(&key).ok_or(ApiError::Database)?;
+        tx.remember_grant_owner(net, id, &public).await?;
+    }
     tx.forget_node_keys(net, id).await?;
     // A temporary grant is distributed to the full members. Reconcile its
     // withdrawal/reissue without changing the node's role to full membership.
@@ -131,6 +140,7 @@ async fn lifecycle(
         }
     }
     tx.commit().await?;
+    c.monitor.supersede(net, id, &refresh);
     drop(live);
     c.notifications.deploy(refresh);
     Ok(())
@@ -174,6 +184,7 @@ pub(crate) async fn activate(
     tx.activate(net, &id).await?;
     tx.record(net, &format!("确认接管节点 {name}")).await?;
     tx.commit().await?;
+    c.monitor.advance_target(net, &id, version);
     drop(sessions);
     c.notifications.deploy(vec![id]);
 
@@ -201,6 +212,7 @@ impl Control {
         tx.record(net, &format!("手动重新下发节点 {}", target.name))
             .await?;
         tx.commit().await?;
+        self.monitor.advance_target(net, id, version);
         active.retry(version + 1);
         drop(sessions);
         self.notifications.deploy(vec![id.to_owned()]);

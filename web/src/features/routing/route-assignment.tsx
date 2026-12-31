@@ -5,7 +5,7 @@ import type {Scope} from '@/components/policy-scope'
 import {nodeLabel} from '@/components/resource-fields'
 import {X} from 'lucide-react'
 import type {NetworkNode} from '@/api'
-import type {Assignment} from '@/lib/route-assignment'
+import type {Assignment,AssignmentState} from '@/lib/route-assignment'
 import {
   Badge, Button, Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList,
   ComboboxTrigger, Field, FieldError, FieldLabel, HelpLabel, Select, SelectContent, SelectItem,
@@ -70,22 +70,24 @@ type Props={
   kind:'route'|'exit'
   candidates:NetworkNode[]
   selected:NetworkNode[]
-  selection:Assignment
+  selection:AssignmentState
+  mixed:boolean
   error:string
-  change:(value:Assignment)=>void
+  change:(value:Assignment|undefined)=>void
 }
 
-export function AssignmentFields({kind,candidates,selection,selected,error,change}:Props) {
+export function AssignmentFields({kind,candidates,selection,selected,mixed,error,change}:Props) {
   const id=useId()
   const trigger=useRef<HTMLButtonElement>(null)
   const route=kind==='route'
   const label=route?'接收节点':'使用节点'
   const scope=route?'接收范围':'使用范围'
-  const modes=[
+  const modes:{value:AssignmentState['mode'];label:string}[]=[
     {value:'all',label:'全部节点'},
     {value:'selected',label:'指定节点'},
     {value:'none',label:route?'不接收':'暂不分配'},
-  ] as const
+  ]
+  if (mixed) modes.unshift({value:'mixed',label:'保留现有策略'})
   const byId=new Map(candidates.map(n=>[n.id,n]))
   const ids=selected.map(n=>n.id)
   const update=(ids:string[])=>change({mode:'selected',ids})
@@ -96,12 +98,16 @@ export function AssignmentFields({kind,candidates,selection,selected,error,chang
     <Field>
       <HelpLabel htmlFor={id} label={scope} descriptionId={id+'-help'}
         help={help+'「全部节点」包括后续继承网络默认的新节点。「指定节点」仅分配给选中的节点。'}/>
-      <Select items={modes} value={selection.mode} onValueChange={mode=>{
-        if (mode && mode!==selection.mode) change({mode,ids:[]})
+      <Select<AssignmentState['mode']> items={modes} value={selection.mode} onValueChange={mode=>{
+        if (!mode || mode===selection.mode) return
+        change(mode==='mixed'?undefined:{mode,ids:mode==='selected' && selection.mode==='mixed'?ids:[]})
       }}>
-        <SelectTrigger id={id} aria-label={scope} aria-describedby={id+'-help'+(error?' '+id+'-error':'')}><SelectValue/></SelectTrigger>
+        <SelectTrigger id={id} aria-label={scope} aria-describedby={id+'-help'+(selection.mode==='mixed'?' '+id+'-mixed':'')+(error?' '+id+'-error':'')}><SelectValue/></SelectTrigger>
         <SelectContent>{modes.map(m=><SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}</SelectContent>
       </Select>
+      {selection.mode==='mixed' && <p className="hint" id={id+'-mixed'}>
+        当前{label} {ids.length} 台。继承网络默认策略的新节点也会{route?'接收此路由':'使用此出口'}。
+      </p>}
     </Field>
     {selection.mode==='selected' && <Field data-invalid={!!error}>
       <div className="split-line assignment-heading">

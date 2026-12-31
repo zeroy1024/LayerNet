@@ -4,13 +4,13 @@ import type {Portal} from '@/policy'
 import {vpnNetworkLabel} from '@/lib/vpn'
 import {Checkbox, Field, HelpLabel, FieldError, FieldLabel, Input, Label} from '@/components/ui'
 import type {Scope} from '@/components/policy-scope'
-import {lookup, upsert} from '@/lib/policy/resources'
+import {lookup, newResourceId, upsert} from '@/lib/policy/resources'
 import {Publish} from '@/components/publish'
 import {ChooseNode, PortField} from '@/components/resource-fields'
 import {linkedNetworks, endpointError, portalError} from './portal'
 
 export function newPortal(node:NetworkNode):Portal {
-  return {id:crypto.randomUUID(),node_id:node.id,name:node.name,enabled:true,listen_port:51820}
+  return {id:newResourceId(),node_id:node.id,name:node.name,enabled:true,listen_port:51820}
 }
 
 function PortalFields({scope,value,change}:{scope:Scope;value:Portal;change:(portal:Portal)=>void}) {

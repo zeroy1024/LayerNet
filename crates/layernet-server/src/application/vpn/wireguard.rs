@@ -1,7 +1,8 @@
 //! Never pass gateway-supplied configuration lines through to wg-quick.
-use super::{ApiError, ApiResult, Blueprint, VpnClient, VpnNetwork, profile_routes};
+use super::{ApiError, ApiResult};
+use crate::domain::Blueprint;
 use base64::{Engine, engine::general_purpose::STANDARD};
-use layernet_core::policy::Portal;
+use layernet_core::policy::{Portal, VpnClient, VpnNetwork};
 use std::net::SocketAddr;
 
 fn invalid() -> ApiError {
@@ -59,9 +60,18 @@ pub(super) fn render(
         return Err(invalid());
     }
     for cidr in routes.split(',').map(str::trim) {
+        // ET 2.7.2 prints single-host proxy announcements without /32.
+        // Normalize only the readback and retain the published range checks.
+        let host;
+        let cidr = if cidr.contains('/') {
+            cidr
+        } else {
+            host = format!("{cidr}/32");
+            &host
+        };
         crate::domain::validation::range(cidr).map_err(|_| invalid())?;
     }
-    let routes = profile_routes(draft, network, client);
+    let routes = draft.vpn_profile_routes(network, client).join(", ");
     Ok(format!(
         "[Interface]\nPrivateKey = {private}\nAddress = {address}\n\n[Peer]\nPublicKey = {public}\nAllowedIPs = {routes}\nEndpoint = {endpoint}\nPersistentKeepalive = 25\n"
     ))
@@ -105,6 +115,10 @@ mod tests {
         assert!(result.contains("AllowedIPs = 10.1.0.0/24, 10.2.0.0/24"));
         let injected = export(&text.replace("10.1.0.0/24", "10.3.0.0/24")).unwrap();
         assert_eq!(injected, result);
+        for host in ["10.3.0.8", "10.3.0.8/32", "100.64.1.8"] {
+            let readback = text.replace("10.1.0.0/24", &format!("10.1.0.0/24, {host}"));
+            assert!(export(&readback).unwrap() == result);
+        }
         for bad in [
             text.replace("[Peer]", "PostUp = invalid\n[Peer]"),
             text.replace("[Interface]", "[Interface]\n[Interface]"),
@@ -112,6 +126,8 @@ mod tests {
             text.replace(&private, "invalid"),
             text.replace("10.2.0.2", "10.1.0.3"),
             text.replace("10.1.0.0/24", "bad-cidr"),
+            text.replace("10.1.0.0/24", "203.0.113.1"),
+            text.replace("10.1.0.0/24", "10.3.0.8/24"),
             text.replace("51820", "51821"),
             text.replace("PersistentKeepalive = 25", ""),
             format!("{text}[Peer]\n"),

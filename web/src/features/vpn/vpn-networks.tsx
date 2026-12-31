@@ -9,7 +9,7 @@ import {
   InputGroupButton, InputGroupInput, Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui'
 import type {Scope} from '@/components/policy-scope'
-import {upsert} from '@/lib/policy/resources'
+import {newResourceId,upsert} from '@/lib/policy/resources'
 import {Header} from '@/components/feature-header'
 import {Actions} from '@/components/table-action'
 import {Publish, type Change} from '@/components/publish'
@@ -56,7 +56,7 @@ export function VpnNetworks({scope,open,openGateways}:{scope:Scope;open:OpenVpnN
         {search && <InputGroupAddon align="inline-end"><InputGroupButton size="icon-sm" aria-label="清空网络搜索" onClick={()=>setSearch('')}><X/></InputGroupButton></InputGroupAddon>}
       </InputGroup>}
       <Button disabled={!!scope.unavailable || groups.length>=vpnNetworkLimit}
-        onClick={()=>edit({id:crypto.randomUUID(),name:'',cidr:'',enabled:true,portal_ids:[],clients:[]})}>
+        onClick={()=>edit({id:newResourceId(),name:'',cidr:'',enabled:true,portal_ids:[],clients:[]})}>
         <Plus/>新建 VPN 网络
       </Button>
     </Header>

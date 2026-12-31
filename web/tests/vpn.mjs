@@ -102,6 +102,16 @@ test('默认设备路由只自动纳入通告地址，设备覆盖和网络默�
     assert.ok(vpnRoutesError(mesh.cidr,policy,[cidr]))
 })
 
+test('只在已有设备的实际路由范围改变时提示重新导入',()=>{
+  const initial={...group,name:'Office'}
+  const inherited=deviceRoutes(mesh.cidr,policy,initial)
+  assert.equal(networkDraft(mesh,policy,initial,initial,mesh.cidr).affected,true)
+  assert.equal(networkDraft(mesh,policy,initial,initial,[...inherited.reverse(),mesh.cidr].join(',')).affected,false)
+  const custom={...initial,clients:[{...first,allowed_ips:[mesh.cidr]}]}
+  assert.equal(networkDraft(mesh,policy,custom,{...custom,cidr:'10.10.0.0/29'},group.cidr).affected,false)
+  assert.equal(networkDraft(mesh,policy,{...initial,allowed_ips:[mesh.cidr]},initial,'').affected,true)
+})
+
 test('入口限额按跨网络已启用设备累计，入口切换后仅新网关关联设备，网络规则关联全部入口',()=>{
   const before=vpnBindings(policy)
   assert.equal(before.length,3)

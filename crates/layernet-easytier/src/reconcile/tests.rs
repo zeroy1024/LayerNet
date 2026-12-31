@@ -38,6 +38,7 @@ fn fixture() -> Desired {
         policy: Default::default(),
         addresses: Default::default(),
         vpn_key: None,
+        retired_grant_public: None,
         identity_keys: [(format!("node/{node_id}"), mode.local_private_key.unwrap())].into(),
     }
 }
@@ -290,6 +291,49 @@ async fn poll(client: &Client, desired: &Desired, session: &mut Publication) -> 
     )
     .await?
     .verification
+}
+
+#[tokio::test]
+async fn rotated_grant_only_recognizes_the_same_saved_instance() {
+    let mut d = fixture();
+    let id = d.node_id.to_string();
+    std::sync::Arc::make_mut(&mut d.policy)
+        .network_options
+        .credentials
+        .insert(
+            id.clone(),
+            crate::policy::Grant {
+                expiry_unix: 253402300799,
+                allow_relay: false,
+                reusable: true,
+            },
+        );
+    let label = format!("grant/{id}");
+    let old = d.identity_keys.remove(&format!("node/{id}")).unwrap();
+    d.identity_keys.insert(label.clone(), old.clone());
+    let stored = compile::generate(&d).unwrap();
+    let next = fixture().identity_keys.into_values().next().unwrap();
+    d.identity_keys.insert(label, next);
+    d.revision += 1;
+    let web = ConfigSource::Web as i32;
+    assert!(check_ownership(&d, web, &stored).is_err());
+    d.retired_grant_public = crate::grant_public_key(&old);
+    assert!(check_ownership(&d, web, &stored).is_ok());
+    assert!(check_ownership(&d, ConfigSource::User as i32, &stored).is_err());
+    let mut unrelated = stored.clone();
+    unrelated.secure_mode.as_mut().unwrap().local_private_key =
+        fixture().identity_keys.into_values().next();
+    assert!(check_ownership(&d, web, &unrelated).is_err());
+    let mut client = Client {
+        config: Some(stored),
+        ..Default::default()
+    };
+    let mut publication = Publication::default();
+    assert!(poll(&client, &d, &mut publication).await.is_err());
+    assert_eq!(client.launches.load(Ordering::Relaxed), 1);
+    client.config = Some(compile::generate(&d).unwrap());
+    assert!(poll(&client, &d, &mut publication).await.is_ok());
+    assert_eq!(client.launches.load(Ordering::Relaxed), 1);
 }
 
 #[tokio::test]

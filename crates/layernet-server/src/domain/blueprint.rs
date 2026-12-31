@@ -1,7 +1,10 @@
 //! Public snapshots contain no management tokens, network keys or VPN private keys.
 use super::validation;
 use crate::error::{ApiError, ApiResult};
-use layernet_core::{Subnet, mtu, network_name, node_name, policy::Policy};
+use layernet_core::{
+    Subnet, mtu, network_name, node_name,
+    policy::{Policy, VpnClient, VpnNetwork},
+};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 
@@ -29,6 +32,29 @@ pub struct Blueprint {
 }
 
 impl Blueprint {
+    // Previews and downloads must resolve the same saved routes, even if
+    // the gateway has not yet learned a proxy or a node is offline.
+    pub(crate) fn vpn_profile_routes<'a>(
+        &'a self,
+        network: &'a VpnNetwork,
+        client: &'a VpnClient,
+    ) -> Vec<&'a str> {
+        for custom in [&client.allowed_ips, &network.allowed_ips] {
+            if !custom.is_empty() {
+                return custom.iter().map(String::as_str).collect();
+            }
+        }
+        let mut routes = vec![self.cidr.as_str(), network.cidr.as_str()];
+        routes.extend(
+            self.policy
+                .routes
+                .iter()
+                .filter(|r| r.enabled)
+                .map(|r| r.advertised()),
+        );
+        routes
+    }
+
     pub fn reset_mtu(&mut self, ids: &[String]) -> ApiResult<bool> {
         let mut selected: HashSet<_> = ids.iter().map(String::as_str).collect();
         if selected.len() != ids.len() || selected.len() > self.nodes.len() {

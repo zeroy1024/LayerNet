@@ -15,6 +15,17 @@ use std::collections::BTreeMap;
 
 type Result<T> = std::result::Result<T, &'static str>;
 
+/// Derive from the stored private key, never a client-supplied public field.
+pub fn grant_public_key(key: &str) -> Option<String> {
+    normalize_secure_mode_config(SecureModeConfig {
+        enabled: true,
+        local_private_key: Some(key.to_owned()),
+        ..Default::default()
+    })
+    .ok()?
+    .local_public_key
+}
+
 fn dns_raw(dns: &Dns) -> Result<DnsConfigRaw> {
     if dns.zones.len() > 64 || dns.zones.iter().map(|z| z.records.len()).sum::<usize>() > 1024 {
         return Err("每个网络最多 64 个 DNS 区域、1024 条记录");

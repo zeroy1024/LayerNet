@@ -209,6 +209,26 @@ impl Monitor {
             );
         }
     }
+    // Activation and retry deliver the same configuration under a new revision.
+    // Preserve both the original publication time and the set of pending members.
+    pub fn advance_target(&self, net: &str, id: &str, previous: i64) {
+        let mut m = self.lock();
+        if let Some(version) = m.publish.get_mut(net).and_then(|r| r.targets.get_mut(id))
+            && *version == previous
+        {
+            *version += 1;
+        }
+    }
+    // Identity changes can also replace the grant list on other members.
+    // A superseded rollout cannot count as a successful readback.
+    pub fn supersede(&self, net: &str, id: &str, refreshed: &[String]) {
+        let mut m = self.lock();
+        if m.publish.get(net).is_some_and(|r| {
+            r.targets.contains_key(id) || refreshed.iter().any(|n| r.targets.contains_key(n))
+        }) {
+            m.publish.remove(net);
+        }
+    }
     pub fn verified(&self, net: &str, id: &str, version: i64) {
         self.lock().commit(net, id, version);
     }
@@ -639,6 +659,90 @@ pub async fn run(c: Control, backup_limit: Option<i64>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn rollout_retry_keeps_start_and_waits_for_the_new_revision() {
+        use layernet_core::engine::Observed;
+        use layernet_easytier::Handler;
+        let (c, token, id) = crate::control::tests::fixture().await;
+        let (machine, session) = (uuid::Uuid::new_v4(), uuid::Uuid::new_v4());
+        c.desired(&token, machine, session, "2.7.2", None)
+            .await
+            .unwrap();
+        let (rev, mut draft) = c.blueprint("a").await.unwrap();
+        draft.mtu = 1300;
+        c.apply("a", rev, draft, "test", true).await.unwrap();
+        let start = c.monitor.lock().publish["a"].start;
+        let failed = c
+            .desired(&token, machine, session, "2.7.2", None)
+            .await
+            .unwrap();
+        c.report(session, failed.revision, Err("同步失败".into()))
+            .await;
+        assert!(c.retry_node("a", &id, rev).await.is_err());
+        assert_eq!(c.monitor.lock().publish["a"].targets[&id], failed.revision);
+        c.retry_node("a", &id, rev + 1).await.unwrap();
+        let retry = c
+            .desired(&token, machine, session, "2.7.2", None)
+            .await
+            .unwrap();
+        assert_eq!(retry.revision, failed.revision + 1);
+        let observed = Observed {
+            ip: retry.ip,
+            mtu: retry.mtu,
+            hostname: retry.hostname,
+        };
+        c.report(session, failed.revision, Ok(observed.clone()))
+            .await;
+        {
+            let m = c.monitor.lock();
+            assert_eq!(m.publish["a"].start, start);
+            assert_eq!(m.publish["a"].targets[&id], retry.revision);
+            assert!(m.convergence_ms.is_none());
+        }
+        c.report(session, retry.revision, Ok(observed)).await;
+        let m = c.monitor.lock();
+        assert!(m.publish.is_empty());
+        assert!(m.convergence_ms.is_some());
+        assert_eq!(m.totals["rollouts"], 1);
+        assert_eq!(m.totals["converged"], 1);
+    }
+
+    #[tokio::test]
+    async fn rollout_revocation_cancels_instead_of_confirming() {
+        use crate::application::lifecycle;
+        let (c, _, id) = crate::control::tests::fixture().await;
+        let (rev, _) = c.blueprint("a").await.unwrap();
+        c.monitor.publish("a", HashMap::from([(id.clone(), 1)]));
+        assert!(lifecycle::revoke(&c, "a", &id, rev + 1).await.is_err());
+        assert!(c.monitor.lock().publish.contains_key("a"));
+        lifecycle::revoke(&c, "a", &id, rev).await.unwrap();
+        c.monitor.verified("a", &id, 1);
+        let m = c.monitor.lock();
+        assert!(m.publish.is_empty());
+        assert!(m.convergence_ms.is_none());
+        assert!(!m.totals.contains_key("converged"));
+    }
+
+    #[test]
+    fn rollout_changes_only_affect_matching_pending_targets() {
+        let m = Monitor::default();
+        m.publish("a", HashMap::from([("x".into(), 3), ("y".into(), 7)]));
+        m.verified("a", "x", 3);
+        m.advance_target("a", "x", 3);
+        m.advance_target("a", "y", 5);
+        m.supersede("b", "y", &[]);
+        m.supersede("a", "other", &["x".into()]);
+        assert_eq!(
+            m.lock().publish["a"].targets,
+            HashMap::from([("y".into(), 7)])
+        );
+        m.supersede("a", "other", &["y".into()]);
+        m.verified("a", "y", 7);
+        assert!(m.lock().publish.is_empty());
+        assert!(m.lock().convergence_ms.is_none());
+    }
+
     #[tokio::test]
     async fn rollout_requires_matching_report_and_disconnect_is_not_an_outage() {
         use layernet_core::engine::Observed;

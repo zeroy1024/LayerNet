@@ -39,6 +39,7 @@ impl Handler for Auth {
             policy: Default::default(),
             addresses: Default::default(),
             vpn_key: None,
+            retired_grant_public: None,
             identity_keys: Default::default(),
         })
     }

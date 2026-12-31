@@ -7,6 +7,7 @@ import json
 import os
 import re
 import signal
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -207,6 +208,25 @@ def run(directory, keep_open):
                     while all(p.poll() is None for p in (server, process, second)):
                         time.sleep(1)
                     raise RuntimeError("临时控制面或客户端已退出")
+            policy = request(npath + "/policy")
+            policy["network_options"] = {"credentials": {node()["id"]: {
+                "expiry_unix": int(time.time()) + 3600, "allow_relay": False, "reusable": True}}}
+            request(npath + "/policy", "PUT", dict(revision=network()["revision"], policy=policy))
+            applied(1380, "切换到临时凭证")
+
+        wait("凭证节点离线", lambda: not node()["online"])
+        saved = next((work / "config").glob("*.toml"))
+        before = saved.read_bytes()
+        rotated = request(nodepath + "/rotate", "POST", {"revision": network()["revision"]})
+        stop(server)
+        start()
+        check(saved.read_bytes() == before, "离线轮换不应改动客户端文件")
+        with client(rotated["management_url"], work) as process:
+            applied(1380, "保留原实例的凭证节点在离线轮换和控制面重启后完成回读")
+            check(saved.read_bytes() != before, "凭证节点未更新客户端配置")
+            with sqlite3.connect(f"file:{directory}/smoke.db?mode=ro", uri=True) as db:
+                check(db.execute("SELECT retired_grant_public IS NULL FROM nodes WHERE id=?",
+                                 (node()["id"],)).fetchone() == (1,), "成功回读后应清除旧凭证公钥")
     finally:
         if server is not None:
             stop(server)

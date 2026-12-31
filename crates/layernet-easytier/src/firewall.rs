@@ -62,11 +62,13 @@ impl Cidr {
         if mapped.1 != real.1 {
             return None;
         }
-        if mapped.contains(self.0) {
+        // Equal network addresses alone do not establish containment.
+        // A covering selector mirrors exactly the real subnet.
+        if self.1 <= mapped.1 {
+            self.contains(mapped.0).then_some(real)
+        } else if mapped.contains(self.0) {
             let offset = u32::from(self.0) & !Self::mask(mapped.1);
             Some(Self(Ipv4Addr::from(u32::from(real.0) | offset), self.1))
-        } else if self.contains(mapped.0) {
-            Some(real)
         } else {
             None
         }

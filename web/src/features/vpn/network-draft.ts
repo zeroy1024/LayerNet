@@ -1,6 +1,6 @@
 import type {Network} from '../../api/networks.ts'
 import type {Policy,VpnNetwork} from '../../api/policy.ts'
-import {deviceRoutes,splitRoutes,vpnCidrError,vpnRoutesError} from '../../lib/vpn.ts'
+import {deviceRoutes,sameDeviceRoutes,splitRoutes,vpnCidrError,vpnRoutesError} from '../../lib/vpn.ts'
 import {upsert} from '../../lib/policy/resources.ts'
 
 export function networkDraft(network:Network,policy:Policy,initial:VpnNetwork,edit:VpnNetwork,routes:string){
@@ -15,8 +15,8 @@ export function networkDraft(network:Network,policy:Policy,initial:VpnNetwork,ed
   const draft={...policy,vpn_networks:upsert(policy.vpn_networks??[],value)}
   const conflict=value.cidr && vpnCidrError(network.cidr,policy,value)
   const error=!value.cidr || conflict ? '' : vpnRoutesError(network.cidr,draft,value.allowed_ips)
-  const affected=existing && value.cidr && !conflict && !error && value.clients.some(client=>
-    initial.cidr!==value.cidr || deviceRoutes(network.cidr,policy,initial,client).join()!==deviceRoutes(network.cidr,draft,value,client).join())
+  const affected=existing && value.cidr && !conflict && !error && value.clients.some(client=>!client.allowed_ips?.length) &&
+    !sameDeviceRoutes(deviceRoutes(network.cidr,policy,initial),deviceRoutes(network.cidr,draft,value))
   const warning=affected ? '变更后，请为受影响的设备重新下载并导入配置。' : ''
   const unchangedRoutes=value.cidr===initial.cidr && value.allowed_ips.join()===(initial.allowed_ips??[]).join()
   return {existing,added,removed,value,detaching,inUse,draft,conflict,error,affected,warning,unchangedRoutes}

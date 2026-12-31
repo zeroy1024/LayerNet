@@ -4,19 +4,22 @@ import {effectiveSettings,setAdvanced,withAdvanced} from './engine/inheritance.t
 import {exitOrder,receives} from './route-selection.ts'
 
 export type Assignment = {mode:'all'|'selected'|'none'; ids:string[]}
+export type AssignmentState = Assignment | {mode:'mixed'; ids:string[]}
 export type ExitAssignment = {selection?:Assignment; positions?:Record<string,number>}
 
-function initial(nodes:NetworkNode[],ids:string[],included:boolean):Assignment {
-  if (included && ids.length===nodes.length) return {mode:'all',ids}
-  return {mode:!included && !ids.length?'none':'selected',ids}
+// A subset with an inclusive default still applies to future members.
+// Explicitly selecting the same subset must turn that default off.
+function initial(nodes:NetworkNode[],ids:string[],included:boolean):AssignmentState {
+  if (included) return {mode:ids.length===nodes.length?'all':'mixed',ids}
+  return {mode:ids.length?'selected':'none',ids}
 }
 
-function chosen(selection:Assignment,nodes:NetworkNode[]) {
+function chosen(selection:AssignmentState,nodes:NetworkNode[]) {
   const ids=new Set(selection.ids)
-  return nodes.filter(n=>selection.mode==='all' || (selection.mode==='selected' && ids.has(n.id)))
+  return nodes.filter(n=>selection.mode==='all' || (selection.mode!=='none' && ids.has(n.id)))
 }
 
-function sameSelection(before:Assignment,selection:Assignment,selected:NetworkNode[]) {
+function sameSelection(before:AssignmentState,selection:Assignment,selected:NetworkNode[]) {
   return before.mode===selection.mode && before.ids.length===selected.length &&
     selected.every((node,i)=>node.id===before.ids[i])
 }
@@ -67,7 +70,7 @@ export function routeAssignment(policy:Policy,route:Route,nodes:NetworkNode[],ch
   const selected=chosen(selection,candidates)
   let draft=policy
   let error=''
-  if (choice && !sameSelection(before,selection,selected)) {
+  if (choice && !sameSelection(before,choice,selected)) {
     const members=new Set(selected.map(n=>n.id))
     if (selection.mode==='selected' && !members.size) error='请选择接收节点，或改为「不接收」。'
     const patch=receiveChange(defaults,route,selection.mode==='all')
@@ -84,7 +87,7 @@ export function routeAssignment(policy:Policy,route:Route,nodes:NetworkNode[],ch
     }
     draft=error ? policy : {...draft,overrides}
   }
-  return {candidates,selection,selected,draft,error}
+  return {candidates,selection,selected,mixed:before.mode==='mixed',draft,error}
 }
 
 // Preserve the relative order of every other exit. Adding a provider is
@@ -108,7 +111,7 @@ export function exitAssignment(policy:Policy,provider:NetworkNode,nodes:NetworkN
   const members=new Set(selected.map(n=>n.id))
   let draft=policy
   let error=''
-  if (edit.selection && !sameSelection(before,selection,selected)) {
+  if (edit.selection && !sameSelection(before,edit.selection,selected)) {
     if (selection.mode==='selected' && !members.size) error='请选择使用节点，或改为「暂不分配」。'
     const next=change(defaults,ip,selection.mode==='all')
     if (next.length>128) error='网络默认最多指定 128 个出口。'
@@ -128,5 +131,5 @@ export function exitAssignment(policy:Policy,provider:NetworkNode,nodes:NetworkN
       overrides[n.id]=withAdvanced(overrides[n.id]??{},{exit_nodes:next})
     if (previous.indexOf(ip)!==position) changes.push({node:n,previous,next})
   }
-  return {candidates,selection,selected,draft:error?policy:{...draft,overrides},error,priority,changes}
+  return {candidates,selection,selected,mixed:before.mode==='mixed',draft:error?policy:{...draft,overrides},error,priority,changes}
 }

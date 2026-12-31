@@ -1,6 +1,7 @@
 import {useState} from 'react'
 import {Box, ChevronRight, Plus} from 'lucide-react'
 import {objectReferences, resolveObjects} from '@/lib/firewall'
+import {newResourceId} from '@/lib/policy/resources'
 import {useOverlay} from '@/hooks/use-overlay'
 import type {AddressObject} from '@/policy'
 import type {Scope} from '@/components/policy-scope'
@@ -58,7 +59,7 @@ export function FirewallObjects({scope, openSection}: {scope: Scope; openSection
 
   function startNew() {
     if (locked) return
-    setEditor({id: crypto.randomUUID(), name: '', entriesText: '', children: []})
+    setEditor({id: newResourceId(), name: '', entriesText: '', children: []})
   }
 
   function startEdit(obj: AddressObject) {

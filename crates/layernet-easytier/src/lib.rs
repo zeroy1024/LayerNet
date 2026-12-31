@@ -17,6 +17,7 @@ mod transport;
 pub use compatibility::ET_VERSION;
 pub use layernet_core::engine::{Desired, Observed};
 pub use link::Link;
+pub use managed::grant_public_key;
 pub use management::run;
 pub use reconcile::rpc_totals;
 

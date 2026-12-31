@@ -21,7 +21,7 @@ fn vpn_routes(values: &[String], ranges: &[(u32, u32)]) -> ApiResult<()> {
 
 fn vpn_devices(
     policy: &Policy,
-    ips: &mut HashSet<Ipv4Addr>,
+    targets: &mut HashSet<Ipv4Addr>,
     routes: &[(u32, u32)],
     originals: &[(&str, u32, u32)],
     register: &mut impl FnMut(&str, &str) -> ApiResult<()>,
@@ -29,7 +29,7 @@ fn vpn_devices(
     let mut ranges = routes.to_vec();
     let mut capacity = HashMap::new();
     for portal in &policy.vpn {
-        capacity.insert(portal.id.as_str(), MAX_VPN_PORTAL_CLIENTS);
+        capacity.insert(portal.id.as_str(), (portal.enabled, MAX_VPN_PORTAL_CLIENTS));
     }
     // Reserve disabled pools too. A real subnet behind a mapped route must
     // stay reachable on its gateway, even though others see the alias.
@@ -58,6 +58,9 @@ fn vpn_devices(
         let pool = Subnet::parse(&network.cidr)?;
         vpn_routes(&network.allowed_ips, &ranges)?;
         let mut names = HashSet::new();
+        // Pools are disjoint. All devices reserve addresses in their pool,
+        // while only active bindings provide forwarding targets.
+        let mut reserved = HashSet::new();
         for client in &network.clients {
             register(&client.id, &client.name)?;
             if !network.portal_ids.contains(&client.portal_id) {
@@ -66,10 +69,10 @@ fn vpn_devices(
             if !names.insert(client.name.to_lowercase()) {
                 return Err("VPN 设备名称重复".into());
             }
+            let (portal_enabled, available) = capacity
+                .get_mut(client.portal_id.as_str())
+                .ok_or("VPN 入口不存在")?;
             if client.enabled {
-                let available = capacity
-                    .get_mut(client.portal_id.as_str())
-                    .ok_or("VPN 入口不存在")?;
                 *available = available
                     .checked_sub(1)
                     .ok_or("同一入口合计最多启用 64 台 VPN 设备")?;
@@ -78,7 +81,11 @@ fn vpn_devices(
             if client.ip.parse::<Ipv4Addr>().is_err() {
                 return Err("VPN 设备需要明确填写虚拟 IP".into());
             }
-            ips.insert(pool.allocate(Some(&client.ip), ips)?);
+            let ip = pool.allocate(Some(&client.ip), &reserved)?;
+            reserved.insert(ip);
+            if client.enabled && network.enabled && *portal_enabled {
+                targets.insert(ip);
+            }
         }
     }
     Ok(())
@@ -86,7 +93,7 @@ fn vpn_devices(
 
 pub(super) struct Assigned {
     pub prefix: u8,
-    pub ips: HashSet<Ipv4Addr>,
+    pub targets: HashSet<Ipv4Addr>,
 }
 
 pub(super) fn validate<'a>(
@@ -98,7 +105,7 @@ pub(super) fn validate<'a>(
     register: &mut impl FnMut(&str, &str) -> ApiResult<()>,
 ) -> ApiResult<Assigned> {
     let mut gateways = HashSet::new();
-    let mut ips = addresses
+    let mut targets = addresses
         .values()
         .map(|s| s.parse::<Ipv4Addr>())
         .collect::<Result<HashSet<_>, _>>()
@@ -145,9 +152,15 @@ pub(super) fn validate<'a>(
         }
     }
 
-    vpn_devices(p, &mut ips, &ranges.advertised, &ranges.originals, register)?;
+    vpn_devices(
+        p,
+        &mut targets,
+        &ranges.advertised,
+        &ranges.originals,
+        register,
+    )?;
     Ok(Assigned {
         prefix: subnet.prefix,
-        ips,
+        targets,
     })
 }

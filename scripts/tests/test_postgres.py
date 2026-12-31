@@ -6,6 +6,7 @@ from pathlib import Path
 import socket
 import sys
 import tempfile
+import time
 
 from . import test_session
 from ..local_client import LOCAL, client, env_for
@@ -69,15 +70,29 @@ def prepare(env, root, scale):
         et = create("Client", "10.72.0.0/24")
         policy = api(et + "/policy")
         test_session.isolate(policy)
-        current = next(n for n in api("/networks")["networks"] if n["name"] == "Client")
-        api(et + "/policy", "PUT", dict(revision=current["revision"], policy=policy))
+        def client_network():
+            return next(n for n in api("/networks")["networks"] if n["name"] == "Client")
+
+        api(et + "/policy", "PUT", dict(revision=client_network()["revision"], policy=policy))
         entry = api(et + "/nodes", "POST", dict(name="ET"), 201)
+        member = entry["node"]["id"]
+        path = et + "/nodes/" + member
+
+        def reporting():
+            node = client_network()["nodes"][0]
+            return node["state"] == "applied" and api(et + "/samples")["samples"]
+
         with client(entry["management_url"], root / "et"):
-            def reporting():
-                rows = api("/networks")["networks"]
-                node = next(n for n in rows if n["name"] == "Client")["nodes"][0]
-                return node["state"] == "applied" and api(et + "/samples")["samples"]
             wait("PostgreSQL 真实 ET 回读和遥测入库", reporting)
+            api(et + "/nodes", "POST", dict(name="Full"), 201)
+            policy["network_options"] = {"credentials": {member: {
+                "expiry_unix": int(time.time()) + 3600, "allow_relay": False, "reusable": True}}}
+            api(et + "/policy", "PUT", dict(revision=client_network()["revision"], policy=policy))
+            wait("PostgreSQL 凭证节点回读", reporting)
+            api(path + "/revoke", "POST", dict(revision=client_network()["revision"]), 204)
+        rotated = api(path + "/rotate", "POST", dict(revision=client_network()["revision"]))
+        with client(rotated["management_url"], root / "et"):
+            wait("PostgreSQL 重新授权后保留原客户端实例并回读新配置", reporting)
         revision = api("/networks")["networks"][0]["revision"]
 
         def concurrent(name):

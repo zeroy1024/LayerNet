@@ -11,6 +11,7 @@ import {derpDraft, derpLimit, derpReports, matchEndpoint, normalizeDerpUrl, regi
 import type {DerpEndpoint} from '@/api/network-options'
 import type {Scope} from '@/components/policy-scope'
 import {Publish} from '@/components/publish'
+import type {PolicySaved} from '@/components/use-publication'
 import {SettingsGroup, SettingsSearch} from '@/components/settings-controls'
 import {State} from '@/components/status'
 import {DerpImport, type ImportDraft} from './derp-import'
@@ -19,7 +20,7 @@ import './derp.css'
 type Edit = {kind:'master'|'add'|'import'} | {kind:'update'|'remove'|'toggle';entry:DerpEndpoint}
 const empty={enabled:false,endpoints:[]}
 
-export function DerpPage({scope,openSecurity}:{scope:Scope;openSecurity?:()=>void}) {
+export function DerpPage({scope,openSecurity,published}:{scope:Scope;openSecurity?:()=>void;published:PolicySaved}) {
   const {network,policy,stats}=scope
   const [edit,setEdit]=useState<Edit>()
   const [query,setQuery]=useState('')
@@ -101,11 +102,14 @@ export function DerpPage({scope,openSecurity}:{scope:Scope;openSecurity?:()=>voi
         </Table>
       </div>:<p className="hint" role="status">没有匹配的中继地址。</p>}
     </SettingsGroup>}
-    {edit && <DerpEditor edit={edit} scope={scope} close={()=>setEdit(undefined)} published={()=>setQuery('')}/>}
+    {edit && <DerpEditor edit={edit} scope={scope} close={()=>setEdit(undefined)} published={(base,saved)=>{
+      setQuery('')
+      published(base,saved)
+    }}/>}
   </div>
 }
 
-function DerpEditor({scope,edit,close,published}:{scope:Scope;edit:Edit;close:()=>void;published:()=>void}) {
+function DerpEditor({scope,edit,close,published}:{scope:Scope;edit:Edit;close:()=>void;published:PolicySaved}) {
   const id=useId()
   const [base]=useState(scope.policy)
   const options=base.network_options

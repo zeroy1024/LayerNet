@@ -75,6 +75,7 @@ pub(super) async fn build(tx: &mut Transaction, t: Target, retry: bool) -> anyho
     let identity_keys = identity_keys(tx, &t.network_id, &t.id, &policy).await?;
     Ok(Desired {
         retry,
+        retired_grant_public: t.retired_grant_public,
         identity_keys,
         network_id: t.network_id.clone(),
         policy: Arc::new(policy),

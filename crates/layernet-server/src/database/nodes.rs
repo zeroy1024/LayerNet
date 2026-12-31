@@ -93,6 +93,21 @@ impl Transaction {
             .await?;
         Ok(())
     }
+    pub async fn remember_grant_owner(
+        &mut self,
+        net: &str,
+        id: &str,
+        public: &str,
+    ) -> DbResult<()> {
+        // A second rotation before the member reconnects must keep the original owner.
+        sqlx::query("UPDATE nodes SET retired_grant_public=$1 WHERE network_id=$2 AND id=$3 AND retired_grant_public IS NULL")
+            .bind(public)
+            .bind(net)
+            .bind(id)
+            .execute(&mut *self.inner)
+            .await?;
+        Ok(())
+    }
     pub async fn forget_node_keys(&mut self, net: &str, id: &str) -> DbResult<()> {
         sqlx::query("DELETE FROM identity_keys WHERE network_id=$1 AND subject IN ($2,$3)")
             .bind(net)

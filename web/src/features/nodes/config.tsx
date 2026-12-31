@@ -252,7 +252,7 @@ function ConfigEditor({network,node,onClose,onSuccess,unavailable,retryOverview,
                       disabled={locked} onChange={e=>setIp(e.target.value)}
                       aria-invalid={(checked && !!invalidIp) || !!bound}
                       aria-describedby={id+'-ip'+((checked && invalidIp) || bound ? ' '+id+'-ip-error' : '')}/>
-                    {newAddress && <p className="notice" role="status">修改地址会重建网络实例，连接可能短暂中断。</p>}
+                    {newAddress && !invalidIp && <p className="notice" role="status">更改 IP 会中断原地址上的连接。</p>}
                     <FieldError id={id+'-ip-error'}>{bound ? '有服务绑定了该节点的原虚拟 IP。请先修改对应服务的监听地址。' : checked && invalidIp}</FieldError>
                   </Field>}
                   {!node && <Field className="settings-row" data-invalid={checked && !!invalidRange}>

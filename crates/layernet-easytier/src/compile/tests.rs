@@ -428,6 +428,22 @@ fn mapped_subnet_uses_advertised_address_in_forward_acl_and_patch() {
         ["40000-45000", "65535"]
     );
     assert_eq!(super_forward.rules[1].ports, ["443"]);
+    // A covering rule can start at the same address as the mapped subnet.
+    // Only the overlapping /24 is mirrored, even for a /16 selector.
+    p.routes[0].mapped_cidr = Some("10.88.0.0/24".into());
+    p.firewall.rules[0].destinations = vec!["10.88.0.0/25".into()];
+    let aligned = compile_instance(&plan(&p)).unwrap();
+    round_trip(&aligned);
+    let acl = aligned.acl.unwrap().acl_v1.unwrap();
+    let forward = acl.chains.iter().find(|c| c.name == "forward").unwrap();
+    assert_eq!(
+        forward.rules[0].destination_ips,
+        ["10.88.0.0/25", "192.168.1.0/25"]
+    );
+    assert_eq!(
+        forward.rules[1].destination_ips,
+        ["10.88.0.0/16", "192.168.1.0/24"]
+    );
     p.routes[0].mapped_cidr = Some("10.88.0.0/16".into());
     assert!(compile_instance(&plan(&p)).is_err());
     assert!(read_proxy("10.0.1.0/24->203.0.113.0/24").is_ok());

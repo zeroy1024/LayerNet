@@ -15,6 +15,7 @@ import {DerpPage} from './derp'
 import {preventRepeat} from '@/hooks/use-review-step'
 import {SettingsChanges, SettingsGroup} from '@/components/settings-controls'
 import {NetworkReviewSheet} from './network-review-sheet'
+import {useNetworkDraft} from './use-network-draft'
 
 export function NetworkMesh({scope, gateway, configure, openSection}: {
   scope:Scope
@@ -25,13 +26,10 @@ export function NetworkMesh({scope, gateway, configure, openSection}: {
   const {network, policy, unavailable, onSuccess} = scope
   const id = useId()
   const formId = id+'-form'
-  const [edit, setEdit] = useState<{baseRevision:number; flags?:Flags; listen?:string; peers?:PeerRow[]} | null>(null)
+  const {edit,patch,reset:resetDraft,published,stale,locked}=useNetworkDraft<{
+    flags?:Flags; listen?:string; peers?:PeerRow[]
+  }>(scope)
   const [reviewing, setReviewing] = useState(false)
-
-  const stale = !!edit && edit.baseRevision !== network.revision
-  const locked = stale || !!unavailable
-  const patch = (next:{flags?:Flags; listen?:string; peers?:PeerRow[]}) =>
-    setEdit(prev => ({baseRevision: prev?.baseRevision ?? network.revision, ...prev, ...next}))
 
   const savedFlags: Flags = policy.defaults
   const initialPort = policy.listen_port ?? 11010
@@ -54,8 +52,6 @@ export function NetworkMesh({scope, gateway, configure, openSection}: {
   const canReview = !locked && dirty && !plan.error && !listenError && !invalid
 
   const gatewayStatus = gateway && gatewaySummary(network.nodes, policy, scope.stats)
-
-  const resetDraft = () => setEdit(null)
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -104,7 +100,7 @@ export function NetworkMesh({scope, gateway, configure, openSection}: {
       </AdvancedSettings>
     </form>
 
-    <DerpPage scope={scope} openSecurity={openSection ? ()=>openSection('security') : undefined}/>
+    <DerpPage scope={scope} published={published} openSecurity={openSection ? ()=>openSection('security') : undefined}/>
     <SettingsChanges formId={formId} changes={changes} canReview={canReview} reset={resetDraft}
       dirty={dirty || !!(edit?.peers && plan.error)}
       error={invalid ? '请先修正'+invalid.name : edit && (plan.error || listenError) ? '请先修正组网入口或监听端口' : undefined}/>

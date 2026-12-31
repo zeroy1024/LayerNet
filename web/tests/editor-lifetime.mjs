@@ -133,16 +133,30 @@ await withBrowser(async browser=>{
     await page.getByRole('tab',{name:'常规与地址'}).click()
     await expect(page.getByLabel('网络名称',{exact:true})).toBeVisible()
   })
-  await scenario('地图来源尚未转换为策略时关闭保护输入',async({page,go,button,expect})=>{
-    await go('network&section=mesh')
+  await scenario('放弃确认期间仍拦截刷新和后退，取消后保留地图来源',async({page,go,button,expect})=>{
+    await go('network&section=general')
+    await page.getByRole('tab',{name:'组网与中继'}).click()
     await button('导入 DERP Map').click()
     const input=page.getByLabel('DERP Map 来源',{exact:true})
     await input.fill('{"draft":true}')
-    await page.keyboard.press('Escape')
     const prompt=page.getByRole('alertdialog',{name:'放弃未保存的修改？'})
-    await prompt.waitFor()
-    await button('取消',prompt).click()
-    await expect(input).toHaveValue('{"draft":true}')
+    const mesh=page.url()
+    const allowsUnload=()=>page.evaluate(()=>window.dispatchEvent(new Event('beforeunload',{cancelable:true})))
+    for (const action of ['取消','放弃修改']) {
+      await page.keyboard.press('Escape')
+      await prompt.waitFor()
+      assert.equal(await allowsUnload(),false)
+      await page.goBack()
+      await expect(page.locator('[data-slot=alert-dialog-content]')).toHaveCount(1)
+      await button(action,prompt).click()
+      await prompt.waitFor({state:'hidden'})
+      if (action==='取消') {
+        await expect(page).toHaveURL(mesh)
+        await expect(input).toHaveValue('{"draft":true}')
+      }
+    }
+    await expect(page.getByLabel('网络名称',{exact:true})).toBeVisible()
+    assert.equal(await allowsUnload(),true)
   })
   await scenario('另一窗口保存 Gateway 后保留本地输入并提示版本更新',async({page,go,button,state,emit,expect})=>{
     await go('system&section=gateway')

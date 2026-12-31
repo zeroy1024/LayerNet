@@ -89,14 +89,17 @@ pub(crate) fn validate_against(
             wildcard |= changed && bind.is_unspecified();
             custom |= changed && !bind.is_unspecified() && !bind.is_loopback() && bind != local;
             if (changed || targets_changed)
-                && !assigned.ips.contains(&dst)
+                && !assigned.targets.contains(&dst)
                 && !ranges
                     .advertised
                     .iter()
                     .skip(1)
                     .any(|&(a, b)| (a..=b).contains(&u32::from(dst)))
             {
-                warnings.push(format!("{} 的目标尚无匹配节点或已启用路由", s.name))
+                warnings.push(format!(
+                    "{} 的目标未匹配节点、已启用的子网路由或 VPN 设备",
+                    s.name
+                ))
             }
         }
     }

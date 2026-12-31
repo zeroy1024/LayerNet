@@ -2,6 +2,7 @@ import {ReviewChanges} from '@/components/review'
 import {DraftGuard} from '@/components/draft-guard'
 import {useRef, useState} from 'react'
 import {addressLookup, transport} from '@/lib/firewall'
+import {newResourceId} from '@/lib/policy/resources'
 import {Circle, ListChecks, Plus, RotateCcw, Search} from 'lucide-react'
 import type {Action, Rule, TestFlow} from '@/policy'
 import type {Scope} from '@/components/policy-scope'
@@ -66,7 +67,7 @@ export function Firewall({scope, section, openSection, closeCheck}: {
   function newRule(flow?: TestFlow, before: string | null = null, action: Action = 'allow') {
     if (editingDisabled) return
     setEditor({before,initial:{
-      id: crypto.randomUUID(), enabled: true, name: '', action,
+      id: newResourceId(), enabled: true, name: '', action,
       sourceObjects: [], sourceText: flow?.source.trim() ?? '',
       destObjects: [], destText: flow?.destination.trim() ?? '',
       protocols: [flow?.protocol ?? 'tcp'],

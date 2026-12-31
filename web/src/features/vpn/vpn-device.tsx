@@ -2,7 +2,7 @@ import {useState} from 'react'
 import type {Portal, VpnClient, VpnNetwork} from '@/policy'
 import {networkHints} from '@/lib/network-fields'
 import {
-  deviceRoutes, portalLimit, portalLoads, splitRoutes, vpnAddressError, vpnBindings,
+  deviceRoutes, portalLimit, portalLoads, sameDeviceRoutes, splitRoutes, vpnAddressError, vpnBindings,
   vpnNetworkLabel, vpnRoutesError,
 } from '@/lib/vpn'
 import {Checkbox, Field, FieldError, FieldLabel, HelpLabel, Input, Label, Textarea} from '@/components/ui'
@@ -91,11 +91,11 @@ export function DeviceDialog({scope,action,close}:{scope:Scope;action:DeviceActi
     ? '同一 VPN 网络内已有同名设备。' : ''
   const ipError=vpnAddressError(entry,client)
   const routesError=vpnRoutesError(network.cidr,policy,client.allowed_ips??[])
-  const profileChanged=saved && (saved.ip!==client.ip || (saved.allowed_ips??[]).join()!==(client.allowed_ips??[]).join())
+  const profileChanged=saved && (saved.ip!==client.ip || !sameDeviceRoutes(deviceRoutes(network.cidr,policy,entry,saved),routes))
   const limitError=!destination?'请选择已关联的接入网关。':
     client.enabled && (editingLoads.get(destination.id)??0)>=portalLimit ? '此网关已有 '+portalLimit+' 台启用设备，请更换网关或停用设备。':''
   return <Publish {...review} title={saved ? '编辑设备' : '添加设备'}
-    direct={!gatewayChanged && ((!client.enabled && !saved?.enabled) || !!saved && saved.enabled===client.enabled && !profileChanged)}
+    direct={!gatewayChanged && !profileChanged && (saved ? saved.enabled===client.enabled : !client.enabled)}
     stop={saved?.enabled && !client.enabled} disabled={!!(nameError || ipError || routesError || limitError)}>
     {saved && <p className="hint">所属 VPN 网络 · {vpnNetworkLabel(entry)}</p>}
     <Field data-invalid={!!nameError}>

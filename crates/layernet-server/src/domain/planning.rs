@@ -4,7 +4,7 @@ use layernet_core::engine::{Impact, InstancePlan};
 use layernet_core::{Subnet, policy};
 use layernet_easytier::policy::{impact, validate_derp_identity};
 use serde::Serialize;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Serialize)]
 pub struct Preview {
@@ -35,6 +35,48 @@ impl ChangePlan {
 }
 
 impl Blueprint {
+    // An exported profile can outlive a disabled device. Compare retained
+    // devices only, sharing the result for clients inheriting the same pools.
+    fn vpn_route_changes(&self, old: &Self) -> usize {
+        if self.policy.vpn_networks.is_empty()
+            || old.policy.vpn_networks.is_empty()
+            || (self.cidr == old.cidr
+                && self.policy.routes == old.policy.routes
+                && self.policy.vpn_networks == old.policy.vpn_networks)
+        {
+            return 0;
+        }
+        let mut previous = BTreeMap::new();
+        for pool in &old.policy.vpn_networks {
+            for device in &pool.clients {
+                previous.insert(&device.id, (pool, device));
+            }
+        }
+        let mut inherited = BTreeMap::new();
+        let mut count = 0;
+        for pool in &self.policy.vpn_networks {
+            for device in &pool.clients {
+                let Some(&(prior_pool, prior_device)) = previous.get(&device.id) else {
+                    continue;
+                };
+                let compare = || {
+                    BTreeSet::from_iter(self.vpn_profile_routes(pool, device))
+                        != BTreeSet::from_iter(old.vpn_profile_routes(prior_pool, prior_device))
+                };
+                let changed =
+                    if device.allowed_ips.is_empty() && prior_device.allowed_ips.is_empty() {
+                        *inherited
+                            .entry((&prior_pool.id, &pool.id))
+                            .or_insert_with(compare)
+                    } else {
+                        compare()
+                    };
+                count += usize::from(changed);
+            }
+        }
+        count
+    }
+
     fn instance<'a>(&'a self, n: &'a super::Member) -> ApiResult<InstancePlan<'a>> {
         Ok(InstancePlan {
             policy: &self.policy,
@@ -133,10 +175,13 @@ impl Blueprint {
             impacts.insert(n.id.clone(), impact);
         }
         if addr_change {
-            warnings.push("更改 IP 会重建对应节点的网络实例，原地址连接会中断".into());
+            warnings.push("更改 IP 会中断原地址上的连接".into());
         }
-        if self.cidr != old.cidr && !self.policy.vpn.is_empty() {
-            warnings.push("网络地址范围变化，请核对 VPN 设备的路由并重新获取配置文件".into());
+        let route_changes = self.vpn_route_changes(old);
+        if route_changes > 0 {
+            warnings.push(format!(
+                "{route_changes} 台 VPN 设备的路由（AllowedIPs）将变化，请在下次使用前重新下载并导入配置"
+            ));
         }
         if self.policy.vpn_networks != old.policy.vpn_networks {
             let previous_portals: BTreeMap<_, _> = old
@@ -159,7 +204,7 @@ impl Blueprint {
         }
         if punch_changed {
             warnings.push("更改打洞开关需要重建对应网络实例，切换期间连接可能短暂中断".into());
-        } else if rebuild > 0 && !addr_change {
+        } else if rebuild > 0 {
             warnings.push(format!(
                 "预计 {rebuild} 个节点需要重建网络实例，连接可能短暂中断"
             ));
@@ -211,6 +256,20 @@ mod tests {
             name: "Lab".into(),
             cidr: "10.42.0.0/24".into(),
             mtu: 1380,
+        }
+    }
+
+    #[test]
+    fn preview_ip_change_only_warns_about_an_actual_rebuild() {
+        for (no_tun, expected) in [(true, Impact::Patch), (false, Impact::Rebuild)] {
+            let mut current = with_route();
+            current.policy.defaults.advanced.no_tun = Some(no_tun);
+            let mut next = current.clone();
+            next.nodes[0].ip = "10.42.0.9".into();
+            let preview = next.preview(&current).unwrap();
+            assert_eq!(preview.impacts[&next.nodes[0].id], expected);
+            assert!(preview.warnings.iter().any(|w| w.contains("原地址")));
+            assert_eq!(preview.warnings.iter().any(|w| w.contains("重建")), !no_tun);
         }
     }
 

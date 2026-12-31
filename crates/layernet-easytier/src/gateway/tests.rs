@@ -99,6 +99,7 @@ fn member(owner: &str, name: &str) -> Desired {
         policy: Default::default(),
         addresses: Default::default(),
         vpn_key: None,
+        retired_grant_public: None,
         identity_keys: [(format!("node/{id}"), mode.local_private_key.unwrap())].into(),
     }
 }

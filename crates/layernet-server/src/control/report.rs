@@ -51,6 +51,9 @@ impl Control {
                                 active.verified != Some(revision) || active.error.is_some();
                             active.verified = Some(revision);
                             active.error = None;
+                            if let Some(cached) = &mut active.cached {
+                                cached.desired.retired_grant_public = None;
+                            }
                             changed
                         };
                         if changed {
