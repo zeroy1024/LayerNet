@@ -24,6 +24,16 @@ const server=await createServer({root,configLoader:'native',cacheDir:join(tmp.pa
 let context
 try {
   await server.listen()
+  // Each run has an empty Vite cache. Finish the entry's static transforms
+  // and dependency bundles before timing the first real browser navigation.
+  const client=server.environments.client
+  await client.transformRequest('/src/main.tsx')
+  await client.waitForRequestsIdle()
+  const optimizer=client.depsOptimizer
+  if (optimizer) {
+    await optimizer.scanProcessing
+    await Promise.all(optimizer.metadata.depInfoList.map(dep=>dep.processing))
+  }
   const origin='http://127.0.0.1:'+server.httpServer.address().port
   context=await chromium.launchPersistentContext(join(tmp.path,'profile'),{
     executablePath:chrome,
