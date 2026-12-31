@@ -195,13 +195,65 @@ fn quality_switching_to_a_healthy_alternate_does_not_claim_recovery() {
 }
 
 #[test]
-fn quality_returns_unknown_without_evidence_and_counts_reopened_transports_once() {
+fn quality_idle_direct_channels_do_not_require_a_default_or_traffic() {
+    let mut m = Monitor::default();
+    let mut udp = wire(1, 0., false, 0);
+    let mut tcp = wire(2, 0., false, 12);
+    udp["is_default"] = Value::Null;
+    tcp["is_default"] = Value::Null;
+    for at in [0, 5, 10] {
+        let u = observe(&mut m, at, vec![udp.clone(), tcp.clone()]);
+        let q = &u.reports["other"];
+        if at == 0 {
+            assert_eq!(q.state, State::Unknown);
+            assert_eq!(q.reason, Reason::Unmeasured);
+        } else {
+            assert_eq!(q.healthy_channels, 2);
+            assert_eq!(q.state, State::Healthy);
+            assert_eq!(q.reason, Reason::Measured);
+        }
+        assert!(u.events.is_empty());
+    }
+    udp["loss_rate"] = json!(0.02);
+    let u = observe(&mut m, 15, vec![udp.clone(), tcp.clone()]);
+    assert_eq!(u.reports["other"].state, State::Healthy);
+    udp["loss_rate"] = json!(0.16);
+    for at in (20..=50).step_by(5) {
+        let u = observe(&mut m, at, vec![udp.clone(), tcp.clone()]);
+        let q = &u.reports["other"];
+        assert_eq!(q.state, State::Partial);
+        let expected = if at < 50 {
+            Reason::Pending
+        } else {
+            Reason::Alternate
+        };
+        assert_eq!(q.reason, expected);
+        assert!(u.events.is_empty());
+    }
+}
+
+#[test]
+fn quality_idle_channels_still_require_complete_measurements() {
+    for missing in ["channel", "latency_ms", "loss_rate"] {
+        let mut m = Monitor::default();
+        let mut row = wire(1, 0., false, 0);
+        row[missing] = Value::Null;
+        for at in [0, 5] {
+            let u = observe(&mut m, at, vec![row.clone(), wire(2, 0., false, 0)]);
+            assert_eq!(u.reports["other"].state, State::Unknown);
+            assert_eq!(u.reports["other"].reason, Reason::Unmeasured);
+        }
+    }
+}
+
+#[test]
+fn quality_counts_reopened_transports_once() {
     let mut m = Monitor::default();
     let mut backup = wire(1, 0., false, 0);
     backup["is_default"] = Value::Null;
     for at in [0, 5, 10] {
         let u = observe(&mut m, at, vec![backup.clone(), wire(2, 0., false, 1)]);
-        assert_eq!(u.reports["other"].state, State::Unknown);
+        assert_eq!(u.reports["other"].reconnects, 0);
     }
     let removed = observe(&mut m, 15, vec![wire(2, 0., true, 1)]);
     assert!(removed.points[0].1.gap);

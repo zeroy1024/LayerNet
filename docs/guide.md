@@ -70,6 +70,8 @@ Edit shared ports and endpoints under VPN → Gateways. Manage devices in their 
 
 ## Interpret packet loss
 
+An idle direct link can show **Healthy** even when EasyTier has not identified a default channel. LayerNet needs at least two observations per channel and current latency and loss readings. If only one direction has reported, the pair can still show **Unknown**.
+
 Start with communication quality. If the default active TCP channel has 0% probe loss and a lightly used UDP channel has 16%, the overview flags partial degradation. Sustained loss on that UDP channel puts communication at risk if it becomes active or default. Sustained severe loss on every direct channel is critical.
 
 Switch among Quality, Loss and FEC in the matrix. Compare worst, default and active loss. Check the selected path, then the channels in both directions. Channel numbers, durations and switches cover the current continuous observation. Swap endpoints to inspect reverse history.

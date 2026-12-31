@@ -202,14 +202,10 @@ impl Direction {
             (State::Partial, Reason::Alternate)
         } else if worst.is_some_and(|l| l > 0.02) {
             (State::Partial, Reason::Pending)
-        } else if !known
-            || healthy != self.channels.len()
-            || !valid
-                .clone()
-                .any(|c| c.active == Some(true) || c.preferred(at))
-        {
+        } else if !known || healthy != self.channels.len() {
             (State::Unknown, Reason::Unmeasured)
         } else {
+            // An idle channel can have valid probes even when ET reports no default.
             (State::Healthy, Reason::Measured)
         };
         let mut triggering = bad.filter(|c| c.affects(reason, at));

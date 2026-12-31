@@ -244,8 +244,8 @@ Track [link quality](#link-quality-and-history) per direction. Deduplicate curre
 
 | State | Meaning |
 | --- | --- |
-| `healthy` | Normal direct measurements with default or active channel evidence |
-| `unknown` | Insufficient measurements or roles, or relay without end-to-end data |
+| `healthy` | All direct channels have sufficient measurements, probe loss at or below 2%, and no confirmed loss still in recovery. Idle channels qualify even when the default channel is unknown. |
+| `unknown` | Insufficient measurements, an unidentified channel, or a relayed path without end-to-end measurements |
 | `partial` | Pending or secondary channel problems, or abnormal direct links while using relay |
 | `degraded` | Sustained loss on default, active or all direct channels, including recovery and switch observation |
 | `critical` | All direct channels measured and persistently severe or worse |

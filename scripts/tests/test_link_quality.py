@@ -54,6 +54,15 @@ def run(work):
                         check(c["fec"] and c["fec"]["active"] and c["fec"]["delta"] is not None,
                               "未获得协商后的 FEC 实测增量")
                         check(c["is_default"] in (True, None), "唯一通道的默认标记不正确")
+                        if c["loss_rate"] is None or c["loss_rate"] > 0.02:
+                            return False
+                    for n in report["nodes"]:
+                        other = target if n["id"] == source else source
+                        quality = n["quality"][other]
+                        check(quality["state"] == "healthy" and quality["reason"] == "measured",
+                              "正常直连不应依赖默认或活跃通道标记")
+                        check(quality["pair_state"] == "healthy", "双向直连的节点对质量应正常")
+                    check(report["summary"]["quality"]["healthy"] == 1, "拓扑应统计一对正常直连")
                     return True
 
                 wait("ET 2.7.2 双向单 UDP 通道、FEC 运行状态、增量和 RTT 波动", observed)
